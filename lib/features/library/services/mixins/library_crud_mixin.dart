@@ -9,6 +9,7 @@ import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:mangabaka_app/core/network/api_client.dart';
 import 'package:mangabaka_app/features/library/constants/library_constants.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -16,8 +17,10 @@ import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
+import 'package:mangabaka_app/features/series/models/series.dart';
 
 part 'library_collections.dart';
+part 'library_bulk_insert.dart';
 
 mixin LibraryCrudMixin on LibraryServiceBase {
   static const int batchLimit = 100;
@@ -66,6 +69,7 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     Object? body,
     Uri? uri,
     void Function(http.Response)? onResponse,
+    void Function()? beforeSend,
   }) async {
     try {
       final token = await tokenFor(lease);
@@ -77,6 +81,7 @@ mixin LibraryCrudMixin on LibraryServiceBase {
       };
       checkLease(lease);
       final encoded = body == null ? null : jsonEncode(body);
+      beforeSend?.call();
       final response =
           await (uri != null
                   ? _request(method, url, headers, body: encoded)
@@ -145,7 +150,11 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     return http.Response.fromStream(await httpClient.send(request));
   }
 
-  Future<http.Response> _read(LibraryCacheLease lease, Uri uri) async {
+  Future<http.Response> _read(
+    LibraryCacheLease lease,
+    Uri uri, {
+    int retryLimit = AppConstants.maxRetries,
+  }) async {
     var token = await tokenFor(lease);
     var recovered = false;
     var retries = 0;
@@ -172,7 +181,7 @@ mixin LibraryCrudMixin on LibraryServiceBase {
           recovered = true;
           continue;
         }
-        if (response.statusCode == 429 && retries < AppConstants.maxRetries) {
+        if (response.statusCode == 429 && retries < retryLimit) {
           retries++;
           rateLimitCoordinator.updateFromRetryAfter(
             RateLimitCoordinator.retryAfterHeader(response.headers),
@@ -285,6 +294,34 @@ mixin LibraryCrudMixin on LibraryServiceBase {
         !LibraryEntryDraft.states.contains(data['state'])) {
       throw const FormatException('Invalid Library entry identity or state');
     }
+    final listIds = _readMemberships(data);
+    final cached = await database.seriesDao.findSeries(seriesId);
+    checkLease(lease);
+    final series = cached == null
+        ? await getIt<SeriesService>().fetchSeries(seriesId)
+        : DbToApiMapper.seriesFromDb(cached);
+    checkLease(lease);
+    if (series.id != seriesId) {
+      throw const FormatException('Invalid Library series metadata');
+    }
+    final entry = _readTrackingFields(data, series, listIds);
+    if (reconcile) {
+      // An older page may already be waiting to commit. Invalidate that sync
+      // before persisting this snapshot through the owned transaction.
+      final resume = pauseSyncForReconciliation(lease);
+      try {
+        await owned.upsertEntries(lease, [
+          entry,
+        ], beforeCommit: () => checkLease(lease));
+        checkLease(lease);
+      } finally {
+        resume();
+      }
+    }
+    return entry;
+  }
+
+  List<int>? _readMemberships(Map<String, dynamic> data) {
     final memberships = data['Entries'];
     List<int>? listIds;
     if (data.containsKey('Entries')) {
@@ -305,18 +342,16 @@ mixin LibraryCrudMixin on LibraryServiceBase {
         throw const FormatException('Invalid Library membership count');
       }
     }
-    final cached = await database.seriesDao.findSeries(seriesId);
-    checkLease(lease);
-    final series = cached == null
-        ? await getIt<SeriesService>().fetchSeries(seriesId)
-        : DbToApiMapper.seriesFromDb(cached);
-    checkLease(lease);
-    if (series.id != seriesId) {
-      throw const FormatException('Invalid Library series metadata');
-    }
-    LibraryEntry entry;
+    return listIds;
+  }
+
+  LibraryEntry _readTrackingFields(
+    Map<String, dynamic> data,
+    Series series,
+    List<int>? listIds,
+  ) {
     try {
-      entry = LibraryEntry(
+      return LibraryEntry(
         id: '${data['id']}',
         state: data['state'] as String,
         series: series,
@@ -339,20 +374,6 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     } on TypeError {
       throw const FormatException('Invalid Library tracking fields');
     }
-    if (reconcile) {
-      // An older page may already be waiting to commit. Invalidate that sync
-      // before persisting this snapshot through the owned transaction.
-      final resume = pauseSyncForReconciliation(lease);
-      try {
-        await owned.upsertEntries(lease, [
-          entry,
-        ], beforeCommit: () => checkLease(lease));
-        checkLease(lease);
-      } finally {
-        resume();
-      }
-    }
-    return entry;
   }
 
   bool _validEditorId(Object? id) => id is int && id > 0 && id <= 2147483647;

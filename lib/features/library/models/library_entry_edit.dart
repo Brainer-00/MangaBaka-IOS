@@ -55,6 +55,14 @@ class LibraryEntryDraft {
     'rereading',
   };
 
+  static bool isValidDate(String value) {
+    final date = DateTime.tryParse('${value}T00:00:00Z');
+    return date != null &&
+        date.toIso8601String().substring(0, 10) == value &&
+        value.compareTo('1679-01-01') >= 0 &&
+        value.compareTo('2262-12-31') <= 0;
+  }
+
   Map<String, Object?> toJson() {
     final fields = <String, EntryField<Object>>{
       'state': state,
@@ -97,14 +105,7 @@ class LibraryEntryDraft {
     for (final key in ['start_date', 'finish_date']) {
       final value = payload[key] as String?;
       if (value == null) continue;
-      final date = DateTime.tryParse('${value}T00:00:00Z');
-      validate(
-        date != null &&
-            date.toIso8601String().substring(0, 10) == value &&
-            value.compareTo('1679-01-01') >= 0 &&
-            value.compareTo('2262-12-31') <= 0,
-        key,
-      );
+      validate(isValidDate(value), key);
     }
     final link = readLink.value;
     if (link != null) {

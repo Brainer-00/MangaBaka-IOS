@@ -25,6 +25,8 @@ export 'mixins/library_crud_mixin.dart'
         LibraryCollection,
         CollectionWriteOutcome,
         CollectionMembershipResult;
+export 'mixins/library_crud_mixin.dart'
+    show LibraryBulkInsert, LibraryBulkInsertResult, LibraryBulkInsertOutcome;
 
 abstract class LibraryServiceBase {
   db.AppDatabase get database;

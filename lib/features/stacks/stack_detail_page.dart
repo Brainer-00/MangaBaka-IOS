@@ -1,5 +1,16 @@
 part of 'stack_ui.dart';
 
+enum _StackSort {
+  first('stack_sort_first'),
+  last('stack_sort_last'),
+  highest('stack_sort_highest'),
+  lowest('stack_sort_lowest'),
+  status('stack_sort_status');
+
+  const _StackSort(this.label);
+  final String label;
+}
+
 class _StackDetailPage extends StatefulWidget {
   const _StackDetailPage(this.controller, this.access, this.summary);
 
@@ -16,6 +27,15 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   final _selected = <int>{};
   StreamSubscription<List<LibraryEntry>>? _library;
   Map<int, LibraryEntry> _tracked = {};
+  Set<int> _verifiedLibraryIds = {};
+  Map<int, LibraryEntry> _batchMembers = {};
+  Timer? _coverageTimer;
+  late String _coverageRatings = _ratings().join(',');
+  int _coverageRequest = 0;
+  bool _addingLibrary = false;
+  String? _filter;
+  _StackSort _sort = _StackSort.first;
+  static const _untracked = 'stack_not_in_library';
   bool _selecting = false;
   bool _showSpoilers = false;
   StackAccess? _readingAccess;
@@ -23,26 +43,104 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   int _observedDetailAccess = 0;
   String? _readError;
   String? _statusError;
+  bool _coverageFailed = false;
+  bool _coveragePending = false;
+  bool _receivedLibrarySnapshot = false;
+  late bool _observedLibraryRead;
+  late bool _observedLibraryWrite;
+  int _libraryPermissionVersion = 0;
+  Set<int> _coverageReading = {};
+  final _changedDuringCoverage = <int>{};
 
   StackController get _controller => widget.controller;
   LibraryCacheLease get _owner => widget.access.lease;
   bool get _reading => _readingAccess != null;
   int get _id => widget.summary.id;
   bool get _owned => widget.summary.ownerId == _owner.owner.id;
+  bool get _inSelection => _selecting || _addingLibrary;
+  LibraryService? get _libraryService =>
+      getIt.isRegistered<LibraryService>() ? getIt<LibraryService>() : null;
+  bool get _libraryReadable =>
+      _controller.service.auth.canReadLibrary &&
+      identical(_libraryService?.currentLease, _owner);
+  bool get _libraryWritable =>
+      _libraryReadable && _controller.service.auth.canWriteLibrary;
+
+  bool _seriesVisible(Series? series) =>
+      series != null && _showRating(series.contentRating);
+
+  bool _stackVisible(StackSummary stack) =>
+      _showRating(stack.rating.name) && (!stack.spoiler || _showSpoilers);
+
+  Iterable<StackEntry> _eligible(StackDetail detail) sync* {
+    if (!_stackVisible(detail.summary)) return;
+    for (final entry in detail.entries) {
+      if (entry.available &&
+          entry.id != null &&
+          entry.series?.state == 'active' &&
+          _seriesVisible(entry.series)) {
+        yield entry;
+      }
+    }
+  }
+
+  LibraryEntry? _tracking(int? id) {
+    if (!_libraryReadable) return null;
+    return _verifiedLibraryIds.contains(id) ? _batchMembers[id] : _tracked[id];
+  }
+
+  String? _status(int? id) =>
+      _tracking(id)?.state ??
+      (_libraryReadable && _verifiedLibraryIds.contains(id)
+          ? _untracked
+          : null);
+
+  (String, String, int?, int?)? _overlayFields(LibraryEntry? entry) =>
+      entry == null
+      ? null
+      : (entry.id, entry.state, entry.progressChapter, entry.progressVolume);
 
   @override
   void initState() {
     super.initState();
     _observedDetailAccess = _controller.detailAccessVersion(_id);
+    _observedLibraryRead = _libraryReadable;
+    _observedLibraryWrite = _libraryWritable;
     _controller.addListener(_accessChanged);
+    _coverageRatings = _ratings().join(',');
+    SettingsManager().addListener(_coverageRatingsChanged);
     if (getIt.isRegistered<LibraryService>()) {
       _library = getIt<LibraryService>().watchEntriesFromDb().listen((entries) {
         if (!mounted || !_controller.live(_owner)) return;
-        setState(
-          () => _tracked = {
-            for (final entry in entries) ?int.tryParse(entry.series.id): entry,
-          },
-        );
+        final next = {
+          for (final entry in entries) ?int.tryParse(entry.series.id): entry,
+        };
+        final changed = {
+          if (_receivedLibrarySnapshot)
+            for (final id in {..._verifiedLibraryIds, ..._coverageReading})
+              if (_overlayFields(next[id]) != _overlayFields(_tracked[id])) id,
+        };
+        final removed = changed.any((id) => !next.containsKey(id));
+        setState(() {
+          _changedDuringCoverage.addAll(
+            changed.where(_coverageReading.contains),
+          );
+          if (changed.isNotEmpty) {
+            _batchMembers = {
+              for (final item in _batchMembers.entries)
+                if (!changed.contains(item.key)) item.key: item.value,
+              for (final id in changed)
+                if (_verifiedLibraryIds.contains(id) && next[id] != null)
+                  id: next[id]!,
+            };
+            _verifiedLibraryIds.removeWhere(
+              (id) => changed.contains(id) && !next.containsKey(id),
+            );
+          }
+          _receivedLibrarySnapshot = true;
+          _tracked = next;
+        });
+        if (removed) _scheduleCoverage();
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -53,12 +151,27 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   @override
   void dispose() {
     _controller.removeListener(_accessChanged);
+    SettingsManager().removeListener(_coverageRatingsChanged);
+    _coverageTimer?.cancel();
     unawaited(_library?.cancel());
     _search.dispose();
     super.dispose();
   }
 
   void _accessChanged() {
+    final readChanged = _observedLibraryRead != _libraryReadable;
+    final writeChanged = _observedLibraryWrite != _libraryWritable;
+    _observedLibraryRead = _libraryReadable;
+    _observedLibraryWrite = _libraryWritable;
+    if (readChanged || writeChanged) _libraryPermissionVersion++;
+    if (!_libraryWritable && _addingLibrary) {
+      _addingLibrary = false;
+      _selected.clear();
+    }
+    if (readChanged) {
+      _invalidateCoverage();
+      if (_libraryReadable) _scheduleCoverage();
+    }
     final next = _controller.authorization;
     final nextDetail = _controller.detailAccessVersion(_id);
     final grantChanged = next != _observedAccess;
@@ -66,8 +179,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _observedAccess = next;
     _observedDetailAccess = nextDetail;
     _selecting = false;
+    _addingLibrary = false;
+    _filter = null;
     _selected.clear();
     _showSpoilers = false;
+    _invalidateCoverage();
     _search.close();
     if (grantChanged) {
       _readingAccess = null;
@@ -79,6 +195,104 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         });
       }
     }
+  }
+
+  void _invalidateCoverage() {
+    _coverageRequest++;
+    _coverageTimer?.cancel();
+    _verifiedLibraryIds = {};
+    _batchMembers = {};
+    _coverageFailed = false;
+    _coveragePending = false;
+    _coverageReading = {};
+    _changedDuringCoverage.clear();
+  }
+
+  void _coverageRatingsChanged() {
+    final next = _ratings().join(',');
+    if (_coverageRatings == next) return;
+    _coverageRatings = next;
+    _invalidateCoverage();
+    _scheduleCoverage();
+  }
+
+  void _scheduleCoverage() {
+    final detail = _controller.detail(_id);
+    final access = _controller.authorization;
+    if (detail == null || access == null || !_libraryReadable) return;
+    _coverageTimer?.cancel();
+    _coverageTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) unawaited(_refreshCoverage(access, detail));
+    });
+  }
+
+  Future<void> _refreshCoverage(StackAccess access, StackDetail detail) async {
+    if (!_libraryReadable ||
+        !_controller.liveAccess(access) ||
+        _controller.isDetailStale(_id) ||
+        !identical(_controller.detail(_id), detail)) {
+      return;
+    }
+    final version = _controller.detailAccessVersion(_id);
+    final eligible = _eligible(detail).toList();
+    final pending = _coveragePending;
+    setState(() {
+      _invalidateCoverage();
+      _coveragePending = pending;
+      _coverageReading = {for (final entry in eligible) entry.id!};
+    });
+    final request = _coverageRequest;
+    if (eligible.isEmpty) return;
+    try {
+      final members = await _libraryService!.readLibraryBatch(
+        access.lease,
+        eligible.map((entry) => entry.series!),
+      );
+      if (!mounted ||
+          request != _coverageRequest ||
+          !_libraryReadable ||
+          !_controller.liveAccess(access) ||
+          version != _controller.detailAccessVersion(_id) ||
+          _controller.isDetailStale(_id) ||
+          !identical(_controller.detail(_id), detail)) {
+        return;
+      }
+      setState(() {
+        _publishCoverage(_coverageReading, members, _changedDuringCoverage);
+        if (_changedDuringCoverage.every(_tracked.containsKey)) {
+          _coveragePending = false;
+        }
+      });
+    } catch (_) {
+      if (mounted &&
+          request == _coverageRequest &&
+          _controller.liveAccess(access)) {
+        setState(() => _coverageFailed = true);
+      }
+    } finally {
+      if (request == _coverageRequest) {
+        _coverageReading = {};
+        _changedDuringCoverage.clear();
+      }
+    }
+  }
+
+  void _publishCoverage(
+    Set<int> ids,
+    Map<int, LibraryEntry> members,
+    Set<int> changed,
+  ) {
+    _verifiedLibraryIds = {
+      ..._verifiedLibraryIds.difference(ids),
+      for (final id in ids)
+        if (!changed.contains(id) || _tracked.containsKey(id)) id,
+    };
+    _batchMembers = {
+      for (final item in _batchMembers.entries)
+        if (!ids.contains(item.key)) item.key: item.value,
+      for (final id in ids)
+        id: ?(changed.contains(id) ? _tracked[id] : members[id]),
+    };
   }
 
   Future<void> _refresh() async {
@@ -94,6 +308,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       _readingAccess = access;
       _readError = null;
       _statusError = null;
+      _invalidateCoverage();
     });
     try {
       final detail = await _controller.readDetail(access, _id, owned: _owned);
@@ -103,6 +318,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         } catch (error) {
           if (current()) _statusError = _error(error);
         }
+        if (current()) await _refreshCoverage(access, detail);
       }
     } catch (error) {
       if (current()) _readError = _error(error);
@@ -179,7 +395,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     if (!mounted || !available() || !_controller.liveAccess(access)) return;
     try {
       final saved = await _controller.update(access, draft);
-      if (saved != null && mounted) _endSelection();
+      if (saved != null && mounted) {
+        _endSelection();
+        await _refreshCoverage(access, saved);
+      }
     } catch (error) {
       if (mounted && _controller.liveAccess(access)) {
         AppSnackBar.show(context, _error(error), isError: true);
@@ -189,8 +408,109 @@ class _StackDetailPageState extends State<_StackDetailPage> {
 
   void _endSelection() => setState(() {
     _selecting = false;
+    _addingLibrary = false;
     _selected.clear();
   });
+
+  Future<void> _addToLibrary(
+    StackAccess access,
+    StackDetail detail,
+    Set<int> chosen,
+  ) async {
+    final version = _controller.detailAccessVersion(_id);
+    final permission = _libraryPermissionVersion;
+    var trackedBeforeWrite = _tracked;
+    var verifiedDetail = detail;
+    bool canUse(StackDetail snapshot) =>
+        mounted &&
+        _libraryWritable &&
+        permission == _libraryPermissionVersion &&
+        _controller.liveAccess(access) &&
+        _controller.canRead &&
+        !_controller.busy(_id) &&
+        !_controller.isDetailStale(_id) &&
+        _controller.detailAccessVersion(_id) == version &&
+        identical(_controller.detail(_id), snapshot) &&
+        snapshot.summary.visibility == detail.summary.visibility &&
+        snapshot.summary.canonicalUrl == detail.summary.canonicalUrl &&
+        _eligible(
+              snapshot,
+            ).where((entry) => chosen.contains(entry.id)).length ==
+            chosen.length;
+    bool canSubmit() => canUse(verifiedDetail);
+    Future<bool> verifyAccess() async {
+      if (!canSubmit()) return false;
+      final fresh = await _controller.readDetail(access, _id, owned: _owned);
+      if (fresh == null || !canUse(fresh)) return false;
+      verifiedDetail = fresh;
+      trackedBeforeWrite = _tracked;
+      return true;
+    }
+
+    if (!canSubmit() ||
+        chosen.isEmpty ||
+        chosen.any((id) => _status(id) != _untracked)) {
+      return;
+    }
+    _search.focus.unfocus();
+    final result = await _sheet<LibraryBulkInsertResult>(
+      context,
+      _StackBulkLibraryEditor(
+        controller: _controller,
+        library: _libraryService!,
+        lease: access.lease,
+        stack: detail.summary,
+        series: [
+          for (final entry in _eligible(detail))
+            if (chosen.contains(entry.id)) entry.series!,
+        ],
+        canSubmit: canSubmit,
+        verifyAccess: verifyAccess,
+      ),
+    );
+    if (!mounted || !_controller.liveAccess(access) || result == null) return;
+    _endSelection();
+    final message = switch (result.outcome) {
+      LibraryBulkInsertOutcome.confirmed => _count(
+        'stack_bulk_added',
+        result.created,
+      ).replaceAll('{skipped}', '${result.skipped}'),
+      LibraryBulkInsertOutcome.rejected => _t('stack_bulk_rejected'),
+      LibraryBulkInsertOutcome.uncertain => _t('stack_bulk_uncertain'),
+    };
+    final awaitingReadback =
+        result.members == null &&
+        result.outcome != LibraryBulkInsertOutcome.rejected;
+    AppSnackBar.show(
+      context,
+      awaitingReadback
+          ? '$message ${_t('stack_bulk_refresh_pending')}'
+          : message,
+      isError: result.outcome != LibraryBulkInsertOutcome.confirmed,
+    );
+    if (result.outcome != LibraryBulkInsertOutcome.rejected &&
+        permission == _libraryPermissionVersion &&
+        identical(_controller.detail(_id), verifiedDetail)) {
+      if (result.members case final members?) {
+        final overlappingRead = _coverageReading.isNotEmpty;
+        setState(() {
+          if (overlappingRead) _invalidateCoverage();
+          _publishCoverage(chosen, members, {
+            for (final id in chosen)
+              if (_overlayFields(_tracked[id]) !=
+                  _overlayFields(trackedBeforeWrite[id]))
+                id,
+          });
+        });
+        if (overlappingRead) _scheduleCoverage();
+      } else {
+        setState(() {
+          _invalidateCoverage();
+          _coveragePending = true;
+        });
+      }
+    }
+  }
 
   Future<void> _edit(
     StackAccess access,
@@ -198,14 +518,25 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     bool add = false,
   }) async {
     if (!_controller.liveAccess(access)) return;
+    _search.focus.unfocus();
     final deleted = await _sheet<bool>(
       context,
-      _StackEditor(_controller, access, base: detail, startWithAdd: add),
+      _StackEditor(
+        _controller,
+        access,
+        base: detail,
+        startWithAdd: add,
+        revealSpoilers: _showSpoilers,
+      ),
     );
     if (deleted == true &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true) {
       Navigator.pop(context);
+    } else if (deleted == false && mounted) {
+      if (_controller.detail(_id) case final updated?) {
+        await _refreshCoverage(access, updated);
+      }
     }
   }
 
@@ -241,31 +572,43 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           !_reading &&
           !busy &&
           !_controller.isDetailStale(_id);
-      final canShow =
-          _showRating(stack.rating.name) && (!stack.spoiler || _showSpoilers);
+      final canShow = _stackVisible(stack);
       final query = _search.text.text.trim().toLowerCase();
-      final entries = !canShow
+      final eligible = detail == null
           ? <StackEntry>[]
-          : detail?.entries
-                    .where((entry) {
-                      if (query.isEmpty) return true;
-                      final series = entry.series;
-                      return series != null &&
-                          _showRating(series.contentRating) &&
-                          [
-                            series.title,
-                            series.nativeTitle,
-                            series.romanizedTitle,
-                          ].any((title) => title.toLowerCase().contains(query));
-                    })
-                    .toList(growable: false) ??
-                [];
+          : _eligible(detail).toList();
+      final canAdd =
+          access != null &&
+          _libraryWritable &&
+          !unavailable &&
+          !busy &&
+          !_controller.isDetailStale(_id) &&
+          !_reading &&
+          eligible.any((entry) => _status(entry.id) == _untracked);
+      final librarySelection = _addingLibrary && _libraryWritable;
+      final entries = [
+        if (canShow)
+          for (final entry in detail?.entries ?? const <StackEntry>[])
+            if ((librarySelection
+                    ? _status(entry.id) == _untracked &&
+                          eligible.contains(entry)
+                    : _filter == null ||
+                          (_status(entry.id) == _filter &&
+                              eligible.contains(entry))) &&
+                (query.isEmpty ||
+                    (_seriesVisible(entry.series) &&
+                        [
+                          entry.series!.title,
+                          entry.series!.nativeTitle,
+                          entry.series!.romanizedTitle,
+                        ].any((title) => title.toLowerCase().contains(query)))))
+              entry,
+      ];
+      if (detail != null) _sortEntries(entries, detail.entries);
       final selectable = {
         for (final entry in entries)
-          if (entry.available &&
-              entry.series != null &&
-              _showRating(entry.series!.contentRating))
-            entry.id,
+          if (entry.id case final id?)
+            if (entry.available && _seriesVisible(entry.series)) id,
       };
       final selected = _selected.intersection(selectable);
       return PopScope(
@@ -311,6 +654,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   onRefresh: _refresh,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     slivers: [
                       SliverToBoxAdapter(
                         child: Padding(
@@ -333,18 +678,26 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                               if (_controller.isDetailStale(_id) &&
                                   detail != null)
                                 Text(_t('stack_stale')),
-                              if (showSummary) _metadata(stack, viewer, detail),
-                              if (!_controller.canWrite)
-                                _StackPermission(
-                                  _controller,
-                                  _owner,
-                                  write: true,
-                                ),
-                              if (!_owned &&
-                                  viewer != null &&
+                              if (showSummary)
+                                _metadata(stack, viewer, eligible),
+                              if ((eligible.isNotEmpty || _filter != null) &&
+                                  !_addingLibrary)
+                                _statusTags(eligible),
+                              if ((_coverageFailed || _coveragePending) &&
+                                  _libraryReadable &&
+                                  access != null &&
                                   detail != null &&
-                                  access != null)
-                                _relationships(access, stack, viewer, busy),
+                                  canShow)
+                                _StackNotice(
+                                  _t(
+                                    _coveragePending
+                                        ? 'stack_bulk_refresh_pending'
+                                        : 'stack_library_coverage_failed',
+                                  ),
+                                  retry: _coverageReading.isEmpty
+                                      ? () => _refreshCoverage(access, detail)
+                                      : null,
+                                ),
                               if (canShow)
                                 if (detail?.description case final text?)
                                   if (text.isNotEmpty)
@@ -354,17 +707,44 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                   !_showSpoilers &&
                                   _showRating(stack.rating.name))
                                 OutlinedButton(
-                                  onPressed: () =>
-                                      setState(() => _showSpoilers = true),
+                                  onPressed: () {
+                                    setState(() => _showSpoilers = true);
+                                    if (access != null && detail != null) {
+                                      unawaited(
+                                        _refreshCoverage(access, detail),
+                                      );
+                                    }
+                                  },
                                   child: Text(_t('stack_reveal_spoilers')),
                                 ),
-                              if (canEdit)
-                                _ownerActions(
-                                  access,
-                                  detail!,
-                                  selectable,
-                                  selected,
-                                ),
+                              if (access != null && detail != null) ...[
+                                if (_inSelection)
+                                  _selectionActions(
+                                    access,
+                                    detail,
+                                    selectable,
+                                    selected,
+                                    librarySelection ? canAdd : canEdit,
+                                  )
+                                else ...[
+                                  if (!_controller.canWrite)
+                                    _StackPermission(
+                                      _controller,
+                                      _owner,
+                                      write: true,
+                                    ),
+                                  if (!_owned && viewer != null)
+                                    _relationships(access, stack, viewer, busy),
+                                  _detailActions(
+                                    access,
+                                    detail,
+                                    selectable,
+                                    canEdit: canEdit,
+                                    canAdd: canAdd,
+                                    canShow: canShow,
+                                  ),
+                                ],
+                              ],
                               if (detail != null && entries.isEmpty)
                                 Text(
                                   _t(
@@ -388,7 +768,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                           detail!.entries,
                           selected,
                           selectable,
-                          canEdit,
+                          _addingLibrary ? canAdd : canEdit,
                         ),
                     ],
                   ),
@@ -401,42 +781,131 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   Widget _metadata(
     StackSummary stack,
     StackViewer? viewer,
-    StackDetail? detail,
-  ) {
-    final matching = [
-      for (final entry in detail?.entries ?? const <StackEntry>[])
-        ?_tracked[entry.id],
-    ];
+    List<StackEntry> eligible,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (stack.ownerName.isNotEmpty) Text(stack.ownerName),
+          Text(_t('stack_${stack.visibility.name}')),
+        ],
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(_count('stack_series_count', stack.entryCount)),
+          Text(
+            _count('stack_save_count', viewer?.saveCount ?? stack.saveCount),
+          ),
+          Text(
+            _count('stack_vote_count', viewer?.voteCount ?? stack.voteCount),
+          ),
+          if (eligible.isNotEmpty &&
+              eligible.every((entry) => _status(entry.id) != null))
+            Text(
+              _count(
+                'stack_in_library',
+                eligible.where((entry) => _tracking(entry.id) != null).length,
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _statusTags(List<StackEntry> eligible) {
     final counts = <String, int>{};
-    if (viewer?.libraryCount == matching.length) {
-      for (final entry in matching) {
-        counts.update(entry.state, (n) => n + 1, ifAbsent: () => 1);
+    for (final entry in eligible) {
+      if (_status(entry.id) case final status?) {
+        counts.update(status, (count) => count + 1, ifAbsent: () => 1);
       }
     }
     return Wrap(
-      spacing: 8,
+      spacing: 6,
       runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(_t('stack_${stack.visibility.name}')),
-        if (stack.ownerName.isNotEmpty) Text(stack.ownerName),
-        Text(_count('stack_series_count', stack.entryCount)),
-        Text(_count('stack_save_count', viewer?.saveCount ?? stack.saveCount)),
-        Text(_count('stack_vote_count', viewer?.voteCount ?? stack.voteCount)),
-        if (viewer?.libraryCount case final count?)
-          Text(_count('stack_in_library', count)),
-        for (final status in counts.entries)
-          Chip(
-            backgroundColor: AppConstants.getColorForState(status.key),
-            label: Text(
-              '${_t(status.key)} ${status.value}',
-              style: TextStyle(
-                color: AppConstants.getOnColorForState(status.key),
+        for (final status in [
+          ...LibraryScreenConstants.statusTabs.map((tab) => tab.key),
+          _untracked,
+        ])
+          if (counts[status] case final count?)
+            FilterChip(
+              selected: _filter == status,
+              onSelected: (selected) => _setFilter(selected ? status : null),
+              backgroundColor: status == _untracked
+                  ? null
+                  : AppConstants.getColorForState(status),
+              selectedColor: status == _untracked
+                  ? null
+                  : AppConstants.getColorForState(status),
+              checkmarkColor: status == _untracked
+                  ? null
+                  : AppConstants.getOnColorForState(status),
+              label: Text(
+                '${_t(status)} $count',
+                style: status == _untracked
+                    ? null
+                    : TextStyle(color: AppConstants.getOnColorForState(status)),
               ),
             ),
+        if (_filter != null)
+          TextButton(
+            onPressed: () => _setFilter(null),
+            child: Text(_t('stack_clear')),
           ),
       ],
     );
+  }
+
+  void _setFilter(String? filter) => setState(() {
+    _filter = filter;
+    _selected.clear();
+  });
+
+  void _sortEntries(List<StackEntry> entries, List<StackEntry> allEntries) {
+    if (_sort == _StackSort.first) return;
+    final ranks = {
+      for (final (index, entry) in allEntries.indexed)
+        entry: entry.rank ?? index + 1,
+    };
+    const tabs = LibraryScreenConstants.statusTabs;
+    int statusOrder(StackEntry entry) {
+      final status = _status(entry.id);
+      if (status == _untracked) return tabs.length;
+      final index = tabs.indexWhere((tab) => tab.key == status);
+      return index < 0 ? tabs.length + 1 : index;
+    }
+
+    double? rating(StackEntry entry) {
+      if (!_seriesVisible(entry.series)) return null;
+      final value = double.tryParse(entry.series!.rating);
+      return value?.isFinite == true ? value : null;
+    }
+
+    int compareRatings(StackEntry a, StackEntry b) {
+      final left = rating(a);
+      final right = rating(b);
+      if (left == null) return right == null ? 0 : 1;
+      if (right == null) return -1;
+      return _sort == _StackSort.highest
+          ? right.compareTo(left)
+          : left.compareTo(right);
+    }
+
+    entries.sort((a, b) {
+      final order = switch (_sort) {
+        _StackSort.first => 0,
+        _StackSort.last => ranks[b]!.compareTo(ranks[a]!),
+        _StackSort.highest || _StackSort.lowest => compareRatings(a, b),
+        _StackSort.status => statusOrder(a).compareTo(statusOrder(b)),
+      };
+      return order == 0 ? ranks[a]!.compareTo(ranks[b]!) : order;
+    });
   }
 
   Widget _relationships(
@@ -487,54 +956,112 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     );
   }
 
-  Widget _ownerActions(
+  Widget _detailActions(
+    StackAccess access,
+    StackDetail detail,
+    Set<int> selectable, {
+    required bool canEdit,
+    required bool canAdd,
+    required bool canShow,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (canShow)
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (canEdit && selectable.isNotEmpty)
+              OutlinedButton(
+                onPressed: () => setState(() => _selecting = true),
+                child: Text(_t('stack_select')),
+              ),
+            if (_libraryWritable && detail.entries.isNotEmpty)
+              FilledButton.tonal(
+                onPressed: canAdd
+                    ? () => setState(() => _addingLibrary = true)
+                    : null,
+                child: Text(_t('stack_add_to_library')),
+              ),
+            if (detail.entries.isNotEmpty)
+              PopupMenuButton<_StackSort>(
+                tooltip: _t('stack_sort'),
+                icon: const Icon(Icons.sort),
+                onSelected: (value) => setState(() => _sort = value),
+                itemBuilder: (_) => [
+                  for (final sort in _StackSort.values)
+                    CheckedPopupMenuItem(
+                      value: sort,
+                      checked: sort == _sort,
+                      child: Text(_t(sort.label)),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      if (canEdit)
+        if (detail.entries.isEmpty)
+          FilledButton.tonalIcon(
+            onPressed: () => _edit(access, detail, add: true),
+            icon: const Icon(Icons.add),
+            label: Text(_t('stack_add_series')),
+          )
+        else
+          TextButton.icon(
+            onPressed: () => _edit(access, detail, add: true),
+            icon: const Icon(Icons.add),
+            label: Text(_t('stack_add_series')),
+          ),
+    ],
+  );
+
+  Widget _selectionActions(
     StackAccess access,
     StackDetail detail,
     Set<int> selectable,
     Set<int> selected,
+    bool enabled,
   ) => Wrap(
     spacing: 8,
     runSpacing: 6,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (!_selecting) ...[
-        FilledButton.tonalIcon(
-          onPressed: () => _edit(access, detail, add: true),
-          icon: const Icon(Icons.add),
-          label: Text(_t('stack_add_series')),
+      Text(_count('stack_selected', selected.length)),
+      TextButton(
+        onPressed: !enabled || selectable.isEmpty
+            ? null
+            : () => setState(() {
+                _selected
+                  ..clear()
+                  ..addAll(selectable);
+              }),
+        child: Text(
+          _t(_addingLibrary ? 'stack_bulk_select_all' : 'stack_select_all'),
         ),
-        if (selectable.isNotEmpty)
-          OutlinedButton(
-            onPressed: () => setState(() => _selecting = true),
-            child: Text(_t('stack_select')),
-          ),
-      ] else ...[
-        Text(_count('stack_selected', selected.length)),
-        TextButton(
-          onPressed: selectable.isEmpty
-              ? null
-              : () => setState(() {
-                  _selected
-                    ..clear()
-                    ..addAll(selectable);
-                }),
-          child: Text(_t('stack_select_all')),
+      ),
+      TextButton(
+        onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
+        child: Text(_t('stack_clear')),
+      ),
+      TextButton(onPressed: _endSelection, child: Text(_t('cancel'))),
+      FilledButton.tonal(
+        style: _addingLibrary
+            ? null
+            : FilledButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+        onPressed: !enabled || selected.isEmpty
+            ? null
+            : _addingLibrary
+            ? () => _addToLibrary(access, detail, selected)
+            : () => _remove(access, detail, selected),
+        child: Text(
+          _addingLibrary
+              ? _count('stack_add_n_to_library', selected.length)
+              : _t('stack_remove'),
         ),
-        TextButton(
-          onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
-          child: Text(_t('stack_clear')),
-        ),
-        TextButton(onPressed: _endSelection, child: Text(_t('cancel'))),
-        FilledButton.tonal(
-          style: FilledButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
-          onPressed: selected.isEmpty
-              ? null
-              : () => _remove(access, detail, selected),
-          child: Text(_t('stack_remove')),
-        ),
-      ],
+      ),
     ],
   );
 
@@ -550,7 +1077,15 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       final width = constraints.crossAxisExtent - 24;
       final columns = (width / 150).floor().clamp(1, 7);
       final cell = (width - (columns - 1) * 12) / columns;
-      final text = MediaQuery.textScalerOf(context);
+      final titleStyle = Theme.of(context).textTheme.bodyMedium!;
+      final noteStyle = Theme.of(context).textTheme.labelLarge!;
+      final noteHeight =
+          entries.any(
+            (entry) =>
+                _seriesVisible(entry.series) && entry.note?.isNotEmpty == true,
+          )
+          ? math.max(36.0, _lineHeight(context, noteStyle) + 8)
+          : 0.0;
       return SliverPadding(
         padding: const EdgeInsets.all(12),
         sliver: SliverGrid.builder(
@@ -559,13 +1094,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
             crossAxisCount: columns,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            mainAxisExtent: cell * 1.35 + text.scale(62) + 20,
+            mainAxisExtent:
+                cell * 1.35 +
+                _lineHeight(context, titleStyle) * 2 +
+                17 +
+                noteHeight,
           ),
           itemBuilder: (context, index) {
             final entry = entries[index];
             final series = entry.series;
             final visible = series != null && _showRating(series.contentRating);
-            final rank = allEntries.indexOf(entry) + 1;
+            final rank = entry.rank ?? allEntries.indexOf(entry) + 1;
             return _entryCard(
               access,
               entry,
@@ -591,7 +1130,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     required bool selectable,
   }) {
     final series = entry.series;
-    final tracked = visible ? _tracked[entry.id] : null;
+    final entryId = entry.id;
+    final tracked = visible ? _tracking(entry.id) : null;
     void openSeries() {
       if (!_controller.liveAccess(access) ||
           _controller.detail(_id) == null ||
@@ -604,17 +1144,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     }
 
     return Semantics(
-      selected: _selecting ? selected : null,
+      selected: _inSelection ? selected : null,
       child: Card(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: _selecting
-              ? !selectable
+          onTap: _inSelection
+              ? !selectable || entryId == null
                     ? null
                     : () => setState(() {
-                        if (!_selected.add(entry.id)) {
-                          _selected.remove(entry.id);
+                        if (!_selected.add(entryId)) {
+                          _selected.remove(entryId);
                         }
                       })
               : visible
@@ -623,7 +1163,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Stack(
+              EntryCoverFrame(
+                width: width,
+                height: width * 1.35,
                 children: [
                   _cover(
                     context,
@@ -640,7 +1182,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       label: Text('#$rank'),
                     ),
                   ),
-                  if (tracked != null && !_selecting)
+                  if (tracked != null && !_inSelection)
                     EntryProgressOverlay(
                       series: series!,
                       entry: tracked,
@@ -649,7 +1191,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       settings: SettingsManager(),
                       l10n: LocalizationService(),
                     ),
-                  if (_selecting && selectable)
+                  if (_inSelection && selectable)
                     PositionedDirectional(
                       top: 6,
                       end: 6,
@@ -681,21 +1223,31 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                     children: [
                       Text(
                         visible
-                            ? _title(series!)
+                            ? _title(series!).isEmpty
+                                  ? _t('stack_series_unavailable')
+                                  : _title(series)
                             : _t(
                                 series == null
                                     ? 'stack_series_unavailable'
                                     : 'stack_series_hidden',
                               ),
                         maxLines: 2,
+                        style: Theme.of(context).textTheme.bodyMedium,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (visible && entry.note?.isNotEmpty == true)
                         Flexible(
                           child: TextButton(
-                            onPressed: _selecting
+                            onPressed: _inSelection || entryId == null
                                 ? null
-                                : () => _showNote(access, entry.id),
+                                : () => _showNote(access, entryId),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                             child: Text(
                               _t('stack_entry_note'),
                               overflow: TextOverflow.ellipsis,

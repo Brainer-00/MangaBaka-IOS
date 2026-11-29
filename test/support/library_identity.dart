@@ -31,6 +31,12 @@ mixin WidgetLibraryIdentity implements ProfileAuthService {
   bool get canWriteStacks => false;
 
   @override
+  bool get canReadLibrary => isLoggedIn;
+
+  @override
+  bool get canWriteLibrary => isLoggedIn;
+
+  @override
   int get stackAuthorizationGeneration => 0;
 
   @override

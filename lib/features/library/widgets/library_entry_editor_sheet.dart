@@ -335,11 +335,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
       }
     }
     if (field == _Field.startDate || field == _Field.finishDate) {
-      final date = DateTime.tryParse('${text}T00:00:00Z');
-      if (date == null ||
-          date.toIso8601String().substring(0, 10) != text ||
-          text.compareTo('1679-01-01') < 0 ||
-          text.compareTo('2262-12-31') > 0) {
+      if (!LibraryEntryDraft.isValidDate(text)) {
         return _t('library_editor_invalid_date');
       }
     }

@@ -72,6 +72,7 @@ class StackOverviewState extends State<StackOverview> {
 
   Future<void> _open(StackAccess access, StackSummary stack) async {
     if (!_controller.liveAccess(access)) return;
+    widget.search.focus.unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _StackDetailPage(_controller, access, stack),
@@ -100,10 +101,16 @@ class StackOverviewState extends State<StackOverview> {
           key: const PageStorageKey('stack_overview'),
           padding: const EdgeInsets.only(top: 8, bottom: 28),
           physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
             if (access == null || !_controller.canRead)
               _StackPermission(_controller, owner)
             else ...[
+              if (_controller.hasGatewayLimit)
+                _StackNotice(_t('stack_rate_limited'), retry: refresh),
+              if (_controller.statusError case final error?
+                  when error != 'stack_rate_limited')
+                _StackNotice(_t(error), retry: refresh),
               if (!_controller.canWrite)
                 _StackPermission(_controller, owner, write: true),
               for (final section in StackSection.values)
@@ -143,7 +150,6 @@ class StackOverviewState extends State<StackOverview> {
         .toList(growable: false);
     final heading = _t('stack_${kind.name}');
     final more = section.next != null && !section.loading && !section.stale;
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     Future<void> load({bool more = false}) =>
         _controller.loadSection(access, kind, _previewRatings(), more: more);
     return Padding(
@@ -172,6 +178,7 @@ class StackOverviewState extends State<StackOverview> {
                         !_controller.canWrite || _controller.createUncertain
                         ? null
                         : () async {
+                            widget.search.focus.unfocus();
                             final draft = await _sheet<StackDetail>(
                               context,
                               _StackEditor(_controller, access),
@@ -185,8 +192,10 @@ class StackOverviewState extends State<StackOverview> {
               ],
             ),
           ),
-          if (section.stale) _StackNotice(_t('stack_stale')),
-          if (section.error case final error?)
+          if (section.stale && section.error != 'stack_rate_limited')
+            _StackNotice(_t('stack_stale')),
+          if (section.error case final error?
+              when error != 'stack_rate_limited')
             _StackNotice(_t(error), retry: () => load()),
           if (section.loading) const LinearProgressIndicator(),
           if (items.isEmpty && section.loaded && !section.stale)
@@ -194,32 +203,65 @@ class StackOverviewState extends State<StackOverview> {
               _t(query.isEmpty ? 'stack_no_${kind.name}' : 'stack_no_matches'),
             ),
           if (items.isNotEmpty)
-            SizedBox(
-              height: 140 + math.max(88, 76 * scale),
-              child: ListView.separated(
-                key: PageStorageKey('stack_section_${kind.name}'),
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: items.length + (more ? 1 : 0),
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) => index == items.length
-                    ? Center(
-                        child: OutlinedButton(
-                          onPressed: () => load(more: true),
-                          child: Text(_t('stack_load_more')),
-                        ),
-                      )
-                    : _StackCard(
-                        stack: items[index],
-                        viewer: _controller.viewer(items[index].id),
-                        detail: _controller.detail(items[index].id),
-                        trustedPreview: _controller.hasVerifiedCovers(
-                          items[index],
-                          _previewRatings(),
-                        ),
-                        onTap: () => _open(access, items[index]),
-                      ),
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = math
+                    .min(252.0, constraints.maxWidth - 32)
+                    .clamp(48.0, 252.0);
+                final textWidth = width - 24;
+                final styles = Theme.of(context).textTheme;
+                final titleStyle = styles.titleMedium!;
+                final metadataStyle = styles.bodySmall!;
+                double height = 0;
+                for (final stack in items) {
+                  final cardHeight =
+                      _measureText(
+                        context,
+                        stack.title,
+                        titleStyle,
+                        textWidth,
+                        2,
+                      ) +
+                      _measureText(
+                        context,
+                        _stackCardMetadata(stack, _controller.viewer(stack.id)),
+                        metadataStyle,
+                        textWidth,
+                        4,
+                      );
+                  height = math.max(height, cardHeight);
+                }
+                return SizedBox(
+                  height: ((textWidth - 12) / 4 * 1.5) + height + 36,
+                  child: ListView.separated(
+                    key: PageStorageKey('stack_section_${kind.name}'),
+                    scrollDirection: Axis.horizontal,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: items.length + (more ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (context, index) => index == items.length
+                        ? Center(
+                            child: OutlinedButton(
+                              onPressed: () => load(more: true),
+                              child: Text(_t('stack_load_more')),
+                            ),
+                          )
+                        : _StackCard(
+                            width: width,
+                            stack: items[index],
+                            viewer: _controller.viewer(items[index].id),
+                            detail: _controller.detail(items[index].id),
+                            trustedPreview: _controller.hasVerifiedCovers(
+                              items[index],
+                              _previewRatings(),
+                            ),
+                            onTap: () => _open(access, items[index]),
+                          ),
+                  ),
+                );
+              },
             ),
           if (items.isEmpty && more)
             _StackNotice(
@@ -235,6 +277,7 @@ class StackOverviewState extends State<StackOverview> {
 
 class _StackCard extends StatelessWidget {
   const _StackCard({
+    required this.width,
     required this.stack,
     required this.viewer,
     required this.detail,
@@ -243,6 +286,7 @@ class _StackCard extends StatelessWidget {
   });
 
   final StackSummary stack;
+  final double width;
   final StackViewer? viewer;
   final StackDetail? detail;
   final bool trustedPreview;
@@ -257,7 +301,6 @@ class _StackCard extends StatelessWidget {
       for (final entry in detail?.entries ?? const <StackEntry>[])
         if (ratings.contains(entry.series?.contentRating)) entry.id,
     };
-    final width = math.min(270.0, MediaQuery.sizeOf(context).width - 36);
     return SizedBox(
       width: width,
       child: Card(
@@ -309,16 +352,7 @@ class _StackCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Flexible(
                   child: Text(
-                    [
-                      _t('stack_${stack.visibility.name}'),
-                      _count('stack_series_count', stack.entryCount),
-                      _count(
-                        'stack_save_count',
-                        viewer?.saveCount ?? stack.saveCount,
-                      ),
-                      if (viewer?.libraryCount case final count?)
-                        _count('stack_in_library', count),
-                    ].join(' · '),
+                    _stackCardMetadata(stack, viewer),
                     style: Theme.of(context).textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 4,
@@ -331,6 +365,32 @@ class _StackCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _stackCardMetadata(StackSummary stack, StackViewer? viewer) => [
+  _t('stack_${stack.visibility.name}'),
+  _count('stack_series_count', stack.entryCount),
+  _count('stack_save_count', viewer?.saveCount ?? stack.saveCount),
+  if (viewer?.libraryCount case final count?) _count('stack_in_library', count),
+].join(' · ');
+
+double _measureText(
+  BuildContext context,
+  String value,
+  TextStyle style,
+  double width,
+  int maxLines,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: value, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: maxLines,
+    ellipsis: '…',
+  )..layout(maxWidth: width);
+  final height = painter.height.ceilToDouble();
+  painter.dispose();
+  return height;
 }
 
 Widget _cover(

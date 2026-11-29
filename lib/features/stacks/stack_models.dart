@@ -104,6 +104,7 @@ final class StackSummary {
   StackSummary.fromJson(StackJson json)
     : id = stackId(json['id']),
       title = json['title'] as String,
+      canonicalUrl = _stackUrl(json['canonical_url'], stackId(json['id'])),
       ownerId = (json['owner'] as StackJson)['id'] as String,
       ownerName = (json['owner'] as StackJson)['name'] as String,
       visibility = StackVisibility.values.byName(json['visibility'] as String),
@@ -118,6 +119,7 @@ final class StackSummary {
 
   final int id;
   final String title;
+  final Uri? canonicalUrl;
   final String ownerId;
   final String ownerName;
   final StackVisibility visibility;
@@ -127,17 +129,60 @@ final class StackSummary {
   final int saveCount;
   final int voteCount;
   final List<StackCover> covers;
+
+  static Uri? _stackUrl(Object? raw, int id) {
+    final url = raw is String ? Uri.tryParse(raw) : null;
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.host != 'mangabaka.org' ||
+        url.port != 443 ||
+        url.userInfo.isNotEmpty ||
+        url.hasQuery ||
+        url.hasFragment ||
+        url.pathSegments.length != 2 ||
+        url.pathSegments.first != 'stacks') {
+      return null;
+    }
+    final canonical = url.pathSegments.last;
+    return canonical == '$id' || canonical.startsWith('$id-') ? url : null;
+  }
 }
 
 final class StackEntry {
-  const StackEntry(this.id, {this.series, this.note, this.available = true});
+  const StackEntry(
+    this.id, {
+    this.series,
+    this.note,
+    this.available = true,
+    this.rank,
+  });
 
-  factory StackEntry.fromJson(StackJson json) {
+  factory StackEntry.fromJson(StackJson json, {required bool owned}) {
+    final rank = stackCount(json['rank']);
+    if (rank == 0) throw const FormatException('Invalid Stack rank');
+    if (!owned) {
+      return switch (json['kind']) {
+        'merged' || 'deleted' => StackEntry(null, available: false, rank: rank),
+        'series' when json.containsKey('note') => StackEntry(
+          stackId((json['series'] as StackJson)['id']),
+          series: Series.fromJson(json['series'] as StackJson),
+          note: json['note'] as String?,
+          available: (json['series'] as StackJson)['state'] == 'active',
+          rank: rank,
+        ),
+        _ => throw const FormatException('Invalid public Stack entry'),
+      };
+    }
     final id = stackId(json['series_id']);
     final seriesJson = json['series'] as StackJson?;
+    final issue = json['issue'] as StackJson?;
     if (!json.containsKey('note') ||
         !json.containsKey('series') ||
         !json.containsKey('issue') ||
+        (seriesJson == null) != (issue != null) ||
+        (issue != null &&
+            (!const {'merged', 'deleted'}.contains(issue['state']) ||
+                !issue.containsKey('merged_with'))) ||
         (seriesJson != null && stackId(seriesJson['id']) != id)) {
       throw const FormatException('Incomplete Stack entry');
     }
@@ -146,18 +191,26 @@ final class StackEntry {
       series: seriesJson == null ? null : Series.fromJson(seriesJson),
       note: json['note'] as String?,
       available: json['issue'] == null && seriesJson?['state'] == 'active',
+      rank: rank,
     );
   }
 
-  final int id;
+  // Public placeholders carry only their rank and kind.
+  final int? id;
+  final int? rank;
   final Series? series;
   final String? note;
   final bool available;
 
-  StackEntry withNote(String? note) =>
-      StackEntry(id, series: series, note: note, available: available);
+  StackEntry withNote(String? note) => StackEntry(
+    id,
+    series: series,
+    note: note,
+    available: available,
+    rank: rank,
+  );
 
-  StackJson toJson() => {'series_id': id, 'note': note};
+  StackJson toJson() => {'series_id': stackId(id), 'note': note};
 }
 
 final class StackDetail {
@@ -171,11 +224,15 @@ final class StackDetail {
           ? StackRating.values.byName(json['min_content_rating'] as String)
           : null,
       entries = List.unmodifiable(
-        (json['entries'] as List).cast<StackJson>().map(StackEntry.fromJson),
+        (json['entries'] as List).cast<StackJson>().map(
+          (entry) => StackEntry.fromJson(entry, owned: owned),
+        ),
       ) {
     if (!json.containsKey('description') ||
         entries.length != summary.entryCount ||
-        entries.map((entry) => entry.id).toSet().length != entries.length ||
+        entries.indexed.any((pair) => pair.$2.rank != pair.$1 + 1) ||
+        entries.map((entry) => entry.id).whereType<int>().toSet().length !=
+            entries.where((entry) => entry.id != null).length ||
         (owned &&
             (revision!.isEmpty || !json.containsKey('min_content_rating')))) {
       throw const FormatException('Incomplete Stack detail');

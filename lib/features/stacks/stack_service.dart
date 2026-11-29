@@ -33,14 +33,21 @@ final class StackFailure implements Exception {
 /// Owns the Stack transport boundary. A lease is required even for a public
 /// detail opened from an account-derived list.
 final class StackService {
-  StackService(this.auth, {http.Client? client})
-    : _client = client ?? http.Client();
+  StackService(
+    this.auth, {
+    http.Client? client,
+    RateLimitCoordinator? rateLimit,
+  }) : _client = client ?? http.Client(),
+       _rateLimit = rateLimit ?? RateLimitCoordinator.shared;
 
   final ProfileAuthService auth;
   final http.Client _client;
-  final _rateLimit = RateLimitCoordinator.shared;
+  final RateLimitCoordinator _rateLimit;
+  final _active = <Future<void>>{};
+  final _hourlyLimits = <String, RateLimitCoordinator>{};
   static const _base = AppConstants.baseApiUrlV2;
   static const _my = '/my/stacks';
+  bool get isGatewayCoolingDown => _rateLimit.isCoolingDown;
 
   StackAccess? get authorization {
     final lease = auth.libraryLease;
@@ -62,13 +69,14 @@ final class StackService {
     StackSection section,
     List<String> ratings, {
     Uri? next,
+    bool Function()? active,
   }) async {
     final base = ApiClient.uri('$_base$_my${section.path}', {
       'content_rating': ratings,
       'limit': 24,
     });
     final uri = next == null ? base : _pageLink(base, next.toString());
-    final json = await _request(access, uri);
+    final json = await _request(access, uri, active: active);
     return _parse(() {
       final page = json['pagination'] as StackJson;
       if (!page.containsKey('next')) {
@@ -150,8 +158,9 @@ final class StackService {
 
   Future<Map<int, StackViewer>> statuses(
     StackAccess access,
-    Iterable<int> ids,
-  ) async {
+    Iterable<int> ids, {
+    bool Function()? active,
+  }) async {
     final requested = ids.map(stackId).toSet();
     if (requested.isEmpty || requested.length > 50) {
       throw ArgumentError('Request one to 50 Stack statuses');
@@ -159,6 +168,7 @@ final class StackService {
     final json = await _request(
       access,
       ApiClient.uri('$_base$_my/status', {'id': requested}),
+      active: active,
     );
     return _parse(() {
       final result = <int, StackViewer>{};
@@ -269,12 +279,15 @@ final class StackService {
     bool authenticated = true,
     bool detailRead = false,
     StackJson? body,
+    bool Function()? active,
   }) async {
     final write = method != 'GET';
     check(access, write: write);
-    final waited = await _rateLimit.waitForCooldown();
-    if (waited) await _rateLimit.waitForRetryAdmission();
-    check(access, write: write);
+    final operation =
+        '$method ${uri.path.replaceFirst(RegExp(r'/[0-9]+$'), '')}';
+    if (_hourlyLimits[operation]?.isCoolingDown == true) {
+      throw const StackFailure('stack_hourly_limit', status: 429);
+    }
     String? token;
     try {
       if (authenticated) token = await auth.getValidAccessToken();
@@ -284,27 +297,55 @@ final class StackService {
     }
     check(access, write: write);
 
-    Future<http.Response> send() {
-      check(access, write: write);
-      final request = http.Request(method, uri)
-        ..followRedirects = false
-        ..headers['User-Agent'] = AppConstants.userAgent;
-      if (token != null) request.headers['Authorization'] = 'Bearer $token';
-      if (body != null) {
-        request.headers['Content-Type'] = 'application/json';
-        request.body = jsonEncode(body);
+    Future<http.Response> send() async {
+      void checkDispatch() {
+        check(access, write: write);
+        if (active?.call() == false) {
+          throw const StackFailure('stack_request_superseded');
+        }
       }
-      return _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: AppConstants.networkTimeoutSeconds));
+
+      checkDispatch();
+      while (_active.length >= 5) {
+        await Future.any(_active);
+        checkDispatch();
+      }
+      final slot = Completer<void>();
+      _active.add(slot.future);
+      try {
+        await _rateLimit.waitForStackAdmission();
+        checkDispatch();
+        if (_hourlyLimits[operation]?.isCoolingDown == true) {
+          throw const StackFailure('stack_hourly_limit', status: 429);
+        }
+        final request = http.Request(method, uri)
+          ..followRedirects = false
+          ..headers['User-Agent'] = AppConstants.userAgent;
+        if (token != null) request.headers['Authorization'] = 'Bearer $token';
+        if (body != null) {
+          request.headers['Content-Type'] = 'application/json';
+          request.body = jsonEncode(body);
+        }
+        return await _client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(
+              const Duration(seconds: AppConstants.networkTimeoutSeconds),
+            );
+      } finally {
+        _active.remove(slot.future);
+        slot.complete();
+      }
     }
 
     http.Response response;
     try {
       response = await send();
       check(access, write: write);
-      if (!write && response.statusCode == 401 && token != null) {
+      if (!write &&
+          response.statusCode == 401 &&
+          token != null &&
+          active?.call() != false) {
         token = await auth.recoverAfterUnauthorized(token);
         response = await send();
       }
@@ -328,11 +369,6 @@ final class StackService {
     check(access, write: write);
     final status = response.statusCode;
     reportApiOutcome(ok: status < 500, context: 'stacks', statusCode: status);
-    if (status == 429) {
-      _rateLimit.updateFromRetryAfter(
-        RateLimitCoordinator.retryAfterHeader(response.headers),
-      );
-    }
     if (status != 200) {
       String? providerCode;
       var verifiedError = false;
@@ -346,6 +382,21 @@ final class StackService {
         }
       } catch (_) {
         if (status == 404) throw const StackFailure('stack_invalid_response');
+      }
+      if (status == 429) {
+        final retryAfter = RateLimitCoordinator.retryAfterHeader(
+          response.headers,
+        );
+        if (write && verifiedError && providerCode == 'rate_limited') {
+          _hourlyLimits
+              .putIfAbsent(
+                operation,
+                () => RateLimitCoordinator(fallbackDelay: Duration.zero),
+              )
+              .updateFromRetryAfter(retryAfter);
+          throw const StackFailure('stack_hourly_limit', status: 429);
+        }
+        _rateLimit.updateFromRetryAfter(retryAfter);
       }
       throw StackFailure(
         switch (providerCode) {

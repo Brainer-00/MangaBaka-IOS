@@ -11,6 +11,27 @@ import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
 
+/// Constrains both the poster and any positioned progress badges in a Column.
+class EntryCoverFrame extends StatelessWidget {
+  const EntryCoverFrame({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.children,
+  });
+
+  final double width;
+  final double height;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: Stack(children: children),
+  );
+}
+
 /// The badges laid over a grid cover: how far the reader has got, and how much
 /// is left.
 ///

@@ -29,7 +29,10 @@ class SeriesDao extends DatabaseAccessor<AppDatabase> with _$SeriesDaoMixin {
     }
   }
 
-  Future<void> upsertSeries(List<api.Series> series) async {
+  Future<void> upsertSeries(
+    List<api.Series> series, {
+    bool preserveExisting = false,
+  }) async {
     if (series.isEmpty) return;
     try {
       await db.batch((batch) {
@@ -125,6 +128,8 @@ class SeriesDao extends DatabaseAccessor<AppDatabase> with _$SeriesDaoMixin {
               ),
               source: const CustomExpression<String>('excluded.source'),
             ),
+            // Stack catalogue rows have fewer fields than full Series data.
+            where: preserveExisting ? (_) => const Constant(false) : null,
           ),
         );
       });

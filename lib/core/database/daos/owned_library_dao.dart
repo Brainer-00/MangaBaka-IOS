@@ -160,18 +160,21 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
     LibraryCacheLease lease,
     List<api.LibraryEntry> entries, {
     void Function()? beforeCommit,
+    bool preserveSeries = false,
   }) => _write(
     lease,
-    () => _upsert(lease.owner, entries),
+    () => _upsert(lease.owner, entries, preserveSeries: preserveSeries),
     beforeCommit: beforeCommit,
   );
 
   Future<void> _upsert(
     VerifiedLibraryOwner owner,
-    List<api.LibraryEntry> entries,
-  ) async {
+    List<api.LibraryEntry> entries, {
+    bool preserveSeries = false,
+  }) async {
     await db.seriesDao.upsertSeries(
       entries.map((entry) => entry.series).toList(),
+      preserveExisting: preserveSeries,
     );
     final table = ownedLibraryEntries;
     for (final entry in entries) {

@@ -149,6 +149,16 @@ flutter test
 
 when your change affects code covered by the Flutter test suite.
 
+### Stacks and Library editor layout
+
+Give the editor body one leading inset shared by its heading, fields, Markdown
+toolbar, search results, and list rows. Use zero additional row padding inside
+that body and check both floating labels and entered text. Keep the drag handle
+centered, account for the bottom safe area and keyboard, and use the shared
+guarded sheet for dismissal. Prefer content-sized sheets for short forms and a
+bounded, scrollable body for long forms. Check a compact phone, a tablet, and
+large text with the keyboard visible before accepting layout changes.
+
 ## Pull requests
 
 When opening a pull request:

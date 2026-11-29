@@ -16,6 +16,7 @@ class RateLimitCoordinator {
     RateLimitClock? clock,
     RateLimitDelay? delay,
     this.retryAdmissionSpacing = const Duration(milliseconds: 25),
+    this.stackAdmissionSpacing = const Duration(milliseconds: 400),
     this.fallbackDelay = const Duration(
       seconds: AppConstants.rateLimitRetryDelaySeconds,
     ),
@@ -30,10 +31,12 @@ class RateLimitCoordinator {
   /// Deterministic spacing after a real cooldown; this is a tunable policy,
   /// not a claim about an optimal backend pacing value.
   final Duration retryAdmissionSpacing;
+  final Duration stackAdmissionSpacing;
   final Duration fallbackDelay;
 
   DateTime? _cooldownUntil;
   DateTime? _nextRetryAdmissionAt;
+  DateTime? _nextStackAdmissionAt;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
@@ -132,6 +135,20 @@ class RateLimitCoordinator {
     }
   }
 
+  /// Spread uncached Stack requests under the shared default API budget.
+  Future<void> waitForStackAdmission() async {
+    while (true) {
+      await waitForCooldown();
+      final now = _clock();
+      final next = _nextStackAdmissionAt;
+      if (next == null || !next.isAfter(now)) {
+        _nextStackAdmissionAt = now.add(stackAdmissionSpacing);
+        return;
+      }
+      await _delay(next.difference(now));
+    }
+  }
+
   /// Translates a mutation's 429 without ever replaying the mutation.
   void throwIfRateLimited({
     required int statusCode,
@@ -150,6 +167,7 @@ class RateLimitCoordinator {
   void clear() {
     _cooldownUntil = null;
     _nextRetryAdmissionAt = null;
+    _nextStackAdmissionAt = null;
   }
 }
 

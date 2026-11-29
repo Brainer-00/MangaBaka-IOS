@@ -61,6 +61,8 @@ class ProfileAuthService extends ChangeNotifier {
   LibraryCacheLease? get libraryLease => _libraryLease;
   bool get canReadStacks => _tokenScopes.contains('stack.read');
   bool get canWriteStacks => _tokenScopes.contains('stack.write');
+  bool get canReadLibrary => _tokenScopes.contains('library.read');
+  bool get canWriteLibrary => _tokenScopes.contains('library.write');
   int get stackAuthorizationGeneration => _stackAuthorizationGeneration;
 
   void _setTokenScopes(Set<String> scopes, {bool replaceStackGrant = false}) {

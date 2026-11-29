@@ -17,7 +17,40 @@ Stage 4E uses the public [MangaBaka OpenAPI specification](https://mangabaka.org
 
 The owner list includes drafts and hidden stacks. Public detail returns 404 for drafts, hidden or deleted stacks. Public discovery uses GET `/v2/stacks` or `/v2/stacks/search` and includes public discoverable stacks. Unlisted stacks can be opened by link and appear on the owner's profile. Drafts are owner-only.
 
-The three account lists use `page` (one-based), `limit` (maximum 50), repeated `content_rating` for preview covers and a `pagination.next` URL. The result window is 12,000 rows. Covers contain series IDs and URLs, with up to four slots. Entries are ranked and can have nullable notes, a missing-series issue, and nullable catalogue metadata. Descriptions and notes are Markdown without images. Status returns all three viewer flags, vote/save/follow counts and a Library count that may be null.
+The three account lists use `page` (one-based), `limit` (maximum 50), repeated `content_rating` for preview covers and a `pagination.next` URL. The result window is 12,000 rows. Covers contain series IDs and URLs, with up to four slots. Descriptions and notes are Markdown without images. Status returns all three viewer flags, vote/save/follow counts and a Library count that may be null.
+
+`StackV2` represents an available public entry with `kind: series`, rank,
+nullable note and embedded `series`. The entry ID comes from `series.id`.
+The `merged` and `deleted` variants supply only kind and rank. `MyStackV2`
+provides `series_id` on each row, nullable series and issue data, and an owner
+revision token. Both response types include the summary fields the app uses.
+Opening accessible public or unlisted detail takes one public request. Owner
+editing uses the authorized detail and its revision.
+
+## Request budget and Library coverage
+
+Overview activation and pull-to-refresh share identical in-flight refresh
+work. It reads the three first pages in order and fetches their distinct
+viewer IDs in groups of at most 50. Each pagination action reads only its own
+page and supplementary viewer data. A viewer-status failure leaves successful
+list data current. Stack transport spaces request starts by 400 ms, bounds
+concurrent requests at five and uses the app gateway cooldown. A verified
+hourly write error carries its own operation cooldown when the server sends
+`Retry-After`. [MangaBaka rate limits](https://mangabaka.org/developers/concepts/rate-limits-and-caching)
+
+Library coverage uses `GET /v1/my/library/batch` with repeated `series_id`
+values for active, eligible series. A valid response omits untracked IDs and
+uses the Stack's embedded catalogue metadata at reconciliation. The response
+must belong to the current verified Library account before absence is used.
+A missing or invalid response leaves absence unknown.
+
+Add to Library sends only selected IDs to
+`POST /v1/my/library/batch?insert_only=true`. The request supports up to 100
+series and up to 30 owned list IDs per row. Insert-only protects existing
+tracking fields and list memberships. The app validates one `created` or
+`skipped` result per requested ID and reads current entries before updating
+the owned cache. An uncertain acknowledgement can be checked by a read
+without replaying the mutation. [Bulk Library writes](https://mangabaka.org/developers/guides/bulk-library-writes)
 
 ## Save and follow
 

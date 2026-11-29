@@ -1,0 +1,136 @@
+{
+  "status": 200,
+  "data": {
+    "id": 711,
+    "title": "A fixture Stack",
+    "canonical_url": "https://mangabaka.org/stacks/711-a-fixture-stack",
+    "kind": "personal",
+    "visibility": "public",
+    "content_rating": "safe",
+    "is_spoiler": false,
+    "is_featured": false,
+    "owner": {
+      "id": "fixture-owner",
+      "username": "fixture",
+      "name": "Example Reader",
+      "role": "user"
+    },
+    "entry_count": 3,
+    "vote_count": 0,
+    "save_count": 1,
+    "first_published_at": "2025-01-01T00:00:00.000Z",
+    "updated_at": "2025-01-01T00:00:00.000Z",
+    "covers": [
+      {
+        "series_id": 101,
+        "cover": {
+          "raw": null,
+          "x150": "https://covers.example.test/101/150.jpg",
+          "x250": "https://covers.example.test/101/250.jpg",
+          "x350": "https://covers.example.test/101/350.jpg",
+          "blurhash": null,
+          "width": 400,
+          "height": 600
+        }
+      }
+    ],
+    "description": "An example **description**.",
+    "is_comments_enabled": true,
+    "entries": [
+      {
+        "kind": "series",
+        "rank": 1,
+        "note": "An example entry note.",
+        "series": {
+          "id": 101,
+          "state": "active",
+          "merged_with": null,
+          "canonical_url": "https://mangabaka.org/manga/101/Fixture-series",
+          "authors": null,
+          "artists": null,
+          "description": null,
+          "published": {
+            "start_date": null,
+            "end_date": null,
+            "start_date_is_estimated": null,
+            "end_date_is_estimated": null
+          },
+          "status": "completed",
+          "is_licensed": false,
+          "content_rating": "safe",
+          "type": "manga",
+          "original_language": "en",
+          "rating": 72.1,
+          "popularity": null,
+          "last_updated_at": null,
+          "source": {
+            "anilist": {
+              "id": null,
+              "rating": null
+            },
+            "anime_planet": {
+              "id": null,
+              "rating": null
+            },
+            "anime_news_network": {
+              "id": null,
+              "rating": null
+            },
+            "kitsu": {
+              "id": null,
+              "rating": null
+            },
+            "manga_updates": {
+              "id": null,
+              "rating": null
+            },
+            "my_anime_list": {
+              "id": null,
+              "rating": null
+            },
+            "shikimori": {
+              "id": null,
+              "rating": null
+            }
+          },
+          "publishers": null,
+          "rating_count": 4,
+          "final_volume": 3,
+          "total_chapters": 12,
+          "titles": [
+            {
+              "language": "en",
+              "traits": [
+                "official"
+              ],
+              "title": "A fixture series",
+              "is_primary": true
+            }
+          ],
+          "cover": {
+            "raw": null,
+            "x150": "https://covers.example.test/101/150.jpg",
+            "x250": "https://covers.example.test/101/250.jpg",
+            "x350": "https://covers.example.test/101/350.jpg",
+            "blurhash": null,
+            "width": 400,
+            "height": 600
+          },
+          "anime": {
+            "exists": false,
+            "start": null,
+            "end": null
+          }
+        }
+      },
+      {
+        "kind": "merged",
+        "rank": 2
+      },
+      {
+        "kind": "deleted",
+        "rank": 3
+      }
+    ]
+  }
+}

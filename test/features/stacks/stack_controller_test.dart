@@ -7,23 +7,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mangabaka_app/core/database/database.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/widgets/collection_header_search.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_models.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
+import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends ProfileAuthService {
   LibraryCacheLease? owner;
   bool read = true;
   bool write = true;
+  bool libraryAccess = false;
+  bool libraryWrite = true;
   int generation = 0;
   @override
   LibraryCacheLease? get libraryLease => owner;
@@ -33,6 +42,17 @@ class _Auth extends ProfileAuthService {
   bool get canReadStacks => owner != null && read;
   @override
   bool get canWriteStacks => owner != null && write;
+  @override
+  bool get canReadLibrary => owner != null && libraryAccess;
+  @override
+  bool get canWriteLibrary => canReadLibrary && libraryWrite;
+
+  void setLibraryPermissions({required bool read, required bool write}) {
+    libraryAccess = read;
+    libraryWrite = write;
+    notifyListeners();
+  }
+
   @override
   int get stackAuthorizationGeneration => generation;
   @override
@@ -48,6 +68,36 @@ class _Auth extends ProfileAuthService {
     this.write = write;
     generation++;
     notifyListeners();
+  }
+}
+
+class _Catalogue extends Fake implements SeriesSearchService {
+  final queries = <String>[];
+
+  @override
+  Future<List<Series>> searchSeriesByName(
+    String query, {
+    String? sortBy,
+    String? type,
+    Map<String, dynamic>? extraParams,
+  }) async {
+    queries.add(query);
+    return [
+      Series.fromJson({
+        'id': 9,
+        'title': 'Stack member',
+        'state': 'active',
+        'content_rating': 'safe',
+        'cover': {'x250': 'https://covers.example.test/first.jpg'},
+      }),
+      Series.fromJson({
+        'id': 10,
+        'title': 'Catalogue match',
+        'state': 'active',
+        'content_rating': 'safe',
+        'cover': {'x250': 'https://covers.example.test/second.jpg'},
+      }),
+    ];
   }
 }
 
@@ -87,12 +137,11 @@ StackJson _publicDetail({String description = 'A private description'}) => {
   ..._stack(count: 1),
   'description': description,
   'is_comments_enabled': true,
-  'entries': [
+  'entries': <StackJson>[
     {
       'rank': 1,
-      'series_id': 9,
+      'kind': 'series',
       'note': 'A private note',
-      'issue': null,
       'series': {
         'id': 9,
         'title': 'Stack member',
@@ -139,6 +188,7 @@ void main() {
     controller = StackController(
       StackService(
         auth,
+        rateLimit: RateLimitCoordinator(stackAdmissionSpacing: Duration.zero),
         client: MockClient((request) async {
           requests.add(request);
           expect(
@@ -183,6 +233,182 @@ void main() {
         action,
         confirmCoupledRemoval: () async => confirm,
       );
+
+  test(
+    'refresh coalesces, deduplicates status, and keeps list freshness',
+    () async {
+      final firstPage = Completer<http.Response>();
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks' => firstPage.future,
+        '/v2/my/stacks/saved' || '/v2/my/stacks/followed' => _page([_stack()]),
+        '/v2/my/stacks/status' => http.Response(
+          '{"status":429,"message":"Slow down"}',
+          429,
+          headers: {'retry-after': '0'},
+        ),
+        _ => null,
+      };
+      final first = controller.refresh(access(), ['safe']);
+      final second = controller.refresh(access(), ['safe']);
+      expect(identical(first, second), isTrue);
+      firstPage.complete(_page([_stack(owner: 'reader')]));
+      await Future.wait([first, second]);
+      expect(requests.map((row) => row.url.path), [
+        '/v2/my/stacks',
+        '/v2/my/stacks/saved',
+        '/v2/my/stacks/followed',
+        '/v2/my/stacks/status',
+      ]);
+      expect(requests.last.url.queryParametersAll['id'], ['1']);
+      expect(controller.statusError, 'stack_rate_limited');
+      for (final kind in StackSection.values) {
+        expect(controller.section(kind).loaded, isTrue);
+        expect(controller.section(kind).stale, isFalse);
+        expect(controller.section(kind).items.single.id, 1);
+      }
+    },
+  );
+
+  test(
+    'combined refresh uses distinct status batches of at most 50 ids',
+    () async {
+      intercept = (request) async {
+        final path = request.url.path;
+        if (path.endsWith('/status')) {
+          return _response([
+            for (final id in request.url.queryParametersAll['id']!)
+              {..._status(StackRelationship.following), 'id': int.parse(id)},
+          ]);
+        }
+        final offset = switch (path) {
+          '/v2/my/stacks' => 0,
+          '/v2/my/stacks/saved' => 20,
+          _ => 45,
+        };
+        return _page([
+          for (var id = offset + 1; id <= offset + 24; id++)
+            _stack(id: id, owner: offset == 0 ? 'reader' : 'other'),
+        ]);
+      };
+      await controller.refresh(access(), ['safe']);
+      final batches = requests
+          .where((row) => row.url.path.endsWith('/status'))
+          .map((row) => row.url.queryParametersAll['id']!)
+          .toList();
+      expect(batches.map((batch) => batch.length), [50, 18]);
+      expect(batches.expand((batch) => batch).toSet().length, 68);
+    },
+  );
+
+  test('paging Saved leaves Created and Following unchanged', () async {
+    intercept = (request) async {
+      final uri = request.url;
+      if (uri.path.endsWith('/status')) {
+        return _response([
+          for (final id in uri.queryParametersAll['id']!)
+            {..._status(StackRelationship.following), 'id': int.parse(id)},
+        ]);
+      }
+      if (!uri.path.endsWith('/saved')) return _page([]);
+      if (uri.queryParameters['page'] == '2') return _page([_stack(id: 2)]);
+      return http.Response(
+        jsonEncode({
+          'status': 200,
+          'data': [_stack()],
+          'pagination': {'next': '${uri.path}?page=2'},
+        }),
+        200,
+      );
+    };
+    await controller.refresh(access(), ['safe']);
+    requests.clear();
+    await controller.loadSection(access(), StackSection.saved, [
+      'safe',
+    ], more: true);
+    expect(requests.map((request) => request.url.path), [
+      '/v2/my/stacks/saved',
+      '/v2/my/stacks/status',
+    ]);
+    expect(requests.last.url.queryParametersAll['id'], ['2']);
+    expect(
+      controller.section(StackSection.saved).items.map((item) => item.id),
+      [1, 2],
+    );
+    expect(controller.section(StackSection.created).items, isEmpty);
+    expect(controller.section(StackSection.following).items, isEmpty);
+  });
+
+  test('hourly write limit leaves the gateway cooldown clear', () async {
+    final liveRate = RateLimitCoordinator(stackAdmissionSpacing: Duration.zero);
+    final service = StackService(
+      auth,
+      rateLimit: liveRate,
+      client: MockClient((request) async {
+        requests.add(request);
+        return request.method == 'GET'
+            ? _page([])
+            : http.Response(
+                '{"status":429,"code":"rate_limited","message":"Hourly limit"}',
+                429,
+                headers: {'retry-after': '120'},
+              );
+      }),
+    );
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await expectLater(
+        service.relationship(access(), 1, StackAction.save),
+        throwsA(
+          isA<StackFailure>().having(
+            (error) => error.code,
+            'code',
+            'stack_hourly_limit',
+          ),
+        ),
+      );
+    }
+    expect(liveRate.isCoolingDown, isFalse);
+    await service.list(access(), StackSection.created, ['safe']);
+    expect(requests.map((request) => request.method), ['PUT', 'GET']);
+  });
+
+  test('Stack dispatch is paced and shares gateway Retry-After', () async {
+    var clock = DateTime.utc(2025);
+    final started = <DateTime>[];
+    final delays = <Duration>[];
+    final rate = RateLimitCoordinator(
+      clock: () => clock,
+      delay: (duration) async {
+        delays.add(duration);
+        clock = clock.add(duration);
+      },
+    );
+    final service = StackService(
+      auth,
+      rateLimit: rate,
+      client: MockClient((request) async {
+        started.add(clock);
+        if (started.length == 2) {
+          return http.Response(
+            '{"status":429,"message":"Slow down"}',
+            429,
+            headers: {'retry-after': '3'},
+          );
+        }
+        return _page([]);
+      }),
+    );
+    Future<StackPage> read() =>
+        service.list(access(), StackSection.created, ['safe']);
+    await read();
+    await expectLater(read(), throwsA(isA<StackFailure>()));
+    expect(service.isGatewayCoolingDown, isTrue);
+    await read();
+    expect(delays, [
+      const Duration(milliseconds: 400),
+      const Duration(seconds: 3),
+    ]);
+    expect(started.last.difference(started[1]), const Duration(seconds: 3));
+  });
 
   void expectMembership(StackRelationship expected) {
     expect(controller.viewer(1)?.relationship, expected);
@@ -329,6 +555,9 @@ void main() {
       auth.replaceGrant(read: true, write: true);
       expect(access().lease, same(owner));
       expect(controller.liveAccess(obsolete), isFalse);
+      // Release one transport slot while the old detail and status remain held.
+      replies['/v2/my/series/9/stacks']!.complete(_response([]));
+      await picker;
       intercept = (request) async {
         if (request.url.path == '/v2/stacks/1') {
           return _response(_publicDetail(description: 'Fresh description'));
@@ -344,9 +573,7 @@ void main() {
         _response([_status(StackRelationship.following)]),
       );
       replies['/v2/my/stacks']!.complete(_response({}));
-      replies['/v2/my/series/9/stacks']!.complete(_response([]));
       await catalog;
-      await picker;
       expect(await detail, isNull);
       expect(await status, isNull);
       expect(await draft, isNull);
@@ -948,6 +1175,563 @@ void main() {
     LocalizationService.resetForTesting();
     await LocalizationService().init();
   }
+
+  for (final replaceGrant in [false, true]) {
+    test(
+      'superseded overview cannot request later sections (grant: $replaceGrant)',
+      () async {
+        final oldStarted = Completer<void>();
+        final oldResponse = Completer<http.Response>();
+        final newStarted = Completer<void>();
+        final newResponse = Completer<http.Response>();
+        intercept = (request) async {
+          final uri = request.url;
+          if (uri.path.endsWith('/status')) {
+            return _response([
+              for (final id in uri.queryParametersAll['id']!)
+                {..._status(StackRelationship.following), 'id': int.parse(id)},
+            ]);
+          }
+          final created = uri.path == '/v2/my/stacks';
+          if (created &&
+              uri.queryParametersAll['content_rating']!.contains('safe')) {
+            oldStarted.complete();
+            return oldResponse.future;
+          }
+          if (created) {
+            newStarted.complete();
+            return newResponse.future;
+          }
+          if (!uri.path.endsWith('/saved')) return _page([]);
+          if (uri.queryParameters['page'] == '2') return _page([_stack(id: 3)]);
+          return http.Response(
+            jsonEncode({
+              'status': 200,
+              'data': [_stack(id: 2)],
+              'pagination': {'next': '${uri.path}?page=2'},
+            }),
+            200,
+          );
+        };
+        final old = controller.refresh(access(), ['safe']);
+        await oldStarted.future;
+        if (replaceGrant) auth.replaceGrant(read: true, write: true);
+        final latest = controller.refresh(access(), ['suggestive']);
+        await newStarted.future;
+        oldResponse.complete(http.Response('{}', 500));
+        await old;
+        expect(controller.refresh(access(), ['suggestive']), same(latest));
+        newResponse.complete(_page([]));
+        await latest;
+        expect(
+          requests.where(
+            (request) =>
+                request.url.queryParametersAll['content_rating']?.contains(
+                  'safe',
+                ) ==
+                true,
+          ),
+          hasLength(1),
+        );
+        expect(controller.section(StackSection.created).error, isNull);
+        await controller.loadSection(access(), StackSection.saved, [
+          'suggestive',
+        ], more: true);
+        expect(
+          controller.section(StackSection.saved).items.map((item) => item.id),
+          [2, 3],
+        );
+        expect(controller.section(StackSection.following).items, isEmpty);
+      },
+    );
+  }
+
+  Future<CollectionHeaderSearch> mountOverview(
+    WidgetTester tester, {
+    Size size = const Size(430, 1200),
+    double scale = 1,
+    bool showSearch = false,
+  }) async {
+    await tester.runAsync(loadStrings);
+    final search = CollectionHeaderSearch();
+    addTearDown(search.dispose);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          appBar: showSearch
+              ? AppBar(
+                  title: CollectionSearchField(
+                    search: search,
+                    label: 'Search Stacks',
+                  ),
+                )
+              : null,
+          body: StackOverview(
+            controller: controller,
+            search: search,
+            active: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return search;
+  }
+
+  for (final permissionCycle in [false, true]) {
+    testWidgets(
+      'delayed coverage cannot override newer Library state (permission cycle: $permissionCycle)',
+      (tester) async {
+        auth.libraryAccess = true;
+        serverState = StackRelationship.saved;
+        final held = Completer<http.Response>();
+        var reads = 0;
+        final detail = _publicDetail(description: '');
+        final library = LibraryService(
+          auth: auth,
+          database: database,
+          rateLimitCoordinator: RateLimitCoordinator(),
+          httpClient: MockClient((request) async {
+            expectSync(request.method, 'GET');
+            return ++reads == 1
+                ? held.future
+                : _response(
+                    permissionCycle
+                        ? [
+                            {
+                              'id': 109,
+                              'series_id': 9,
+                              'user_id': 'reader',
+                              'state': 'paused',
+                            },
+                          ]
+                        : [],
+                  );
+          }),
+        );
+        await tester.runAsync(
+          () => database.ownedLibraryDao.finishFullImport(
+            owner,
+            completeSeriesIds: {},
+            watermark: null,
+          ),
+        );
+        getIt.registerSingleton<LibraryService>(library);
+        addTearDown(() => getIt.unregister<LibraryService>());
+        intercept = (request) async => switch (request.url.path) {
+          '/v2/my/stacks/saved' => _page([_stack()]),
+          '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+          '/v2/stacks/1' => _response(detail),
+          _ => null,
+        };
+        await mountOverview(tester);
+        try {
+          await tester.tap(find.text('Manga from the 1970s'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(reads, 1);
+          if (permissionCycle) {
+            auth.setLibraryPermissions(read: false, write: false);
+            auth.setLibraryPermissions(read: true, write: true);
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            expect(reads, 2);
+            expect(find.text('Paused 1'), findsOneWidget);
+          } else {
+            // Flush the initialized empty watch before performing the tracking edit.
+            for (var i = 0; i < 5; i++) {
+              await tester.pump();
+              await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+            }
+            await tester.runAsync(
+              () => database.ownedLibraryDao.upsertEntries(owner, [
+                LibraryEntry(
+                  id: '109',
+                  state: 'paused',
+                  series: Series.fromJson({
+                    'id': 9,
+                    'title': 'Stack member',
+                    'state': 'active',
+                    'content_rating': 'safe',
+                  }),
+                ),
+              ]),
+            );
+            for (var i = 0; i < 5; i++) {
+              await tester.pump();
+              await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+            }
+            expect(find.text('Paused 1'), findsOneWidget);
+          }
+          held.complete(_response([]));
+          await tester.pumpAndSettle();
+          await tester.pumpAndSettle();
+          expect(find.text('Paused 1'), findsOneWidget);
+          expect(find.text('Not in Library 1'), findsNothing);
+          expect(reads, permissionCycle ? 2 : 1);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
+
+  for (final failure in [false, true]) {
+    testWidgets(
+      'non-owner detail sorts and selects only verified untracked rows (batch fails: $failure)',
+      (tester) async {
+        auth.libraryAccess = true;
+        auth.write = false;
+        serverState = StackRelationship.saved;
+        var denyStack = false;
+        final libraryReads = <Uri>[];
+        final detail = _publicDetail(description: '');
+        detail['entry_count'] = 4;
+        detail['canonical_url'] = 'https://mangabaka.org/stacks/1-fixture';
+        final entries = detail['entries'] as List<StackJson>;
+        (entries.first['series'] as Map)['rating'] = 65;
+        entries.addAll([
+          {
+            'kind': 'series',
+            'rank': 2,
+            'note': null,
+            'series': {
+              'id': 10,
+              'title': 'Eligible title',
+              'state': 'active',
+              'content_rating': 'safe',
+              'rating': 91,
+            },
+          },
+          {
+            'kind': 'series',
+            'rank': 3,
+            'note': null,
+            'series': {
+              'id': 11,
+              'title': 'Restricted title',
+              'state': 'active',
+              'content_rating': 'pornographic',
+              'rating': 100,
+            },
+          },
+          {'kind': 'deleted', 'rank': 4},
+        ]);
+        final library = LibraryService(
+          auth: auth,
+          database: database,
+          rateLimitCoordinator: RateLimitCoordinator(),
+          httpClient: MockClient((request) async {
+            libraryReads.add(request.url);
+            expect(request.method, 'GET');
+            if (request.url.path.endsWith('/batch')) {
+              expect(request.url.queryParametersAll['series_id'], ['9', '10']);
+              return failure
+                  ? http.Response('{}', 500)
+                  : _response([
+                      {
+                        'id': 109,
+                        'series_id': 9,
+                        'user_id': 'reader',
+                        'state': 'paused',
+                        'progress_chapter': 3,
+                        'Entries': [],
+                      },
+                    ]);
+            }
+            return _response([]);
+          }),
+        );
+        getIt.registerSingleton<LibraryService>(library);
+        addTearDown(() => getIt.unregister<LibraryService>());
+        intercept = (request) async => switch (request.url.path) {
+          '/v2/my/stacks/saved' => _page([_stack()]),
+          '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+          '/v2/stacks/1' =>
+            denyStack
+                ? http.Response('{"status":404,"message":"Unavailable"}', 404)
+                : _response(detail),
+          _ => null,
+        };
+        await mountOverview(tester);
+        await tester.tap(find.text('Manga from the 1970s'));
+        await tester.pumpAndSettle();
+        try {
+          expect(tester.takeException(), isNull);
+          expect(find.text('Stack member'), findsOneWidget);
+          expect(find.text('Eligible title'), findsOneWidget);
+          expect(find.text('Restricted title'), findsNothing);
+          expect(find.text('Select'), findsNothing);
+          expect(
+            libraryReads.where((uri) => uri.path.endsWith('/batch')),
+            hasLength(1),
+          );
+          final add = find.widgetWithText(FilledButton, 'Add to Library');
+          if (failure) {
+            expect(find.text('Not in Library 1'), findsNothing);
+            expect(tester.widget<FilledButton>(add).onPressed, isNull);
+            return;
+          }
+          expect(find.text('Not in Library 1'), findsOneWidget);
+          await tester.tap(find.byTooltip('Sort Stack series'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.ancestor(
+              of: find.text('Series rating: Highest'),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is CheckedPopupMenuItem,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getTopLeft(find.text('Eligible title')).dx,
+            lessThan(tester.getTopLeft(find.text('Stack member')).dx),
+          );
+          expect(controller.detail(1)!.entries.map((entry) => entry.id), [
+            9,
+            10,
+            11,
+            null,
+          ]);
+          await tester.tap(find.widgetWithText(FilterChip, 'Not in Library 1'));
+          await tester.pumpAndSettle();
+          expect(find.text('Stack member'), findsNothing);
+          expect(find.text('#2'), findsOneWidget);
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Select all displayed'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Add 1 to Library'));
+          await tester.pumpAndSettle();
+          expect(find.text('PLAN TO READ'), findsOneWidget);
+          expect(find.text('Medium'), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is TextField &&
+                  (widget.controller?.text.contains(
+                        'https://mangabaka.org/stacks/1-fixture',
+                      ) ??
+                      false),
+            ),
+            findsOneWidget,
+          );
+          final start = find.widgetWithText(TextFormField, 'Start date');
+          final finish = find.widgetWithText(TextFormField, 'Finish date');
+          await tester.enterText(start, '2025-01-03');
+          await tester.enterText(finish, '2025-01-02');
+          final save = find.widgetWithText(FilledButton, 'Save').last;
+          await tester.ensureVisible(save);
+          await tester.tap(save);
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Finish date must be on or after the start date.'),
+            findsOneWidget,
+          );
+          denyStack = true;
+          await tester.ensureVisible(finish);
+          await tester.enterText(finish, '2025-01-04');
+          await tester.ensureVisible(save);
+          await tester.tap(save);
+          await tester.pumpAndSettle();
+          expect(controller.isDetailUnavailable(1), isTrue);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'Library write revocation exits add mode and pending readback supports read-only recovery',
+    (tester) async {
+      auth.libraryAccess = true;
+      serverState = StackRelationship.saved;
+      var batches = 0;
+      var writes = 0;
+      final library = LibraryService(
+        auth: auth,
+        database: database,
+        rateLimitCoordinator: RateLimitCoordinator(),
+        httpClient: MockClient((request) async {
+          if (!request.url.path.endsWith('/batch')) return _response([]);
+          if (request.method == 'POST') {
+            writes++;
+            expect(request.url.queryParameters['insert_only'], 'true');
+            return _response([
+              {'series_id': 9, 'action': 'created'},
+            ]);
+          }
+          return switch (++batches) {
+            1 => _response([]),
+            2 => http.Response('{}', 500),
+            _ => _response([
+              {
+                'id': 109,
+                'series_id': 9,
+                'user_id': 'reader',
+                'state': 'plan_to_read',
+              },
+            ]),
+          };
+        }),
+      );
+      getIt.registerSingleton<LibraryService>(library);
+      addTearDown(() => getIt.unregister<LibraryService>());
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks/saved' => _page([_stack()]),
+        '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/stacks/1' => _response(_publicDetail(description: '')),
+        _ => null,
+      };
+      await mountOverview(tester);
+      try {
+        await tester.tap(find.text('Manga from the 1970s'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add to Library'));
+        await tester.pumpAndSettle();
+        expect(find.text('Select all displayed'), findsOneWidget);
+        auth.setLibraryPermissions(read: true, write: false);
+        await tester.pumpAndSettle();
+        expect(find.text('Select all displayed'), findsNothing);
+        expect(find.text('Remove'), findsNothing);
+        auth.setLibraryPermissions(read: true, write: true);
+        await tester.pumpAndSettle();
+        expect(find.text('Select all displayed'), findsNothing);
+        await tester.tap(find.text('Add to Library'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all displayed'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add 1 to Library'));
+        await tester.pumpAndSettle();
+        final save = find.widgetWithText(FilledButton, 'Save').last;
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.text('Library verification is pending.'), findsOneWidget);
+        expect(find.text('Not in Library 1'), findsNothing);
+        await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Plan to Read 1'), findsOneWidget);
+        expect((batches, writes), (3, 1));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'compact scaled overview clears search focus and uses measured cards',
+    (tester) async {
+      serverState = StackRelationship.saved;
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks/saved' => _page([_stack()]),
+        '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/stacks/1' => _response(_publicDetail()),
+        _ => null,
+      };
+      final search = await mountOverview(
+        tester,
+        size: const Size(320, 740),
+        scale: 2,
+        showSearch: true,
+      );
+      search.open();
+      await tester.pump();
+      expect(search.focus.hasFocus, isTrue);
+      final row = find.byKey(const PageStorageKey('stack_section_saved'));
+      final metadata = find.textContaining('5 series');
+      expect(
+        tester.getBottomLeft(row).dy - tester.getBottomLeft(metadata).dy,
+        inInclusiveRange(11.0, 15.0),
+      );
+      await tester.ensureVisible(find.text('Manga from the 1970s'));
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pumpAndSettle();
+      expect(search.focus.hasFocus, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'large editor aligns its fields and debounces search with posters',
+    (tester) async {
+      final catalogue = _Catalogue();
+      getIt.registerSingleton<SeriesSearchService>(catalogue);
+      addTearDown(() => getIt.unregister<SeriesSearchService>());
+      final ownerDetail = {
+        ..._stack(owner: 'reader', visibility: 'draft', count: 1),
+        'description': null,
+        'is_comments_enabled': true,
+        'token': 'fixture',
+        'is_spoiler_locked': false,
+        'min_content_rating': null,
+        'entries': [
+          {
+            'rank': 1,
+            'series_id': 9,
+            'issue': null,
+            'note': null,
+            'series': {
+              'id': 9,
+              'state': 'active',
+              'content_rating': 'safe',
+              'title': 'Stack member',
+              'cover': {'x250': 'https://covers.example.test/first.jpg'},
+            },
+          },
+        ],
+      };
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks' => _page([
+          _stack(owner: 'reader', visibility: 'draft', count: 1),
+        ]),
+        '/v2/my/stacks/saved' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/my/stacks/1' => _response(ownerDetail),
+        _ => null,
+      };
+      await mountOverview(tester, size: const Size(820, 1150));
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add series'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField).first;
+      final heading = find.text('Edit stack').last;
+      expect(tester.getTopLeft(field).dx, tester.getTopLeft(heading).dx);
+      await tester.enterText(field, 'c');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(field, 'catalogue');
+      await tester.pump(const Duration(milliseconds: 360));
+      await tester.pumpAndSettle();
+      expect(catalogue.queries, ['catalogue']);
+      final result = find.widgetWithText(ListTile, 'Catalogue match');
+      expect(
+        find.descendant(of: result, matching: find.byType(MbCover)),
+        findsOneWidget,
+      );
+      final previouslyAdded = find.widgetWithText(ListTile, 'Stack member');
+      expect(
+        find.descendant(of: previouslyAdded, matching: find.byType(MbCover)),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final invalidation in ['denied', 'grant replaced', 'signed out']) {
     testWidgets(

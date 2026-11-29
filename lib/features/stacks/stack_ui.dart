@@ -14,10 +14,13 @@ import '../../core/utils/widget_utils.dart';
 import '../../core/widgets/app_snack_bar.dart';
 import '../../core/widgets/design/mb_cover.dart';
 import '../../core/widgets/guarded_draggable_sheet.dart';
+import '../library/constants/library_screen_constants.dart';
 import '../library/models/library_entry.dart';
+import '../library/models/library_entry_edit.dart';
 import '../library/services/library_service.dart';
 import '../library/widgets/collection_header_search.dart';
 import '../library/widgets/library_notes_editor.dart';
+import '../library/widgets/library_status_dropdown.dart';
 import '../series/models/series.dart';
 import '../series/screens/series_detail_screen.dart';
 import '../series/services/series_search_service.dart';
@@ -29,9 +32,20 @@ import 'stack_service.dart';
 part 'stack_overview.dart';
 part 'stack_detail_page.dart';
 part 'stack_editor.dart';
+part 'stack_bulk_library_editor.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 String _count(String key, int count) => _t(key).replaceAll('{count}', '$count');
+
+const _stackEditorInsets = EdgeInsets.fromLTRB(20, 12, 20, 16);
+
+InputDecoration _stackField(String key, {IconData? icon, String? hint}) =>
+    InputDecoration(
+      labelText: _t(key),
+      suffixIcon: icon == null ? null : Icon(icon),
+      hintText: hint,
+      border: const OutlineInputBorder(gapPadding: 0),
+    );
 
 String _error(Object error) =>
     _t(error is StackFailure ? error.code : 'stack_request_failed');
@@ -49,6 +63,32 @@ bool _showRating(String rating) => _ratings().contains(rating);
 
 String _title(Series series) =>
     series.getDisplayTitle(SettingsManager().defaultTitleLanguage);
+
+Widget _seriesThumbnail(
+  BuildContext context,
+  Series? series, {
+  double width = 36,
+}) {
+  final rating = series?.contentRating ?? '';
+  return _cover(
+    context,
+    _showRating(rating) ? series?.coverUrl : null,
+    width,
+    width * 1.5,
+    rating: rating,
+  );
+}
+
+double _lineHeight(BuildContext context, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: 'Ag', style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final height = painter.height.ceilToDouble();
+  painter.dispose();
+  return height;
+}
 
 class _StackNotice extends StatelessWidget {
   const _StackNotice(this.message, {this.retry, this.label = 'retry'});

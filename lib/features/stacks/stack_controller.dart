@@ -48,12 +48,27 @@ final class StackController extends ChangeNotifier {
   final _detailAccessVersion = <int, int>{};
   final _deleted = <int>{};
   final _writeErrors = <int, String>{};
+  Future<void>? _refresh;
+  String? _overviewRatings;
+  int _overviewGeneration = 0;
+  String? statusError;
+  int _statusReadRequest = 0;
   int _sequence = 0;
   bool _disposed = false;
   bool _creating = false;
   bool _createUncertain = false;
 
   StackSectionState section(StackSection section) => _sections[section]!;
+  StackSummary? previewSummary(int id, List<String> ratings) {
+    final summary = canRead && !isDetailUnavailable(id) ? _summaries[id] : null;
+    return summary != null &&
+            !summary.spoiler &&
+            ratings.contains(summary.rating.name) &&
+            hasVerifiedCovers(summary, ratings)
+        ? summary
+        : null;
+  }
+
   bool hasVerifiedCovers(StackSummary stack, List<String> ratings) =>
       _listCoverRatings[stack] == ratings.join(',');
   StackViewer? viewer(int id) => canRead ? _status[id] : null;
@@ -92,16 +107,55 @@ final class StackController extends ChangeNotifier {
       _creating = false;
       _createUncertain = false;
       _writeErrors.clear();
+      _refresh = null;
+      _overviewRatings = null;
+      _overviewGeneration++;
+      statusError = null;
     }
     notifyListeners();
   }
 
-  Future<void> refresh(StackAccess access, List<String> ratings) async {
-    await Future.wait([
-      for (final section in StackSection.values)
-        loadSection(access, section, ratings),
-    ]);
+  Future<void> refresh(StackAccess access, List<String> ratings) {
+    if (!liveAccess(access) || !canRead) return Future<void>.value();
+    final key = ratings.join(',');
+    if (key == _overviewRatings && _refresh != null) return _refresh!;
+    final generation = ++_overviewGeneration;
+    final previousRatings = _overviewRatings;
+    _overviewRatings = key;
+    for (final section in _sections.values) {
+      section.loading = false;
+      if (previousRatings != null && previousRatings != key) {
+        section.next = null;
+      }
+    }
+    bool current() =>
+        liveAccess(access) && canRead && generation == _overviewGeneration;
+    return _refresh = Future<void>.microtask(() async {
+      final ids = <int>{};
+      try {
+        for (final section in StackSection.values) {
+          if (!current()) return;
+          await _loadSection(
+            access,
+            section,
+            ratings,
+            ids: ids,
+            active: current,
+          );
+          if (!current()) return;
+          if (_sections[section]!.error == 'stack_rate_limited') return;
+        }
+        await _loadStatus(access, ids, current);
+      } finally {
+        if (generation == _overviewGeneration) _refresh = null;
+      }
+    });
   }
+
+  bool get hasGatewayLimit =>
+      service.isGatewayCoolingDown ||
+      statusError == 'stack_rate_limited' ||
+      _sections.values.any((section) => section.error == 'stack_rate_limited');
 
   Future<void> loadSection(
     StackAccess access,
@@ -109,9 +163,36 @@ final class StackController extends ChangeNotifier {
     List<String> ratings, {
     bool more = false,
   }) async {
-    if (!liveAccess(access) || !canRead) return;
+    final generation = _overviewGeneration;
+    final key = ratings.join(',');
+    bool current() =>
+        liveAccess(access) &&
+        canRead &&
+        generation == _overviewGeneration &&
+        (_overviewRatings == null || _overviewRatings == key);
+    final ids = <int>{};
+    await _loadSection(
+      access,
+      kind,
+      ratings,
+      more: more,
+      ids: ids,
+      active: current,
+    );
+    await _loadStatus(access, ids, current);
+  }
+
+  Future<void> _loadSection(
+    StackAccess access,
+    StackSection kind,
+    List<String> ratings, {
+    bool more = false,
+    required Set<int> ids,
+    required bool Function() active,
+  }) async {
+    if (!active()) return;
     final section = _sections[kind]!;
-    if (more && (section.next == null || section.loading || section.stale)) {
+    if (section.loading || (more && (section.next == null || section.stale))) {
       return;
     }
     final request = ++_sequence;
@@ -120,8 +201,7 @@ final class StackController extends ChangeNotifier {
     section.error = null;
     notifyListeners();
     bool current() =>
-        liveAccess(access) &&
-        canRead &&
+        active() &&
         section._read == request &&
         identical(_sections[kind], section);
     try {
@@ -130,6 +210,7 @@ final class StackController extends ChangeNotifier {
         kind,
         ratings,
         next: more ? section.next : null,
+        active: current,
       );
       if (!current()) return;
       for (final item in page.items) {
@@ -171,17 +252,7 @@ final class StackController extends ChangeNotifier {
       section.loaded = true;
       section.stale = false;
       if (kind == StackSection.created && !more) _createUncertain = false;
-      notifyListeners();
-      if (page.items.isNotEmpty) {
-        final states = await service.statuses(
-          access,
-          page.items.map((item) => item.id),
-        );
-        if (!current()) return;
-        for (final state in states.values) {
-          if (!busy(state.id)) _applyStatus(state, request, insert: false);
-        }
-      }
+      ids.addAll(page.items.map((item) => item.id));
     } catch (error) {
       if (!current()) return;
       section.error = error is StackFailure
@@ -193,6 +264,40 @@ final class StackController extends ChangeNotifier {
         section.loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> _loadStatus(
+    StackAccess access,
+    Set<int> ids,
+    bool Function() active,
+  ) async {
+    if (!active() || ids.isEmpty) return;
+    final request = ++_sequence;
+    _statusReadRequest = request;
+    final ordered = ids.toList();
+    statusError = null;
+    try {
+      for (var start = 0; start < ordered.length; start += 50) {
+        if (!active()) return;
+        final states = await service.statuses(
+          access,
+          ordered.skip(start).take(50),
+          active: active,
+        );
+        if (!active()) return;
+        for (final state in states.values) {
+          if (!busy(state.id)) _applyStatus(state, request, insert: false);
+        }
+      }
+    } catch (error) {
+      if (active() && _statusReadRequest == request) {
+        statusError = error is StackFailure
+            ? error.code
+            : 'stack_request_failed';
+      }
+    } finally {
+      if (active()) notifyListeners();
     }
   }
 

@@ -185,7 +185,8 @@ class _StackPickerState extends State<_StackPicker>
             physics: const ClampingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
-            padding: const EdgeInsets.all(16),
+            padding: _stackEditorInsets,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,6 +210,7 @@ class _StackPickerState extends State<_StackPicker>
                   for (final stack in _stacks ?? const <OwnedSeriesStack>[])
                     ListTile(
                       contentPadding: EdgeInsets.zero,
+                      leading: _stackPickerThumbnail(stack.id),
                       title: Text(stack.title),
                       subtitle: stack.contains
                           ? Text(_t('stack_already_added'))
@@ -243,6 +245,31 @@ class _StackPickerState extends State<_StackPicker>
     final access = _access;
     return access == null ? null : () => _add(access, stack);
   }
+
+  Widget? _stackPickerThumbnail(int id) {
+    final ratings = _previewRatings();
+    final preview = _controller.previewSummary(id, ratings);
+    if (preview != null && preview.covers.isNotEmpty) {
+      return _cover(context, preview.covers.first.url, 36, 54);
+    }
+    final detail = _controller.detail(id);
+    if (detail == null ||
+        _controller.isDetailStale(id) ||
+        detail.summary.spoiler ||
+        !ratings.contains(detail.summary.rating.name)) {
+      return null;
+    }
+    final series = detail.entries
+        .map((entry) => entry.series)
+        .nonNulls
+        .where(
+          (series) =>
+              ratings.contains(series.contentRating) &&
+              series.coverUrl.isNotEmpty,
+        )
+        .firstOrNull;
+    return series == null ? null : _seriesThumbnail(context, series);
+  }
 }
 
 class _StackEditor extends StatefulWidget {
@@ -251,12 +278,14 @@ class _StackEditor extends StatefulWidget {
     this.access, {
     this.base,
     this.startWithAdd = false,
+    this.revealSpoilers = false,
   });
 
   final StackController controller;
   final StackAccess access;
   final StackDetail? base;
   final bool startWithAdd;
+  final bool revealSpoilers;
 
   @override
   State<_StackEditor> createState() => _StackEditorState();
@@ -264,6 +293,8 @@ class _StackEditor extends StatefulWidget {
 
 class _StackEditorState extends State<_StackEditor>
     with EditorDismissal<_StackEditor> {
+  bool get _showStackCovers =>
+      widget.base?.summary.spoiler != true || widget.revealSpoilers;
   late final _titleField = TextEditingController(
     text: widget.base?.summary.title,
   );
@@ -483,6 +514,7 @@ class _StackEditorState extends State<_StackEditor>
 
   Future<void> _note(int index) async {
     final entry = _draft!.entries[index];
+    FocusScope.of(context).unfocus();
     final note = await _sheet<String>(
       context,
       _StackEntryNote(
@@ -523,7 +555,8 @@ class _StackEditorState extends State<_StackEditor>
                       parent: AlwaysScrollableScrollPhysics(),
                     )
                   : const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              padding: _stackEditorInsets,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: !_live
                   ? _StackNotice(
                       _t(_inactiveMessage),
@@ -546,9 +579,7 @@ class _StackEditorState extends State<_StackEditor>
                         TextField(
                           controller: _titleField,
                           enabled: enabled,
-                          decoration: InputDecoration(
-                            labelText: _t('stack_title'),
-                          ),
+                          decoration: _stackField('stack_title'),
                         ),
                         if (draft == null) Text(_t('stack_create_help')),
                         if (draft != null) ..._fields(draft, enabled),
@@ -605,10 +636,7 @@ class _StackEditorState extends State<_StackEditor>
       enabled: enabled,
       textInputAction: TextInputAction.search,
       onChanged: (_) => _search(),
-      decoration: InputDecoration(
-        labelText: _t('stack_search_catalogue'),
-        prefixIcon: const Icon(Icons.search),
-      ),
+      decoration: _stackField('stack_search_catalogue', icon: Icons.search),
     ),
     Wrap(
       spacing: 12,
@@ -661,6 +689,7 @@ class _StackEditorState extends State<_StackEditor>
         height: math.min(260, MediaQuery.sizeOf(context).height * .35),
         child: ListView.builder(
           primary: false,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           itemCount: _results.length,
           itemBuilder: (context, index) {
             final series = _results[index];
@@ -668,6 +697,11 @@ class _StackEditorState extends State<_StackEditor>
             final chosen = draft.entries.any((entry) => entry.id == id);
             return ListTile(
               dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: _seriesThumbnail(
+                context,
+                !chosen || _showStackCovers ? series : null,
+              ),
               title: Text(
                 _title(series),
                 maxLines: 2,
@@ -678,6 +712,7 @@ class _StackEditorState extends State<_StackEditor>
                   !enabled ||
                       chosen ||
                       id == null ||
+                      series.state != 'active' ||
                       draft.entries.length >= StackDraft.maxEntries
                   ? null
                   : () => _change(
@@ -704,15 +739,12 @@ class _StackEditorState extends State<_StackEditor>
           itemBuilder: (context, index) {
             final entry = draft.entries[index];
             final series = entry.series;
-            final visible = series != null && _showRating(series.contentRating);
             return Stack(
               children: [
-                _cover(
+                _seriesThumbnail(
                   context,
-                  visible ? series.coverUrl : null,
-                  72,
-                  108,
-                  rating: series?.contentRating ?? '',
+                  _showStackCovers ? series : null,
+                  width: 72,
                 ),
                 PositionedDirectional(
                   top: 0,
@@ -736,7 +768,7 @@ class _StackEditorState extends State<_StackEditor>
     LibraryNotesEditor(
       controller: _description,
       enabled: enabled,
-      decoration: InputDecoration(labelText: _t('stack_description')),
+      decoration: _stackField('stack_description'),
       validator: (value) => (value?.runes.length ?? 0) > 10000
           ? _t('stack_markdown_limit')
           : null,
@@ -744,7 +776,7 @@ class _StackEditorState extends State<_StackEditor>
     DropdownButtonFormField<StackVisibility>(
       initialValue: draft.visibility,
       isExpanded: true,
-      decoration: InputDecoration(labelText: _t('stack_visibility')),
+      decoration: _stackField('stack_visibility'),
       onChanged: enabled
           ? (value) => _change(() => draft.visibility = value!)
           : null,
@@ -760,7 +792,7 @@ class _StackEditorState extends State<_StackEditor>
     DropdownButtonFormField<StackRating>(
       initialValue: draft.rating,
       isExpanded: true,
-      decoration: InputDecoration(labelText: _t('stack_rating')),
+      decoration: _stackField('stack_rating'),
       onChanged: enabled
           ? (value) => _change(() => draft.rating = value!)
           : null,
@@ -810,18 +842,29 @@ class _StackEditorState extends State<_StackEditor>
   Widget _entryMenu(int index, StackEntry entry, bool enabled) => ListTile(
     key: ValueKey(entry.id),
     contentPadding: EdgeInsets.zero,
-    leading: enabled
-        ? ReorderableDragStartListener(
+    leading: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (enabled)
+          ReorderableDragStartListener(
             index: index,
             child: Tooltip(
               message: _t('stack_reorder'),
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 4,
+                ),
                 child: Text('#${index + 1}'),
               ),
             ),
           )
-        : Text('#${index + 1}'),
+        else
+          Text('#${index + 1}'),
+        _seriesThumbnail(context, _showStackCovers ? entry.series : null),
+      ],
+    ),
     title: Text(
       entry.series == null
           ? _t('stack_series_unavailable')
@@ -911,7 +954,8 @@ class _StackEntryNoteState extends State<_StackEntryNote>
             physics: const ClampingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
-            padding: const EdgeInsets.all(16),
+            padding: _stackEditorInsets,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: Form(
               key: _form,
               child: Column(
@@ -922,9 +966,7 @@ class _StackEntryNoteState extends State<_StackEntryNote>
                     LibraryNotesEditor(
                       controller: _text,
                       enabled: true,
-                      decoration: InputDecoration(
-                        labelText: _t('stack_entry_note'),
-                      ),
+                      decoration: _stackField('stack_entry_note'),
                       validator: (value) => (value?.runes.length ?? 0) > 5000
                           ? _t('stack_markdown_limit')
                           : null,
