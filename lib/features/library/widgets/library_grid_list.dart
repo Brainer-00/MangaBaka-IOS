@@ -14,6 +14,7 @@ import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryGridList extends StatelessWidget {
   final List<LibraryEntry> items;
@@ -35,7 +36,7 @@ class LibraryGridList extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
 
-    return RefreshIndicator(
+    return MbPullToRefresh(
       onRefresh: onRefresh,
       child: items.isEmpty
           ? CustomScrollView(

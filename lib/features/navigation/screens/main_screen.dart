@@ -21,6 +21,7 @@ import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
 import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
 import 'package:mangabaka_app/features/news/screens/news_screen.dart';
 import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 /// The app shell: the five top-level tabs and whichever navigation chrome the
 /// window shape and the user's preference call for.
@@ -264,7 +265,13 @@ class MainScreenState extends State<MainScreen> {
           index: _selectedIndex,
           children: [
             for (var i = 0; i < _pages.length; i++)
-              ExcludeFocus(excluding: i != _selectedIndex, child: _pages[i]),
+              ExcludeFocus(
+                excluding: i != _selectedIndex,
+                child: MbRefreshVisibility(
+                  visible: i == _selectedIndex,
+                  child: _pages[i],
+                ),
+              ),
           ],
         ),
         const SyncProgressOverlay(),
@@ -290,7 +297,13 @@ class MainScreenState extends State<MainScreen> {
                   index: index,
                   children: [
                     for (var i = 0; i < _pages.length; i++)
-                      ExcludeFocus(excluding: i != index, child: _pages[i]),
+                      ExcludeFocus(
+                        excluding: i != index,
+                        child: MbRefreshVisibility(
+                          visible: i == index,
+                          child: _pages[i],
+                        ),
+                      ),
                   ],
                 ),
               ),

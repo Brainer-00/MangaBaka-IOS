@@ -37,6 +37,7 @@ import 'package:mangabaka_app/features/news/models/news.dart';
 import 'package:mangabaka_app/features/series/models/series_collection.dart';
 import 'package:mangabaka_app/features/series/models/series_work.dart';
 import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class MockSeriesService extends Fake implements SeriesService {
   Series? seriesResponse;
@@ -290,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SeriesMyListCard), findsOneWidget);
     final refresh = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
         .onRefresh;
     final active = refresh();
     expect(refresh(), same(active));

@@ -33,6 +33,7 @@ import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 /// The library on desktop.
 ///
@@ -253,7 +254,13 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
           index: _showCollections ? 1 : 0,
           sizing: StackFit.expand,
           children: [
-            ExcludeFocus(excluding: _showCollections, child: library),
+            ExcludeFocus(
+              excluding: _showCollections,
+              child: MbRefreshVisibility(
+                visible: !_showCollections,
+                child: library,
+              ),
+            ),
             ExcludeFocus(
               excluding: !_showCollections,
               child: Column(

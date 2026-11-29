@@ -174,7 +174,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                           CustomSemanticsAction(label: _t('sync_now')):
                               _catalog.refreshFromServer,
                         },
-                        child: RefreshIndicator(
+                        child: MbPullToRefresh(
                           onRefresh: _catalog.refreshFromServer,
                           child: _content(context, collection),
                         ),

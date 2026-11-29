@@ -11,6 +11,7 @@ import 'package:mangabaka_app/features/series/widgets/series_detail_error_banner
 import 'package:mangabaka_app/features/series/widgets/series_detail_tab_content.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 /// The scrolling content of the series detail page: app bar, an error banner
 /// when the refresh failed, and the width-appropriate layout.
@@ -95,7 +96,7 @@ class SeriesDetailBody extends StatelessWidget {
         stream: entryStream,
         builder: (context, snapshot) {
           return RepaintBoundary(
-            child: RefreshIndicator(
+            child: MbPullToRefresh(
               onRefresh: onRetry,
               child: CustomScrollView(
                 physics: const BouncingScrollPhysics(

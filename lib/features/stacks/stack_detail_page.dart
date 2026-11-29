@@ -664,7 +664,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
               ? _StackNotice(_t('stack_unavailable'))
               : !_controller.canRead
               ? _StackPermission(_controller, _owner)
-              : RefreshIndicator(
+              : MbPullToRefresh(
                   onRefresh: _refresh,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),

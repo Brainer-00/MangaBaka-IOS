@@ -28,6 +28,7 @@ import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 part 'library_collection_detail.dart';
 part 'library_collection_sheets.dart';
@@ -312,7 +313,8 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
           CustomSemanticsAction(label: _t('sync_now')):
               catalog.refreshFromServer,
         },
-        child: RefreshIndicator(
+        child: MbPullToRefresh(
+          visible: widget.active && !_stacks,
           onRefresh: catalog.refreshFromServer,
           child: CustomScrollView(
             key: const PageStorageKey('my-lists-overview'),

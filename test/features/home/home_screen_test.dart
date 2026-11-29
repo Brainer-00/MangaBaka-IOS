@@ -18,6 +18,7 @@ import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import '../../support/library_identity.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class MockProfileAuthService extends Fake implements ProfileAuthService {
   @override
@@ -553,7 +554,7 @@ void main() {
         ..holdForYou = true
         ..holdTopInGenre = true;
       final refresh = tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
           .onRefresh();
       await tester.pump();
 
@@ -793,7 +794,7 @@ void main() {
         home.immediateRising = [_series('After')];
         var completed = false;
         final refresh = tester
-            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
             .onRefresh()
             .then((_) => completed = true);
         expect(library.leases, [testLibraryLease]);
@@ -820,7 +821,7 @@ void main() {
 
       home.holdRising = true;
       final refresh = tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
           .onRefresh();
       await tester.pump();
 
@@ -848,7 +849,7 @@ void main() {
 
       home.immediateTopGenres = [_genre(99, 'Science')];
       final refresh = tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
           .onRefresh();
       await tester.pump();
 

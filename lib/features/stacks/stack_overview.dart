@@ -95,7 +95,8 @@ class StackOverviewState extends State<StackOverview> {
         return Center(child: Text(_t('stack_session_changed')));
       }
       final query = widget.search.text.text.trim().toLowerCase();
-      return RefreshIndicator(
+      return MbPullToRefresh(
+        visible: widget.active,
         onRefresh: refresh,
         child: ListView(
           key: const PageStorageKey('stack_overview'),

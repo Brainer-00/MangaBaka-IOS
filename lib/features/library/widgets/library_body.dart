@@ -12,6 +12,7 @@ import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryBody extends StatelessWidget {
   final bool loggedIn;
@@ -75,7 +76,7 @@ class LibraryBody extends StatelessWidget {
     BuildContext context,
     LocalizationService l10n,
   ) {
-    return RefreshIndicator(
+    return MbPullToRefresh(
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -123,7 +124,7 @@ class LibraryBody extends StatelessWidget {
     }
 
     if (!hasEntriesStream) {
-      return RefreshIndicator(
+      return MbPullToRefresh(
         onRefresh: onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

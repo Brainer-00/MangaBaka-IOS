@@ -15,6 +15,7 @@ import 'package:mangabaka_app/features/news/widgets/news_list_item.dart';
 import 'package:mangabaka_app/features/news/widgets/referenced_list_item.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 News _news(int index, {String? source}) => News(
   id: '$index',
@@ -71,6 +72,31 @@ void main() {
     expect(find.textContaining('MOCK SOURCE'), findsOneWidget);
   });
 
+  testWidgets('News refresh retains cached rows and settles with the request', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: NewsScreen()));
+    await tester.pumpAndSettle();
+    final response = Completer<List<News>>();
+    service.response = () => response.future;
+    final callback = tester
+        .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+        .onRefresh;
+    var settled = false;
+    unawaited(callback().then((_) => settled = true));
+    await tester.pump();
+    expect(settled, isFalse);
+    expect(find.text('Mock News Title 1'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    response.complete([_news(2)]);
+    await tester.pump();
+    expect(settled, isTrue);
+    await tester.pump();
+    expect(find.text('Mock News Title 1'), findsNothing);
+    expect(find.text('Mock News Title 2'), findsOneWidget);
+  });
+
   testWidgets('News cards and badge follow palettes with readable small text', (
     tester,
   ) async {
@@ -118,13 +144,7 @@ void main() {
         MbPalette.contrastRatio(icon.color!, colors.surface),
         greaterThanOrEqualTo(3),
       );
-      final refresh = tester.widget<RefreshIndicator>(
-        find.byType(RefreshIndicator),
-      );
-      expect(
-        MbPalette.contrastRatio(refresh.color!, refresh.backgroundColor!),
-        greaterThanOrEqualTo(3),
-      );
+      expect(find.byType(MbPullToRefresh), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });

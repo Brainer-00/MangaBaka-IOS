@@ -14,6 +14,7 @@ import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({super.key});
@@ -123,19 +124,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
   Future<void> _onRefresh() async {
     _logger.info('User triggered manual refresh for news');
-    // Do NOT set _isLoading = true here — _fetchNews guards against concurrent
-    // fetches by checking _isLoading, so pre-setting it would cause the fetch
-    // to return immediately and silently skip the refresh.
-    setState(() {
-      _currentPage = 1;
-      _hasMore = true;
-    });
-
-    // Keep the RefreshIndicator visible for at least 800 ms for visual feedback.
-    await Future.wait([
-      _fetchNews(initial: true),
-      Future.delayed(const Duration(milliseconds: 800)),
-    ]);
+    await _fetchNews(initial: true, isBackground: _newsList.isNotEmpty);
   }
 
   // -------------------------------------------------------------------------
@@ -268,9 +257,7 @@ class _NewsScreenState extends State<NewsScreen> {
       );
     }
 
-    return RefreshIndicator(
-      color: context.colors.progressIndicator,
-      backgroundColor: context.colors.surfaceRaised,
+    return MbPullToRefresh(
       onRefresh: _onRefresh,
       child: isGrid ? _buildGridView() : _buildListView(),
     );

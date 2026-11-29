@@ -15,6 +15,7 @@ import 'package:mangabaka_app/desktop/shell/desktop_sidebar.dart';
 import 'package:mangabaka_app/features/library/widgets/sync_progress_overlay.dart';
 import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 /// Implemented by desktop pages that can reload their content, so Ctrl+R
 /// works wherever keyboard focus happens to be.
@@ -219,7 +220,13 @@ class DesktopShellState extends State<DesktopShell> {
                   index: index,
                   children: [
                     for (var i = 0; i < _pages.length; i++)
-                      ExcludeFocus(excluding: i != index, child: _pages[i]),
+                      ExcludeFocus(
+                        excluding: i != index,
+                        child: MbRefreshVisibility(
+                          visible: i == index,
+                          child: _pages[i],
+                        ),
+                      ),
                   ],
                 ),
               ),

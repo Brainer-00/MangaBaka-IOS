@@ -30,6 +30,7 @@ import '../series/widgets/entry_progress_overlay.dart';
 import 'stack_controller.dart';
 import 'stack_models.dart';
 import 'stack_service.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 part 'stack_overview.dart';
 part 'stack_detail_page.dart';

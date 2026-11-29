@@ -17,6 +17,7 @@ import 'package:mangabaka_app/features/profile/widgets/snapshot/profile_snapshot
 import 'package:mangabaka_app/features/profile/mixins/profile_data_mixin.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -195,9 +196,7 @@ class _ProfileScreenState extends State<ProfileScreen> with ProfileDataMixin {
       );
     }
 
-    return RefreshIndicator(
-      color: context.colors.progressIndicator,
-      backgroundColor: context.colors.surfaceRaised,
+    return MbPullToRefresh(
       onRefresh: bootstrap,
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16.0),

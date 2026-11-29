@@ -767,6 +767,7 @@
     "filter_minimum": "Minimum",
     "filter_maximum": "Maximum",
     "filter_invalid_bound": "Enter a valid bound.",
+    "filter_invalid_year": "Enter a four-digit year from 1679 to 2262.",
     "filter_reversed_bounds": "The maximum must be at least the minimum.",
     "filter_tag_matching": "Match included tags",
     "filter_tag_any": "Any included tag (OR)",

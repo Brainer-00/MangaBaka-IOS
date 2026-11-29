@@ -18,6 +18,7 @@ import 'package:mangabaka_app/features/profile/services/profile_auth_service.dar
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 /// The Home feed: a rotating spotlight of what's hot, then progressively broader
 /// discovery — personalised, then trending, then the long tail. Mirrors the
@@ -199,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final owner = _owner;
     setState(() {
-      // A refresh is signalled by RefreshIndicator. Keep useful rail content in
+      // A pull refresh has its own indicator. Keep useful rail content in
       // place rather than replacing it with skeletons while its successor loads.
       _loadingTrending = _trending.isEmpty;
       _loadingRising = _rising.isEmpty;
@@ -474,9 +475,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 4),
             ],
           ),
-          body: RefreshIndicator(
-            color: context.colors.accentForeground,
-            backgroundColor: context.colors.surface,
+          body: MbPullToRefresh(
             onRefresh: _refresh,
             child: WidgetUtils.responsiveConstraint(
               ListView(
