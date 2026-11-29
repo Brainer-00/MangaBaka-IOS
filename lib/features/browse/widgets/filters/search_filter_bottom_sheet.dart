@@ -125,7 +125,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                 ),
               ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 16, 16),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final resetButton = TextButton(
@@ -254,8 +254,8 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                     : ListView(
                         shrinkWrap: widget.isDialog,
                         padding: EdgeInsets.only(
-                          left: AppConstants.horizontalPadding,
-                          right: AppConstants.horizontalPadding,
+                          left: 20,
+                          right: 20,
                           top: 8,
                           bottom: 40,
                         ),

@@ -1,6 +1,7 @@
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/tri_state_chip.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_list_item.dart';
@@ -106,7 +107,7 @@ class _FilterListDialogState extends State<FilterListDialog> {
           Flexible(
             child: ListView.separated(
               shrinkWrap: !widget.showSearch,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               itemCount: filteredItems.length,
               separatorBuilder: (context, index) => _buildDivider(context),
               itemBuilder: (context, index) {
@@ -151,8 +152,8 @@ class _FilterListDialogState extends State<FilterListDialog> {
   Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: widget.showSearch
-          ? const EdgeInsets.fromLTRB(24, 20, 24, 16)
-          : const EdgeInsets.fromLTRB(24, 20, 24, 8),
+          ? const EdgeInsets.fromLTRB(20, 20, 20, 16)
+          : const EdgeInsets.fromLTRB(20, 20, 20, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -165,46 +166,19 @@ class _FilterListDialogState extends State<FilterListDialog> {
           ),
           if (widget.showSearch) ...[
             const SizedBox(height: 16),
-            TextField(
-              style: AppTypography.sans(color: context.colors.text),
-              decoration: InputDecoration(
-                hintText: 'Search ${widget.title.toLowerCase()}...',
-                hintStyle: AppTypography.sans(
-                  color: MbPalette.ensureContrast(
-                    context.colors.textMuted,
-                    context.colors.surface,
-                    minimum: 4.5,
-                  ),
-                  fontSize: 15,
-                ),
-                prefixIcon: Icon(
-                  Icons.search,
-                  color: context.colors.textMuted,
-                  size: 20,
-                ),
-                filled: true,
-                fillColor: context.colors.surface,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(
-                    color: context.colors.accentOn(
-                      context.colors.surface,
-                      minimum: 3.0,
-                    ),
-                    width: 1,
+            DetailedEditorField(
+              label: LocalizationService().translate('search'),
+              child: TextField(
+                style: AppTypography.sans(color: context.colors.text),
+                decoration: detailedEditorDecoration(context).copyWith(
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: context.colors.textMuted,
+                    size: 20,
                   ),
                 ),
+                onChanged: (val) => setState(() => _searchQuery = val),
               ),
-              onChanged: (val) => setState(() => _searchQuery = val),
             ),
           ],
         ],

@@ -15,10 +15,12 @@ class _MockHttpClient extends Fake implements http.Client {
   http.Response? response;
   Object? throwOnGet;
   Uri? lastUri;
+  int requests = 0;
 
   @override
   Future<http.Response> get(Uri url, {Map<String, String>? headers}) async {
     lastUri = url;
+    requests++;
     if (throwOnGet != null) throw throwOnGet!;
     return response ?? http.Response('{"data": []}', 200);
   }
@@ -36,9 +38,9 @@ void main() {
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (MethodCall methodCall) async => '.',
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => '.',
+        );
     SharedPreferences.setMockInitialValues({});
     SettingsManager.resetForTesting();
     await SettingsManager().init();
@@ -52,7 +54,10 @@ void main() {
       client.response = http.Response('{"data": []}', 200);
       await service.searchPublishers(query: 'shueisha');
       expect(client.lastUri!.queryParameters['q'], 'shueisha');
-      expect(client.lastUri!.queryParameters.containsKey('content_rating'), isFalse);
+      expect(
+        client.lastUri!.queryParameters.containsKey('content_rating'),
+        isFalse,
+      );
     });
 
     test('passes optional filter params', () async {
@@ -124,10 +129,79 @@ void main() {
     });
   });
 
+  test(
+    'suggestions reuse one bounded request and parse supported metadata',
+    () async {
+      client.response = http.Response(
+        jsonEncode({
+          'data': [
+            {
+              'id': 9,
+              'name': 'Shu Publisher',
+              'languages': ['ja'],
+              'country_of_origin': 'JP',
+              'series_count': 101,
+            },
+            {
+              'id': 9,
+              'name': 'Shu Publisher',
+              'languages': ['ja'],
+              'country_of_origin': 'JP',
+              'series_count': 102,
+            },
+            {'id': 10, 'name': 'Imprint'},
+            {'id': 11, 'name': 'Empty Catalogue', 'series_count': 0},
+            {'id': null, 'name': 'Invalid'},
+          ],
+        }),
+        200,
+      );
+      expect(await service.suggest('a'), isEmpty);
+      final first = await Future.wait([
+        service.suggest(' shu '),
+        service.suggest('SHU'),
+      ]);
+      expect(client.requests, 1);
+      expect(client.lastUri?.path, '/v2/publishers');
+      expect(client.lastUri?.queryParameters, {
+        'q': 'shu',
+        'page': '1',
+        'limit': '20',
+        'sort_by': 'relevance_desc',
+      });
+      expect(first.first.map((p) => p.id), ['9', '10', '11']);
+      expect(first.first.first.countryOfOrigin, 'JP');
+      expect(first.first.first.languages, ['ja']);
+      expect(first.first.first.seriesCount, 101);
+      expect(first.first[1].countryOfOrigin, isNull);
+      expect(first.first[1].seriesCount, isNull);
+      expect(first.first.last.seriesCount, 0);
+      expect(await service.suggest('shu'), same(first.first));
+      expect(client.requests, 1);
+    },
+  );
+
+  test(
+    'suggestion failures are retryable and empty results are cached',
+    () async {
+      client.response = http.Response('failed', 500);
+      await expectLater(
+        service.suggest('publisher'),
+        throwsA(isA<ApiException>()),
+      );
+      client.response = http.Response('{"data":[]}', 200);
+      expect(await service.suggest('publisher'), isEmpty);
+      expect(await service.suggest('publisher'), isEmpty);
+      expect(client.requests, 2);
+    },
+  );
+
   group('PublisherSearchService.getPublisherFull', () {
     test('returns Publisher on 200', () async {
       client.response = http.Response(
-        jsonEncode({'data': {'id': 99, 'name': 'Shueisha'}}),
+        jsonEncode({
+          'data': {'id': 99, 'name': 'Shueisha'},
+        }),
         200,
       );
       final p = await service.getPublisherFull('99');
@@ -147,16 +221,28 @@ void main() {
   group('PublisherSearchService.search (params map)', () {
     test('filters out unauthorized keys like content_rating', () async {
       client.response = http.Response('{"data": [], "total": 0}', 200);
-      await service.search({'q': 'x', 'content_rating': ['erotica'], 'invalid_param': 'foo'});
-      expect(client.lastUri!.queryParameters.containsKey('content_rating'), isFalse);
-      expect(client.lastUri!.queryParameters.containsKey('invalid_param'), isFalse);
+      await service.search({
+        'q': 'x',
+        'content_rating': ['erotica'],
+        'invalid_param': 'foo',
+      });
+      expect(
+        client.lastUri!.queryParameters.containsKey('content_rating'),
+        isFalse,
+      );
+      expect(
+        client.lastUri!.queryParameters.containsKey('invalid_param'),
+        isFalse,
+      );
       expect(client.lastUri!.queryParameters['q'], 'x');
     });
 
     test('returns total alongside publishers', () async {
       client.response = http.Response(
         jsonEncode({
-          'data': [{'id': 1, 'name': 'A'}],
+          'data': [
+            {'id': 1, 'name': 'A'},
+          ],
           'total': 42,
         }),
         200,

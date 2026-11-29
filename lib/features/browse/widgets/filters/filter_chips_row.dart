@@ -164,6 +164,18 @@ class FilterChipsRow extends StatelessWidget {
           );
         }
 
+        for (final publisher in filters.publisherSelections.entries) {
+          chips.add(
+            _buildChip(context, publisher.value, () {
+              final remaining = Map<int, String>.of(filters.publisherSelections)
+                ..remove(publisher.key);
+              onFiltersChanged(
+                filters.copyWith(publisherSelections: remaining),
+              );
+            }),
+          );
+        }
+
         // Rating
         if (filters.ratingLower > 0 || filters.ratingUpper < 100) {
           chips.add(
@@ -205,28 +217,19 @@ class FilterChipsRow extends StatelessWidget {
           );
         }
 
-        // Year
-        if (filters.publishedYearLower != null ||
-            filters.publishedYearUpper != null) {
-          final yearText =
-              filters.publishedYearLower != null &&
-                  filters.publishedYearUpper != null
-              ? '${filters.publishedYearLower}-${filters.publishedYearUpper}'
-              : (filters.publishedYearLower != null
-                    ? '>= ${filters.publishedYearLower}'
-                    : '<= ${filters.publishedYearUpper}');
+        void addRange(
+          String key,
+          Object? lower,
+          Object? upper,
+          SearchFilters Function() clear,
+        ) {
+          if (lower == null && upper == null) return;
+          final any = l10n.translate('any');
           chips.add(
             _buildChip(
               context,
-              '${l10n.translate('publication_year')}: $yearText',
-              () {
-                onFiltersChanged(
-                  filters.copyWithYear(
-                    publishedYearLower: null,
-                    publishedYearUpper: null,
-                  ),
-                );
-              },
+              '${l10n.translate(key)} ${lower ?? any} – ${upper ?? any}',
+              () => onFiltersChanged(clear()),
             ),
           );
         }
@@ -259,32 +262,31 @@ class FilterChipsRow extends StatelessWidget {
           filters.originalLanguage.isNotEmpty,
           () => filters.copyWith(originalLanguage: []),
         );
-        addGroup(
+        addRange(
           'filter_started_publishing',
-          filters.publishedStartLower != null ||
-              filters.publishedStartUpper != null,
-          () => filters.copyWith(
-            publishedStartLower: null,
-            publishedStartUpper: null,
-          ),
+          filters.publishedStartLower ?? filters.publishedYearLower,
+          filters.publishedStartUpper ?? filters.publishedYearUpper,
+          () => filters.copyWithYear(),
         );
-        addGroup(
+        addRange(
           'filter_finished_publishing',
-          filters.publishedEndLower != null ||
-              filters.publishedEndUpper != null,
+          filters.publishedEndLower,
+          filters.publishedEndUpper,
           () => filters.copyWith(
             publishedEndLower: null,
             publishedEndUpper: null,
           ),
         );
-        addGroup(
+        addRange(
           'filter_chapter_bounds',
-          filters.chaptersLower != null || filters.chaptersUpper != null,
+          filters.chaptersLower,
+          filters.chaptersUpper,
           () => filters.copyWith(chaptersLower: null, chaptersUpper: null),
         );
-        addGroup(
+        addRange(
           'filter_volume_bounds',
-          filters.volumesLower != null || filters.volumesUpper != null,
+          filters.volumesLower,
+          filters.volumesUpper,
           () => filters.copyWith(volumesLower: null, volumesUpper: null),
         );
 

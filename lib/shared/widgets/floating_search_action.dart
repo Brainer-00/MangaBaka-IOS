@@ -8,11 +8,11 @@ class FloatingSearchAction extends StatelessWidget {
     super.key,
     required this.active,
     required this.onPressed,
+    this.diameter = 54,
   });
 
-  static const double diameter = 54;
   static const double margin = 12;
-  static const double scrollClearance = diameter + margin * 2;
+  final double diameter;
 
   final bool active;
   final VoidCallback onPressed;
@@ -44,7 +44,7 @@ class FloatingSearchAction extends StatelessWidget {
                   child: Icon(
                     active ? Icons.close_rounded : Icons.search_rounded,
                     key: ValueKey(active),
-                    size: 27,
+                    size: diameter / 2,
                     color: colors.accentOn(colors.surfaceRaised, minimum: 3),
                   ),
                 ),

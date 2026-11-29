@@ -2,6 +2,10 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_list_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/chapter_volume_filter_dialog.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/published_filter_dialog.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/publisher_filter_dialog.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -60,7 +64,7 @@ class SearchFilterDetailsSection extends StatelessWidget {
                     onFiltersChanged(filters.copyWithIsLicensed(val)),
               ),
             ),
-            const SettingsDivider(),
+            const SettingsDivider(indent: 54, endIndent: 14),
             SettingsItem(
               icon: Icons.live_tv_outlined,
               title: l10n.translate('has_anime'),
@@ -77,7 +81,7 @@ class SearchFilterDetailsSection extends StatelessWidget {
                     onFiltersChanged(filters.copyWithHasAnime(val)),
               ),
             ),
-            const SettingsDivider(),
+            const SettingsDivider(indent: 54, endIndent: 14),
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
@@ -86,11 +90,13 @@ class SearchFilterDetailsSection extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        l10n.translate('rating_range').toUpperCase(),
-                        style: AppTypography.display(
-                          color: context.colors.text,
-                          fontSize: 14,
+                      Flexible(
+                        child: Text(
+                          l10n.translate('rating_range').toUpperCase(),
+                          style: AppTypography.display(
+                            color: context.colors.text,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                       Flexible(
@@ -125,68 +131,72 @@ class SearchFilterDetailsSection extends StatelessWidget {
                 ],
               ),
             ),
-            const SettingsDivider(),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        l10n.translate('publication_year').toUpperCase(),
-                        style: AppTypography.display(
-                          color: context.colors.text,
-                          fontSize: 14,
-                        ),
-                      ),
-                      Flexible(
-                        child: Text(
-                          '${filters.publishedYearLower ?? l10n.translate('any')} - ${filters.publishedYearUpper ?? l10n.translate('any')}',
-                          textAlign: TextAlign.end,
-                          style: AppTypography.display(
-                            color: context.colors.accentForeground,
-                            fontSize: 14,
+            if (!catalogueFilters) ...[
+              const SettingsDivider(indent: 54, endIndent: 14),
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            l10n.translate('publication_year').toUpperCase(),
+                            style: AppTypography.display(
+                              color: context.colors.text,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  RangeSlider(
-                    values: RangeValues(
-                      (lower <= upper ? lower : upper).toDouble(),
-                      upper.toDouble(),
+                        Flexible(
+                          child: Text(
+                            '${filters.publishedYearLower ?? l10n.translate('any')} - ${filters.publishedYearUpper ?? l10n.translate('any')}',
+                            textAlign: TextAlign.end,
+                            style: AppTypography.display(
+                              color: context.colors.accentForeground,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    min: minYear.toDouble(),
-                    max: maxYear.toDouble(),
-                    divisions: maxYear - minYear,
-                    activeColor: context.colors.accent,
-                    inactiveColor: context.colors.border,
-                    onChanged: (values) => onFiltersChanged(
-                      filters.copyWith(
-                        publishedYearLower: values.start.toInt() == lower
-                            ? filters.publishedYearLower
-                            : values.start.toInt() == minYear
-                            ? null
-                            : values.start.toInt(),
-                        publishedYearUpper: values.end.toInt() == upper
-                            ? filters.publishedYearUpper
-                            : values.end.toInt() == maxYear
-                            ? null
-                            : values.end.toInt(),
-                        publishedStartLower: values.start.toInt() == lower
-                            ? filters.publishedStartLower
-                            : null,
-                        publishedStartUpper: values.end.toInt() == upper
-                            ? filters.publishedStartUpper
-                            : null,
+                    RangeSlider(
+                      values: RangeValues(
+                        (lower <= upper ? lower : upper).toDouble(),
+                        upper.toDouble(),
+                      ),
+                      min: minYear.toDouble(),
+                      max: maxYear.toDouble(),
+                      divisions: maxYear - minYear,
+                      activeColor: context.colors.accent,
+                      inactiveColor: context.colors.border,
+                      onChanged: (values) => onFiltersChanged(
+                        filters.copyWith(
+                          publishedYearLower: values.start.toInt() == lower
+                              ? filters.publishedYearLower
+                              : values.start.toInt() == minYear
+                              ? null
+                              : values.start.toInt(),
+                          publishedYearUpper: values.end.toInt() == upper
+                              ? filters.publishedYearUpper
+                              : values.end.toInt() == maxYear
+                              ? null
+                              : values.end.toInt(),
+                          publishedStartLower: values.start.toInt() == lower
+                              ? filters.publishedStartLower
+                              : null,
+                          publishedStartUpper: values.end.toInt() == upper
+                              ? filters.publishedStartUpper
+                              : null,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
             if (catalogueFilters) ..._catalogueItems(context),
           ],
         ),
@@ -198,27 +208,14 @@ class SearchFilterDetailsSection extends StatelessWidget {
     const languages =
         'af am ar az be bg bn bs ca ce cs cv cy da de el en eo es es-la et eu fa fi fr ga gl gu ha he hi hr hu hy id ig is it ja jv ka kk km kn ko ku la lb lo lt lv mk ml mn mr ms mt my ne nl no pa pl pt pt-br ro ru si sk sl sq sr sv sw ta te th tl tg tr uk ur uz vi yo lg mi sn so st ts tn xh zu zh zh-Hans zh-Hant zh-Hans-CN zh-Hant-TW zh-Hant-HK yue-Hant-HK';
     final languageCodes = languages.split(' ');
-    SettingsItem input(
-      String key,
-      IconData icon,
-      String? first,
-      String? last,
-      void Function(String?, String?) apply, {
-      bool range = false,
-      String? hint,
-    }) => SettingsItem(
-      icon: icon,
-      title: l10n.translate(key),
-      subtitle: [first, last].whereType<String>().join(' – '),
-      onTap: () =>
-          _edit(context, key, first, last, apply, range: range, hint: hint),
-    );
+    String summary(Iterable<String> values) =>
+        values.isEmpty ? l10n.translate('any') : values.join(', ');
     return [
-      const SettingsDivider(),
+      const SettingsDivider(indent: 54, endIndent: 14),
       SettingsItem(
         icon: Icons.translate_rounded,
         title: l10n.translate('filter_available_language'),
-        subtitle: filters.availableLanguage.join(', '),
+        subtitle: _languageSummary(filters.availableLanguage),
         onTap: () => _languages(
           context,
           'filter_available_language',
@@ -228,11 +225,11 @@ class SearchFilterDetailsSection extends StatelessWidget {
               onFiltersChanged(filters.copyWith(availableLanguage: value)),
         ),
       ),
-      const SettingsDivider(),
+      const SettingsDivider(indent: 54, endIndent: 14),
       SettingsItem(
         icon: Icons.language_rounded,
         title: l10n.translate('filter_original_language'),
-        subtitle: filters.originalLanguage.join(', '),
+        subtitle: _languageSummary(filters.originalLanguage),
         onTap: () => _languages(
           context,
           'filter_original_language',
@@ -242,13 +239,14 @@ class SearchFilterDetailsSection extends StatelessWidget {
               onFiltersChanged(filters.copyWith(originalLanguage: value)),
         ),
       ),
-      const SettingsDivider(),
+      const SettingsDivider(indent: 54, endIndent: 14),
       SettingsItem(
         icon: Icons.shield_outlined,
         title: l10n.translate('content_rating'),
         subtitle:
-            (filters.contentRating.length + filters.contentRatingNot.length)
-                .toString(),
+            filters.contentRating.isEmpty && filters.contentRatingNot.isEmpty
+            ? l10n.translate('any')
+            : '${filters.contentRating.length} ${l10n.translate('included')}, ${filters.contentRatingNot.length} ${l10n.translate('excluded')}',
         onTap: () => showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
@@ -272,80 +270,83 @@ class SearchFilterDetailsSection extends StatelessWidget {
           ),
         ),
       ),
-      const SettingsDivider(),
-      input(
-        'filter_publisher_name',
-        Icons.business_outlined,
-        filters.publisher.firstOrNull,
-        null,
-        (value, _) => onFiltersChanged(filters.copyWith(publisher: [?value])),
+      const SettingsDivider(indent: 54, endIndent: 14),
+      SettingsItem(
+        icon: Icons.business_outlined,
+        title: l10n.translate('filter_publisher_name'),
+        subtitle: summary([
+          ...filters.publisher,
+          ...filters.publisherSelections.values,
+        ]),
+        onTap: () =>
+            _openEditor(context, PublisherFilterDialog(filters: filters)),
       ),
-      const SettingsDivider(),
-      input(
-        'filter_staff_name',
-        Icons.person_outline,
-        filters.staff.firstOrNull,
-        null,
-        (value, _) => onFiltersChanged(filters.copyWith(staff: [?value])),
+      const SettingsDivider(indent: 54, endIndent: 14),
+      SettingsItem(
+        icon: Icons.person_outline_rounded,
+        title: l10n.translate('filter_staff_name'),
+        subtitle: summary(filters.staff),
+        onTap: () => _editStaff(context),
       ),
-      const SettingsDivider(),
-      input(
-        'filter_started_publishing',
-        Icons.event_outlined,
-        filters.publishedStartLower ?? filters.publishedYearLower?.toString(),
-        filters.publishedStartUpper ?? filters.publishedYearUpper?.toString(),
-        (first, last) => onFiltersChanged(
-          filters.copyWith(
-            publishedYearLower: null,
-            publishedYearUpper: null,
-            publishedStartLower: first,
-            publishedStartUpper: last,
-          ),
-        ),
-        range: true,
-        hint: 'YYYY-MM-DD',
+      const SettingsDivider(indent: 54, endIndent: 14),
+      SettingsItem(
+        icon: Icons.calendar_today_outlined,
+        title: l10n.translate('filter_published'),
+        subtitle: _publishedSummary(),
+        onTap: () =>
+            _openEditor(context, PublishedFilterDialog(filters: filters)),
       ),
-      const SettingsDivider(),
-      input(
-        'filter_finished_publishing',
-        Icons.event_available_outlined,
-        filters.publishedEndLower,
-        filters.publishedEndUpper,
-        (first, last) => onFiltersChanged(
-          filters.copyWith(publishedEndLower: first, publishedEndUpper: last),
-        ),
-        range: true,
-        hint: 'YYYY-MM-DD',
-      ),
-      const SettingsDivider(),
-      input(
-        'filter_chapter_bounds',
-        Icons.menu_book_outlined,
-        filters.chaptersLower?.toString(),
-        filters.chaptersUpper?.toString(),
-        (first, last) => onFiltersChanged(
-          filters.copyWith(
-            chaptersLower: num.tryParse(first ?? ''),
-            chaptersUpper: num.tryParse(last ?? ''),
-          ),
-        ),
-        range: true,
-      ),
-      const SettingsDivider(),
-      input(
-        'filter_volume_bounds',
-        Icons.book_outlined,
-        filters.volumesLower?.toString(),
-        filters.volumesUpper?.toString(),
-        (first, last) => onFiltersChanged(
-          filters.copyWith(
-            volumesLower: num.tryParse(first ?? ''),
-            volumesUpper: num.tryParse(last ?? ''),
-          ),
-        ),
-        range: true,
+      const SettingsDivider(indent: 54, endIndent: 14),
+      SettingsItem(
+        icon: Icons.menu_book_outlined,
+        title: l10n.translate('filter_chapters_volumes'),
+        subtitle: _numberSummary(),
+        isLast: true,
+        onTap: () =>
+            _openEditor(context, ChapterVolumeFilterDialog(filters: filters)),
       ),
     ];
+  }
+
+  Future<void> _openEditor(BuildContext context, Widget editor) async {
+    final result = await showDialog<SearchFilters>(
+      context: context,
+      builder: (_) => editor,
+    );
+    if (context.mounted && result != null) onFiltersChanged(result);
+  }
+
+  String _publishedSummary() {
+    final any = l10n.translate('any');
+    final start =
+        filters.publishedStartLower ?? filters.publishedYearLower?.toString();
+    final startEnd =
+        filters.publishedStartUpper ?? filters.publishedYearUpper?.toString();
+    final finish = filters.publishedEndLower;
+    final finishEnd = filters.publishedEndUpper;
+    final values = [
+      if (start != null || startEnd != null)
+        '${l10n.translate('filter_started_publishing')} ${start ?? any} – ${startEnd ?? any}',
+      if (finish != null || finishEnd != null)
+        '${l10n.translate('filter_finished_publishing')} ${finish ?? any} – ${finishEnd ?? any}',
+    ];
+    return values.isEmpty ? any : values.join(' · ');
+  }
+
+  String _languageSummary(List<String> codes) => codes.isEmpty
+      ? l10n.translate('any')
+      : codes.map((code) => filterLanguageLabel(l10n, code)).join(', ');
+
+  String _numberSummary() {
+    String range(num? min, num? max) =>
+        '${min ?? l10n.translate('any')} – ${max ?? l10n.translate('any')}';
+    final values = [
+      if (filters.chaptersLower != null || filters.chaptersUpper != null)
+        '${l10n.translate('filter_chapter_bounds')} ${range(filters.chaptersLower, filters.chaptersUpper)}',
+      if (filters.volumesLower != null || filters.volumesUpper != null)
+        '${l10n.translate('filter_volume_bounds')} ${range(filters.volumesLower, filters.volumesUpper)}',
+    ];
+    return values.isEmpty ? l10n.translate('any') : values.join(' · ');
   }
 
   Future<void> _languages(
@@ -356,6 +357,7 @@ class SearchFilterDetailsSection extends StatelessWidget {
     ValueChanged<List<String>> apply,
   ) async {
     final selected = initial.toSet();
+    final available = {...codes, ...initial}.toList(growable: false);
     final result = await showDialog<List<String>>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -365,17 +367,12 @@ class SearchFilterDetailsSection extends StatelessWidget {
             width: 320,
             child: ListView.builder(
               shrinkWrap: true,
-              itemCount: codes.length,
+              itemCount: available.length,
               itemBuilder: (context, index) {
-                final code = codes[index];
+                final code = available[index];
                 return CheckboxListTile(
                   value: selected.contains(code),
-                  title: Text(
-                    l10n.translate('filter_language_$code') ==
-                            'filter_language_$code'
-                        ? code
-                        : l10n.translate('filter_language_$code'),
-                  ),
+                  title: Text(filterLanguageLabel(l10n, code)),
                   onChanged: selected.length >= 25 && !selected.contains(code)
                       ? null
                       : (value) => setState(
@@ -403,83 +400,21 @@ class SearchFilterDetailsSection extends StatelessWidget {
     if (result != null && context.mounted) apply(result);
   }
 
-  Future<void> _edit(
-    BuildContext context,
-    String key,
-    String? first,
-    String? last,
-    void Function(String?, String?) apply, {
-    required bool range,
-    String? hint,
-  }) async {
-    var lower = first ?? '';
-    var upper = last ?? '';
-    final form = GlobalKey<FormState>();
-    String? validate(String? input) {
-      final value = input?.trim() ?? '';
-      if (value.isEmpty || !range) return null;
-      if (hint == null &&
-          RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value) &&
-          num.tryParse(value)?.isFinite == true) {
-        return null;
-      }
-      if (hint != null && _parseDate(value) != null) return null;
-      return l10n.translate('filter_invalid_bound');
-    }
-
-    final result = await showDialog<(String?, String?)>(
+  Future<void> _editStaff(BuildContext context) async {
+    var draft = filters.staff.firstOrNull ?? '';
+    final label = l10n.translate('filter_staff_name');
+    final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10n.translate(key)),
+        title: Text(label),
         scrollable: true,
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                initialValue: lower,
-                decoration: InputDecoration(
-                  labelText: l10n.translate(range ? 'filter_minimum' : key),
-                  hintText: hint,
-                ),
-                keyboardType: range && hint == null
-                    ? const TextInputType.numberWithOptions(decimal: true)
-                    : TextInputType.text,
-                onChanged: (value) => lower = value,
-                validator: validate,
-              ),
-              if (range)
-                TextFormField(
-                  initialValue: upper,
-                  decoration: InputDecoration(
-                    labelText: l10n.translate('filter_maximum'),
-                    hintText: hint,
-                  ),
-                  keyboardType: hint == null
-                      ? const TextInputType.numberWithOptions(decimal: true)
-                      : TextInputType.datetime,
-                  onChanged: (value) => upper = value,
-                  validator: (value) {
-                    final error = validate(value);
-                    if (error != null) return error;
-                    if (lower.trim().isEmpty || upper.trim().isEmpty) {
-                      return null;
-                    }
-                    final reversed = hint == null
-                        ? (num.tryParse(lower.trim()) ?? 0) >
-                              (num.tryParse(upper.trim()) ?? 0)
-                        : (_parseDate(lower.trim())?.isAfter(
-                                _parseDate(upper.trim(), upper: true) ??
-                                    DateTime(2263),
-                              ) ??
-                              false);
-                    return reversed
-                        ? l10n.translate('filter_reversed_bounds')
-                        : null;
-                  },
-                ),
-            ],
+        contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        content: DetailedEditorField(
+          label: label,
+          child: TextFormField(
+            initialValue: draft,
+            decoration: detailedEditorDecoration(context),
+            onChanged: (value) => draft = value,
           ),
         ),
         actions: [
@@ -488,30 +423,24 @@ class SearchFilterDetailsSection extends StatelessWidget {
             child: Text(l10n.translate('cancel')),
           ),
           TextButton(
-            onPressed: () {
-              if (form.currentState?.validate() != true) return;
-              Navigator.pop(context, (
-                lower.trim().isEmpty ? null : lower.trim(),
-                upper.trim().isEmpty ? null : upper.trim(),
-              ));
-            },
+            onPressed: () => Navigator.pop(context, draft.trim()),
             child: Text(l10n.translate('apply')),
           ),
         ],
       ),
     );
-    if (result != null && context.mounted) apply(result.$1, result.$2);
+    if (context.mounted && result != null) {
+      onFiltersChanged(
+        filters.copyWith(staff: [if (result.isNotEmpty) result]),
+      );
+    }
   }
+}
 
-  static DateTime? _parseDate(String value, {bool upper = false}) {
-    if (!RegExp(r'^\d{4}(-\d{2}){0,2}$').hasMatch(value)) return null;
-    final parts = value.split('-').map(int.parse).toList();
-    final year = parts.first;
-    if (year < 1679 || year > 2262) return null;
-    final month = parts.length >= 2 ? parts[1] : (upper ? 12 : 1);
-    if (month < 1 || month > 12) return null;
-    final lastDay = DateTime(year, month + 1, 0).day;
-    final day = parts.length == 3 ? parts[2] : (upper ? lastDay : 1);
-    return day >= 1 && day <= lastDay ? DateTime(year, month, day) : null;
-  }
+String filterLanguageLabel(LocalizationService l10n, String code) {
+  final key = 'filter_language_$code';
+  final label = l10n.translate(key);
+  return label == key || label.isEmpty || label.runes.contains(0xfffd)
+      ? code
+      : label;
 }

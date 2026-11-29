@@ -20,6 +20,7 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 
 class RecommendationsScreen extends StatefulWidget {
   const RecommendationsScreen({
@@ -41,6 +42,10 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   final _query = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  static const _searchDiameter = 60.0;
+  static const _bottomClearance =
+      _searchDiameter + FloatingSearchAction.margin * 2;
+  bool _showScrollToTop = false;
   final _settings = SettingsManager();
   final _l10n = LocalizationService();
   late final ProfileAuthService _auth;
@@ -131,6 +136,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     setState(() {
       _items.clear();
+      _showScrollToTop = false;
       _page = 0;
       _seenRows = 0;
       _total = null;
@@ -152,12 +158,30 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   void _onScroll() {
+    final show = _scroll.offset > (_showScrollToTop ? 16 : 48);
+    if (show != _showScrollToTop) setState(() => _showScrollToTop = show);
     if (_scroll.position.extentAfter < 240 &&
         _hasNext &&
         !_loading &&
         !_error) {
       unawaited(_fetch());
     }
+  }
+
+  void _scrollToTop() {
+    if (!_scroll.hasClients) return;
+    final start = _scroll.position.minScrollExtent;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(start);
+      return;
+    }
+    unawaited(
+      _scroll.animateTo(
+        start,
+        duration: const Duration(milliseconds: 270),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   Future<void> _fetch({bool refresh = false}) async {
@@ -413,9 +437,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           : 'recommendations_empty';
       return Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.only(
-            bottom: FloatingSearchAction.scrollClearance,
-          ),
+          padding: const EdgeInsets.only(bottom: _bottomClearance),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -448,7 +470,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
         isLoading: _loading && _page > 0,
         shouldShowRanking: false,
         heroTagPrefix: 'recommendations',
-        extraBottomPadding: FloatingSearchAction.scrollClearance,
+        extraBottomPadding: _bottomClearance,
         onSeriesTap: (item) {
           _focus.unfocus();
           Navigator.of(context).push(
@@ -570,10 +592,38 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                         fit: StackFit.expand,
                         children: [
                           _results(),
+                          if (_showScrollToTop &&
+                              MediaQuery.viewInsetsOf(context).bottom == 0)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom:
+                                  FloatingSearchAction.margin +
+                                  (_searchDiameter -
+                                          ScrollToTopAction.targetSize) /
+                                      2,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  const minimumWidth =
+                                      2 * _searchDiameter +
+                                      ScrollToTopAction.targetSize +
+                                      16;
+                                  if (constraints.maxWidth < minimumWidth) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Center(
+                                    child: ScrollToTopAction(
+                                      onPressed: _scrollToTop,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                           Positioned(
                             right: 0,
                             bottom: FloatingSearchAction.margin,
                             child: FloatingSearchAction(
+                              diameter: _searchDiameter,
                               active: _searchActive,
                               onPressed: _toggleSearch,
                             ),

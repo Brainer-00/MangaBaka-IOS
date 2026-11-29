@@ -11,6 +11,7 @@ class SearchFilters {
   final List<String> tagNot;
   final List<String> staff;
   final List<String> publisher;
+  final Map<int, String> publisherSelections;
   final String? sortBy;
   final double ratingLower;
   final double ratingUpper;
@@ -49,7 +50,7 @@ class SearchFilters {
     count += tag.length;
     count += tagNot.length;
     count += staff.length;
-    count += publisher.length;
+    count += publisher.length + publisherSelections.length;
     if (sortBy != null && sortBy!.isNotEmpty) count++;
     if (ratingLower > 0 || ratingUpper < 100) count++;
     if (publishedYearLower != null || publishedYearUpper != null) count++;
@@ -79,6 +80,7 @@ class SearchFilters {
     this.tagNot = const [],
     this.staff = const [],
     this.publisher = const [],
+    this.publisherSelections = const {},
     this.sortBy,
     this.ratingLower = 0,
     this.ratingUpper = 100,
@@ -112,6 +114,7 @@ class SearchFilters {
     List<String>? tagNot,
     List<String>? staff,
     List<String>? publisher,
+    Map<int, String>? publisherSelections,
     List<String>? availableLanguage,
     List<String>? originalLanguage,
     List<String>? contentRating,
@@ -143,6 +146,7 @@ class SearchFilters {
     tagNot: tagNot ?? this.tagNot,
     staff: staff ?? this.staff,
     publisher: publisher ?? this.publisher,
+    publisherSelections: publisherSelections ?? this.publisherSelections,
     availableLanguage: availableLanguage ?? this.availableLanguage,
     originalLanguage: originalLanguage ?? this.originalLanguage,
     contentRating: contentRating ?? this.contentRating,
@@ -227,6 +231,9 @@ class SearchFilters {
     if (tagNot.isNotEmpty) map['tag_not'] = tagNot;
     if (staff.isNotEmpty) map['staff'] = staff.first;
     if (publisher.isNotEmpty) map['publisher'] = publisher.first;
+    if (publisherSelections.isNotEmpty) {
+      map['publisher_id'] = publisherSelections.keys.toList(growable: false);
+    }
 
     if (sortBy != null && sortBy!.isNotEmpty) {
       map['sort_by'] = sortBy;

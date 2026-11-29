@@ -53,6 +53,28 @@ void main() {
       expect(map['is_licensed'], true);
     });
 
+    test(
+      'canonical publisher selections use repeatable IDs with the name filter',
+      () {
+        final chosen = SearchFilters(
+          publisher: ['Publisher'],
+          publisherSelections: {12: 'Imprint', 18: 'House'},
+        );
+        expect(chosen.activeFiltersCount, 3);
+        expect(chosen.toMap(), {
+          'publisher': 'Publisher',
+          'publisher_id': [12, 18],
+        });
+        expect(chosen.copyWith(publisherSelections: {}).toMap(), {
+          'publisher': 'Publisher',
+        });
+        expect(chosen.copyWithSortBy('name_asc').publisherSelections.keys, [
+          12,
+          18,
+        ]);
+      },
+    );
+
     test('toMap excludes empty or default values', () {
       final filters = SearchFilters();
       final map = filters.toMap();

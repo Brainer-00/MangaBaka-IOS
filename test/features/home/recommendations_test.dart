@@ -10,6 +10,9 @@ import 'package:mangabaka_app/core/database/database.dart'
     show LibraryCacheLease;
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
+import 'package:mangabaka_app/features/series/services/series_search_service.dart';
+import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/home/screens/home_screen.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
@@ -23,6 +26,7 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/metadata_service.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends ChangeNotifier implements ProfileAuthService {
@@ -109,6 +113,14 @@ http.Response _batch(Iterable<String> ids) => http.Response(
   }),
   200,
 );
+
+class _FilterMetadata extends Fake implements SeriesSearchService {
+  @override
+  Future<List<Map<String, dynamic>>> getGenres() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getTags() async => [];
+}
 
 void main() {
   late _Auth auth;
@@ -311,21 +323,88 @@ void main() {
       );
       addTearDown(service.dispose);
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(365, 735);
+      tester.view.physicalSize = const Size(320, 735);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
+      tester.view.padding = const FakeViewPadding(right: 16, bottom: 28);
+      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(
         MaterialApp(home: RecommendationsScreen(service: service)),
       );
       await tester.pumpAndSettle();
 
       final action = find.byType(FloatingSearchAction);
-      expect(tester.getSize(action), const Size.square(54));
+      expect(tester.getSize(action), const Size.square(60));
       final original = tester.getBottomRight(action);
+      expect(original.dx, lessThanOrEqualTo(320 - 16));
+      expect(original.dy, lessThan(735 - 28));
+      final topAction = find.byType(ScrollToTopAction);
+      expect(topAction, findsNothing);
       await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
       await tester.pumpAndSettle();
       expect(tester.getBottomRight(action), original);
+      expect(tester.getSize(topAction), const Size.square(48));
+      expect(tester.getCenter(topAction).dx, closeTo((320 - 16) / 2, 0.01));
+      expect(find.byTooltip('scroll_to_top'), findsOneWidget);
+      final arrow = find.descendant(
+        of: topAction,
+        matching: find.byType(IconButton),
+      );
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(
+          tester.getSemantics(arrow).getSemanticsData().tooltip,
+          'scroll_to_top',
+        );
+      } finally {
+        semantics.dispose();
+      }
+      expect(
+        tester.widget<IconButton>(arrow).style?.backgroundColor?.resolve({}),
+        Colors.transparent,
+      );
+      expect(
+        tester.getRect(topAction).overlaps(tester.getRect(action)),
+        isFalse,
+      );
+      await tester.tap(topAction);
+      await tester.pumpAndSettle();
+      expect(topAction, findsNothing);
+      final results = tester.widget<BrowseResultsList>(
+        find.byType(BrowseResultsList),
+      );
+      expect(
+        results.scrollController.offset,
+        results.scrollController.position.minScrollExtent,
+      );
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+      results.scrollController.jumpTo(
+        results.scrollController.position.maxScrollExtent,
+      );
+      await tester.pumpAndSettle();
+      final finalCard = find.byWidgetPredicate(
+        (widget) => widget is EntryListItem && widget.series.id == '22',
+      );
+      expect(finalCard, findsOneWidget);
+      expect(
+        tester.getBottomLeft(finalCard).dy,
+        lessThan(tester.getTopLeft(topAction).dy),
+      );
+      expect(
+        tester.getBottomLeft(finalCard).dy,
+        lessThan(tester.getTopLeft(action).dy),
+      );
+      await tester.tap(topAction);
+      expect(results.scrollController.offset, 0);
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('filter_format'));
       await tester.pumpAndSettle();
@@ -336,12 +415,20 @@ void main() {
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(
         find.descendant(of: action, matching: find.byIcon(Icons.close_rounded)),
         findsOneWidget,
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 275);
       await tester.pumpAndSettle();
       expect(tester.getBottomRight(action).dy, lessThan(735 - 275));
+      results.scrollController.jumpTo(100);
+      await tester.pumpAndSettle();
+      expect(topAction, findsNothing);
       await tester.enterText(find.byType(TextField), 'title');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
@@ -373,6 +460,64 @@ void main() {
         'manga',
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'publisher draft only refreshes personalized results on sheet Apply',
+    (tester) async {
+      final recommendationQueries = <Uri>[];
+      final publisherQueries = <Uri>[];
+      getIt.registerSingleton<SeriesSearchService>(_FilterMetadata());
+      final publishers = PublisherSearchService(
+        client: MockClient((request) async {
+          publisherQueries.add(request.url);
+          return http.Response(
+            '{"data":[{"id":17,"name":"Fixture Press"}]}',
+            200,
+          );
+        }),
+      );
+      addTearDown(publishers.dispose);
+      getIt.registerSingleton<PublisherSearchService>(publishers);
+      final service = HomeService(
+        auth: auth,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/batch')) {
+            return _batch(request.url.queryParametersAll['id']!);
+          }
+          recommendationQueries.add(request.url);
+          return _page([1]);
+        }),
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: RecommendationsScreen(service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(recommendationQueries, hasLength(1));
+      await tester.tap(find.byTooltip('filters'));
+      await tester.pumpAndSettle();
+      final publisher = find.text('FILTER_PUBLISHER_NAME');
+      await tester.ensureVisible(publisher);
+      await tester.pumpAndSettle();
+      await tester.tap(publisher);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'fixture');
+      await tester.pump(const Duration(milliseconds: 301));
+      await tester.pumpAndSettle();
+      expect(publisherQueries.single.queryParameters['q'], 'fixture');
+      await tester.tap(find.text('Fixture Press'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('apply'));
+      await tester.pumpAndSettle();
+      expect(recommendationQueries, hasLength(1));
+      await tester.tap(find.text('APPLY'));
+      await tester.pumpAndSettle();
+      expect(recommendationQueries, hasLength(2));
+      final applied = recommendationQueries.last;
+      expect(applied.path, endsWith('/my/series/recommendations'));
+      expect(applied.queryParametersAll['publisher_id'], ['17']);
     },
   );
 

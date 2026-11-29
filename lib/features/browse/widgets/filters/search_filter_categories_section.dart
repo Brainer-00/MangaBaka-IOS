@@ -83,7 +83,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
                 ),
               ),
             ),
-            const SettingsDivider(),
+            const SettingsDivider(indent: 54, endIndent: 14),
             SettingsItem(
               icon: Icons.label_outline,
               title: l10n.translate('tags'),
@@ -105,7 +105,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
               ),
             ),
             if (filters.tag.length > 1) ...[
-              const SettingsDivider(),
+              const SettingsDivider(indent: 54, endIndent: 14),
               SettingsItem(
                 icon: Icons.rule_rounded,
                 title: l10n.translate('filter_tag_matching'),

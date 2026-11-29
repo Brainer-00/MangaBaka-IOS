@@ -88,7 +88,7 @@ class SearchFilterTypeStatusSection extends StatelessWidget {
                 showSearch: false,
               ),
             ),
-            const SettingsDivider(),
+            const SettingsDivider(indent: 54, endIndent: 14),
             SettingsItem(
               icon: Icons.history_outlined,
               title: l10n.translate('status'),
