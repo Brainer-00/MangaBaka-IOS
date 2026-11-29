@@ -25,6 +25,19 @@ export 'mixins/library_crud_mixin.dart'
 export 'mixins/library_crud_mixin.dart'
     show LibraryBulkInsert, LibraryBulkInsertResult, LibraryBulkInsertOutcome;
 
+typedef LibraryCardBinding = (db.LibraryCacheLease, int);
+typedef LibraryCardSnapshot = ({api.LibraryEntry? entry});
+
+db.LibraryCacheLease? _readableLease(ProfileAuthService? auth) {
+  final lease = auth?.libraryLease;
+  return lease != null && auth!.canReadLibrary ? lease : null;
+}
+
+LibraryCardBinding? libraryCardBinding(ProfileAuthService? auth) {
+  final lease = _readableLease(auth);
+  return lease == null ? null : (lease, auth!.libraryAuthorizationGeneration);
+}
+
 abstract class LibraryServiceBase {
   static final libraryAuthorizationZoneKey = Object();
   db.AppDatabase get database;
@@ -36,10 +49,7 @@ abstract class LibraryServiceBase {
   RateLimitCoordinator get rateLimitCoordinator;
   BackendHealthService? get backendHealth;
 
-  db.LibraryCacheLease? get currentLease {
-    final lease = auth.libraryLease;
-    return lease != null && auth.canReadLibrary ? lease : null;
-  }
+  db.LibraryCacheLease? get currentLease => _readableLease(auth);
 
   db.OwnedLibraryDao get owned => database.ownedLibraryDao;
 
@@ -248,6 +258,21 @@ class LibraryService extends LibraryServiceBase
     onInvalidated: (stream) => stream.addSync(null),
   );
 
+  /// A null event invalidates tracking. An empty snapshot proves absence.
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      _watchOwned<LibraryCardSnapshot?>(
+        (owner) => owned
+            .watchEntry(owner, seriesId)
+            .map(
+              (row) => (
+                entry: row == null ? null : DbToApiMapper.ownedEntryFromDb(row),
+              ),
+            ),
+        followSession: true,
+        settledBaselineOnly: true,
+        onInvalidated: (stream) => stream.addSync(null),
+      );
+
   Stream<List<api.LibraryEntry>> watchEntriesFromDb() {
     final stream = _watchOwned(
       (owner) => owned.watchEntries(owner).map((rows) {
@@ -267,6 +292,7 @@ class LibraryService extends LibraryServiceBase
   Stream<T> _watchOwned<T>(
     Stream<T> Function(db.VerifiedLibraryOwner) query, {
     bool followSession = false,
+    bool settledBaselineOnly = false,
     void Function(MultiStreamController<T>)? onInvalidated,
   }) {
     final initial = currentLease;
@@ -276,8 +302,10 @@ class LibraryService extends LibraryServiceBase
       db.LibraryCacheLease? bound;
       int? boundAuthorization;
       var started = false;
+      var rowGeneration = 0;
       void detach() {
         unawaited(stateSubscription?.cancel());
+        rowGeneration++;
         unawaited(rows?.cancel());
         stateSubscription = null;
         rows = null;
@@ -326,10 +354,26 @@ class LibraryService extends LibraryServiceBase
             }
             return;
           }
-          if (state?.initialized != true || rows != null) return;
-          rows = query(lease.owner).listen((value) {
-            if (live()) out.addSync(value);
-          }, onError: error);
+          if (state?.initialized != true ||
+              (settledBaselineOnly && state!.bootstrapPending)) {
+            if (rows != null) {
+              rowGeneration++;
+              unawaited(rows?.cancel());
+              rows = null;
+            }
+            if (settledBaselineOnly) onInvalidated?.call(out);
+            return;
+          }
+          if (rows != null) return;
+          final subscription = ++rowGeneration;
+          rows = query(lease.owner).listen(
+            (value) {
+              if (live() && subscription == rowGeneration) out.addSync(value);
+            },
+            onError: (Object failure, StackTrace trace) {
+              if (subscription == rowGeneration) error(failure, trace);
+            },
+          );
         }, onError: error);
       }
 

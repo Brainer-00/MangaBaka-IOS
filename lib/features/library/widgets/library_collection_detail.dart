@@ -362,7 +362,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                       return _CollectionCard(
                         key: ValueKey(entry.series.id),
                         entry: entry,
-                        lease: _catalog.lease,
+                        binding: _catalog.snapshotBinding,
                         prefix: 'collection_detail_${list.id}',
                         selected: _selecting
                             ? selected.contains(entry.series.id)

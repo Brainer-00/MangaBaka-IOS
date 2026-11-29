@@ -117,22 +117,8 @@ class Series {
     if (patched['type'] == null && patched['media_type'] != null) {
       patched['type'] = patched['media_type'];
     }
-    if ((patched['rating'] == null || patched['rating'] == '') &&
-        patched['score'] != null) {
-      patched['rating'] = patched['score'].toString();
-    }
     if (patched['year'] == null && patched['published_year'] != null) {
       patched['year'] = patched['published_year'].toString();
-    }
-    if (patched['tags'] == null && patched['reason'] is Map) {
-      final reason = patched['reason'] as Map;
-      final topTags = reason['top_tags'] as List?;
-      if (topTags != null) {
-        patched['tags'] = topTags
-            .map((t) => t is Map ? (t['name'] ?? '').toString() : t.toString())
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
     }
     return Series.fromSimilarJson(patched);
   }
@@ -147,20 +133,10 @@ class Series {
   }) {
     final source = (json['source'] as Map?)?.cast<String, dynamic>();
 
-    // Calculate combined average if source data is available
-    String rating = json['rating']?.toString() ?? '';
-    if (source != null && source.isNotEmpty) {
-      final normalizedRatings = source.values
-          .where((v) => v is Map && v['rating_normalized'] != null)
-          .map((v) => (v['rating_normalized'] as num).toDouble())
-          .toList();
-      if (normalizedRatings.isNotEmpty) {
-        final avg =
-            normalizedRatings.reduce((a, b) => a + b) /
-            normalizedRatings.length;
-        rating = avg.toStringAsFixed(1);
-      }
-    }
+    final rawRating = double.tryParse(json['rating']?.toString() ?? '');
+    final rating = rawRating != null && rawRating >= 0 && rawRating <= 100
+        ? json['rating'].toString()
+        : '';
 
     String title = json['title'] ?? '';
     String nativeTitle = json['native_title'] ?? '';
@@ -260,7 +236,14 @@ class Series {
       description: (json['description'] ?? '')
           .replaceAll('<br>', '\n')
           .replaceAll(RegExp(r'<.*?>'), ''),
-      year: json['year']?.toString() ?? '',
+      year:
+          (json['year'] ??
+                  (json['published'] as Map?)?['start_date']
+                      ?.toString()
+                      .split('-')
+                      .first)
+              ?.toString() ??
+          '',
       published: (json['published'] as Map?)?.cast<String, dynamic>(),
       status: json['status'] ?? '',
       isLicensed: json['is_licensed']?.toString() ?? '',

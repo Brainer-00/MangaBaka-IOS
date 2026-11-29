@@ -7,6 +7,7 @@ import 'package:mangabaka_app/core/network/api_client.dart';
 import 'package:mangabaka_app/core/network/api_envelope.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/home/models/for_you_readiness.dart';
 import 'package:mangabaka_app/features/home/models/top_genre_rail.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -34,6 +35,25 @@ class HomeService {
 
   final ApiClient _api;
   final ProfileAuthService? _injectedAuth;
+  final Map<String, (DateTime, Series)> _catalogue = {};
+  final Map<Uri, (DateTime, RecommendationPage)> _recommendationPages = {};
+  RecommendationOwner? _recommendationOwner;
+  static const _cacheLifetime = Duration(minutes: 5);
+
+  ProfileAuthService get _auth => _injectedAuth ?? getIt<ProfileAuthService>();
+
+  RecommendationOwner? get recommendationOwner => ownerFor(_auth);
+
+  static RecommendationOwner? ownerFor(ProfileAuthService auth) {
+    if (!auth.isLoggedIn || !auth.canReadLibrary) return null;
+    final id = auth.cachedProfile?.id;
+    return id != null && id.isNotEmpty
+        ? (auth.sessionGeneration, auth.libraryAuthorizationGeneration, id)
+        : null;
+  }
+
+  static const recommendationPageSize = 50;
+  static const recommendationPageLimit = 40;
 
   HomeService({http.Client? client, ApiClient? api, ProfileAuthService? auth})
     : _api = api ?? ApiClient(healthContext: 'home', client: client),
@@ -124,10 +144,13 @@ class HomeService {
         '${AppConstants.baseApiUrl}/my/series/recommendations',
         {'limit': limit, ..._contentParams()},
       );
+      final owner = recommendationOwner;
+      if (owner == null) return const [];
       final series = await _authenticatedGet(
         _api.withContext('home:for-you'),
         uri,
         operation: 'fetch for-you',
+        isCurrent: () => owner == recommendationOwner,
         parse: (json) {
           final list = (json is Map) ? (json['results'] ?? json['data']) : null;
           if (list is! List) return const <Series>[];
@@ -139,13 +162,150 @@ class HomeService {
               .toList();
         },
       );
-      if (series == null) return const [];
-      _logger.info('HomeService for-you returned ${series.length} series');
-      return series;
+      if (series == null || series.isEmpty) return const [];
+      if (owner != recommendationOwner) {
+        return const [];
+      }
+      final allowed = SearchFilters().allowedContent(
+        SettingsManager().contentPreferences,
+      );
+      final hydrated = await _hydrateRecommendations(series, allowed);
+      return owner == recommendationOwner ? hydrated : const [];
     } catch (e) {
       _logger.warning('HomeService failed to fetch for-you (${e.runtimeType})');
       return const [];
     }
+  }
+
+  /// Reads one page of the personalized endpoint. The next URL is interpreted
+  /// only as a continuation flag, so credentials stay on the configured API.
+  Future<RecommendationPage?> fetchRecommendations({
+    required String query,
+    required SearchFilters filters,
+    required int page,
+    bool refresh = false,
+    bool Function()? isCurrent,
+  }) async {
+    final owner = recommendationOwner;
+    if (owner != _recommendationOwner) {
+      _recommendationOwner = owner;
+      _recommendationPages.clear();
+    }
+    if (owner == null) return null;
+    if (page < 1 || page > recommendationPageLimit) {
+      throw RangeError.range(page, 1, recommendationPageLimit);
+    }
+
+    final allowed = filters.allowedContent(
+      SettingsManager().contentPreferences,
+    );
+    if (allowed.isEmpty) {
+      return const RecommendationPage(items: [], count: 0);
+    }
+    final uri =
+        ApiClient.uri('${AppConstants.baseApiUrl}/my/series/recommendations', {
+          ...filters.toMap(hideUnratedWhenSorting: false),
+          'content_rating': allowed.toList(growable: false),
+          if (query.isNotEmpty) 'q': query,
+          'limit': recommendationPageSize,
+          'page': page,
+        });
+    if (refresh && page == 1) _recommendationPages.clear();
+    final cached = _recommendationPages[uri];
+    if (!refresh &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < _cacheLifetime) {
+      return cached.$2;
+    }
+
+    final raw = await _authenticatedGet(
+      _api.withContext('home:recommendations'),
+      uri,
+      operation: 'fetch recommendations page',
+      isCurrent: () =>
+          owner == recommendationOwner && (isCurrent?.call() ?? true),
+      parse: (json) => RecommendationPage.fromJson(json, requestedPage: page),
+    );
+    if (raw == null ||
+        owner != recommendationOwner ||
+        isCurrent?.call() == false) {
+      return null;
+    }
+    final items = await _hydrateRecommendations(raw.items, allowed);
+    if (owner != recommendationOwner || isCurrent?.call() == false) return null;
+    final result = RecommendationPage(
+      items: items,
+      count: raw.count,
+      hasNext: raw.hasNext,
+      coldStart: raw.coldStart,
+      profileStale: raw.profileStale,
+      incomplete: items.length != raw.items.length,
+      rawSize: raw.items.length,
+    );
+    if (!result.incomplete) {
+      if (_recommendationPages.length >= recommendationPageLimit) {
+        _recommendationPages.remove(_recommendationPages.keys.first);
+      }
+      _recommendationPages[uri] = (DateTime.now(), result);
+    }
+    return result;
+  }
+
+  Future<List<Series>> _hydrateRecommendations(
+    List<Series> items,
+    Set<String> allowed,
+  ) async {
+    final ids = items
+        .map((item) => item.id)
+        .where((id) => int.tryParse(id) != null)
+        .toSet();
+    final now = DateTime.now();
+    final metadata = <String, Series>{};
+    for (final id in ids) {
+      final cached = _catalogue[id];
+      if (cached != null && now.difference(cached.$1) < _cacheLifetime) {
+        metadata[id] = cached.$2;
+      }
+    }
+    final missing = ids.difference(metadata.keys.toSet()).toList();
+    for (
+      var offset = 0;
+      offset < missing.length;
+      offset += recommendationPageSize
+    ) {
+      final batch = missing.skip(offset).take(recommendationPageSize).toSet();
+      try {
+        final results = await _api
+            .withContext('home:recommendations-metadata')
+            .getJson(
+              ApiClient.uri('$_v2Base/series/batch', {'id': batch.toList()}),
+              operation: 'resolve recommendation covers and ratings',
+              parse: (json) => parseDataList(json, Series.fromSimilarJson),
+            );
+        for (final item in results) {
+          if (!batch.contains(item.id) ||
+              item.title.isEmpty ||
+              !ContentRatingFilter.all.contains(item.contentRating)) {
+            continue;
+          }
+          if (_catalogue.length >= 1000) {
+            _catalogue.remove(_catalogue.keys.first);
+          }
+          _catalogue[item.id] = (now, item);
+          metadata[item.id] = item;
+        }
+      } catch (error) {
+        _logger.warning(
+          'Recommendation metadata unavailable (${error.runtimeType})',
+        );
+      }
+    }
+    return [
+      for (final id in ids)
+        if (metadata[id] case final series?
+            when allowed.contains(series.contentRating))
+          series,
+    ];
   }
 
   /// The user's top genres from their taste profile. Empty when logged out, when
@@ -245,12 +405,15 @@ class HomeService {
     Uri uri, {
     required String operation,
     required T Function(dynamic json) parse,
+    bool Function()? isCurrent,
   }) async {
     final auth = _injectedAuth ?? getIt<ProfileAuthService>();
     if (!auth.isLoggedIn) return null;
 
     final generation = auth.sessionGeneration;
-    bool current() => generation == auth.sessionGeneration;
+    bool current() =>
+        generation == auth.sessionGeneration && (isCurrent?.call() ?? true);
+    if (!current()) return null;
     final token = await auth.getValidAccessToken();
     if (!current()) return null;
     try {
@@ -335,4 +498,69 @@ class HomeService {
   }
 
   void dispose() => _api.close();
+}
+
+typedef RecommendationOwner = (int, int, String);
+
+class RecommendationPage {
+  const RecommendationPage({
+    required this.items,
+    required this.count,
+    this.hasNext = false,
+    this.coldStart = false,
+    this.profileStale = false,
+    this.incomplete = false,
+    this.rawSize = 0,
+  });
+
+  factory RecommendationPage.fromJson(
+    dynamic json, {
+    required int requestedPage,
+  }) {
+    if (json is! Map ||
+        json['results'] is! List ||
+        json['pagination'] is! Map ||
+        json['cold_start'] is! bool ||
+        json['profile_stale'] is! bool) {
+      throw const FormatException('Invalid recommendations response');
+    }
+    final pagination = json['pagination'] as Map;
+    final count = pagination['count'];
+    final next = pagination['next'];
+    final raw = json['results'] as List;
+    if (count is! int ||
+        count < 0 ||
+        pagination['page'] != requestedPage ||
+        pagination['limit'] != HomeService.recommendationPageSize ||
+        !pagination.containsKey('next') ||
+        (next != null && next is! String) ||
+        raw.length > HomeService.recommendationPageSize ||
+        raw.any(
+          (item) => item is! Map || item['id'] is! int || item['id'] <= 0,
+        )) {
+      throw const FormatException('Invalid recommendation pagination');
+    }
+    return RecommendationPage(
+      items: raw
+          .map(
+            (item) => Series.fromRecommendationJson(
+              (item as Map).cast<String, dynamic>(),
+            ),
+          )
+          .toList(growable: false),
+      count: count,
+      hasNext: next != null,
+      coldStart: json['cold_start'] as bool,
+      profileStale: json['profile_stale'] as bool,
+      rawSize: raw.length,
+    );
+  }
+
+  final List<Series> items;
+  final int count;
+  final bool hasNext;
+  final bool coldStart;
+  final bool profileStale;
+  final bool incomplete;
+  final int rawSize;
 }

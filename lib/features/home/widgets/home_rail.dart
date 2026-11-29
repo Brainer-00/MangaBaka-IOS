@@ -5,7 +5,10 @@ import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
@@ -88,8 +91,6 @@ class _RailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rating = double.tryParse(series.rating) ?? 0;
-
     return SizedBox(
       width: width,
       child: MbTappable(
@@ -99,32 +100,52 @@ class _RailCard extends StatelessWidget {
             SeriesDetailScreen(series: series, heroTagPrefix: 'home_rail'),
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MbCover(
-              url: series.coverUrl,
-              width: width,
-              memCacheWidth: 300,
-              contentRating: series.contentRating,
+        child: TitleCardTracking(
+          seriesId: series.id,
+          builder: (context, tracking) => ListenableBuilder(
+            listenable: SettingsManager(),
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                EntryCoverFrame(
+                  width: width,
+                  height: width * 1.5,
+                  children: [
+                    Positioned.fill(
+                      child: MbCover(
+                        url: series.coverUrl,
+                        width: width,
+                        memCacheWidth: 300,
+                        contentRating: series.contentRating,
+                      ),
+                    ),
+                    EntryProgressOverlay(
+                      series: series,
+                      entry: tracking.entry,
+                      cardWidth: width,
+                      progressOverride: null,
+                      settings: SettingsManager(),
+                      l10n: LocalizationService(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  series.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.sans(
+                    color: context.colors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                TitleCardRating(series: series, tracking: tracking),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              series.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.sans(
-                color: context.colors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
-            ),
-            if (rating > 0) ...[
-              const SizedBox(height: 4),
-              MbRatingStars(rating: rating, outOf: 100, fontSize: 11),
-            ],
-          ],
+          ),
         ),
       ),
     );

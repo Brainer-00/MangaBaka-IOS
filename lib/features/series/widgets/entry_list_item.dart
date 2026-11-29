@@ -2,11 +2,10 @@ import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.da
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_list_layouts.dart';
 import 'package:mangabaka_app/features/series/widgets/series_quick_action_button.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
+import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -25,7 +24,7 @@ class EntryListItem extends StatefulWidget {
   final String? heroTagPrefix;
   final AppListStyle? listStyle;
   final LibraryEntry? previewEntry;
-  final (LibraryCacheLease, LibraryEntry)? fallbackEntry;
+  final (LibraryCardBinding, LibraryEntry)? fallbackEntry;
 
   const EntryListItem({
     super.key,
@@ -45,52 +44,13 @@ class EntryListItem extends StatefulWidget {
 class _EntryListItemState extends State<EntryListItem> {
   num? _optimisticProgress;
 
-  // The DB watch stream is created once and cached. Creating it inline in
-  // build() would tear down and re-register a drift watch query on every
-  // rebuild of every visible list item — a real cost while scrolling,
-  // especially on older devices.
-  late final ProfileAuthService _auth;
-  late final LibraryService _libraryService;
-  Stream<LibraryEntry?>? _entryStream;
-  Object? _lease;
-
-  @override
-  void initState() {
-    super.initState();
-    _auth = getIt<ProfileAuthService>();
-    _libraryService = getIt<LibraryService>();
-    _auth.addListener(_onAuthChanged);
-    _updateEntryStream();
-  }
+  final _auth = getIt<ProfileAuthService>();
+  LibraryCardBinding? _binding;
 
   @override
   void didUpdateWidget(EntryListItem oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.series.id != widget.series.id) {
-      _updateEntryStream();
-    }
-    if (oldWidget.listStyle != widget.listStyle) {
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    _auth.removeListener(_onAuthChanged);
-    super.dispose();
-  }
-
-  void _onAuthChanged() {
-    if (!mounted || identical(_lease, _auth.libraryLease)) return;
-    setState(_updateEntryStream);
-  }
-
-  void _updateEntryStream() {
-    _lease = _auth.libraryLease;
-    _optimisticProgress = null;
-    _entryStream = _lease != null
-        ? _libraryService.watchEntryFromDb(widget.series.id)
-        : Stream<LibraryEntry?>.value(null);
+    if (oldWidget.series.id != widget.series.id) _optimisticProgress = null;
   }
 
   @override
@@ -113,39 +73,39 @@ class _EntryListItemState extends State<EntryListItem> {
     }
 
     if (widget.previewEntry != null) {
-      return _buildStack(
-        context,
-        style,
-        l10n,
-        displayTitle,
-        settings,
-        widget.previewEntry,
+      return ExcludeFocus(
+        child: IgnorePointer(
+          child: _buildStack(context, style, l10n, displayTitle, settings, (
+            entry: widget.previewEntry,
+            absenceVerified: false,
+          )),
+        ),
       );
     }
 
-    return StreamBuilder<LibraryEntry?>(
-      key: ObjectKey(_entryStream),
-      stream: _entryStream,
-      builder: (context, snapshot) {
-        final fallback = widget.fallbackEntry;
-        // An active null is a verified cache absence. Waiting has no result yet.
-        final entry =
-            snapshot.data ??
-            (snapshot.connectionState == ConnectionState.waiting &&
-                    fallback != null &&
-                    identical(fallback.$1, _lease) &&
-                    identical(fallback.$1, _auth.libraryLease)
-                ? fallback.$2
-                : null);
-
-        // Reset optimistic progress if the DB entry catches up
+    return TitleCardTracking(
+      seriesId: widget.series.id,
+      fallbackEntry: widget.fallbackEntry,
+      builder: (context, tracking) {
+        final binding = libraryCardBinding(_auth);
+        if (_binding != binding || tracking.entry == null) {
+          _optimisticProgress = null;
+          _binding = binding;
+        }
+        final entry = tracking.entry;
         if (entry != null &&
             _optimisticProgress != null &&
             entry.progressChapter == _optimisticProgress) {
           _optimisticProgress = null;
         }
-
-        return _buildStack(context, style, l10n, displayTitle, settings, entry);
+        return _buildStack(
+          context,
+          style,
+          l10n,
+          displayTitle,
+          settings,
+          tracking,
+        );
       },
     );
   }
@@ -156,11 +116,13 @@ class _EntryListItemState extends State<EntryListItem> {
     LocalizationService l10n,
     String displayTitle,
     SettingsManager settings,
-    LibraryEntry? entry,
+    TitleCardTrackingState tracking,
   ) {
+    final entry = tracking.entry;
+    final rating = TitleCardRating(series: widget.series, tracking: tracking);
     final isInLibrary = entry != null;
-    final lease = _lease;
-    bool isCurrent() => lease != null && identical(lease, _auth.libraryLease);
+    final binding = _binding;
+    bool isCurrent() => binding != null && binding == libraryCardBinding(_auth);
 
     // On desktop the list styles are table rows, not the phone's cards: the
     // row lays out its own progress bar and quick-progress control in columns
@@ -175,11 +137,12 @@ class _EntryListItemState extends State<EntryListItem> {
               style: style,
               displayTitle: displayTitle,
               heroTagPrefix: widget.heroTagPrefix,
+              rating: rating,
               progress:
                   isInLibrary &&
                       (settings.showLibraryProgress ||
                           settings.showRemainingProgress)
-                  ? _buildProgressBar(context, entry, style)
+                  ? _buildProgressBar(context, entry)
                   : null,
               trailing: settings.showQuickProgress
                   ? SeriesQuickActionButton(
@@ -204,7 +167,7 @@ class _EntryListItemState extends State<EntryListItem> {
       series: widget.series,
       child: Stack(
         children: [
-          _buildContent(context, style, l10n, displayTitle, entry),
+          _buildContent(context, style, l10n, displayTitle, entry, rating),
 
           if (!style.isGrid &&
               isInLibrary &&
@@ -217,7 +180,7 @@ class _EntryListItemState extends State<EntryListItem> {
                       : (style == AppListStyle.compact ? 60.0 : 72.0)) +
                   12,
               right: 12,
-              child: _buildProgressBar(context, entry, style),
+              child: _buildProgressBar(context, entry),
             ),
 
           if (!style.isGrid && settings.showQuickProgress)
@@ -267,17 +230,21 @@ class _EntryListItemState extends State<EntryListItem> {
     );
   }
 
-  Widget _buildProgressBar(
-    BuildContext context,
-    LibraryEntry entry,
-    AppListStyle style,
-  ) {
+  Widget _buildProgressBar(BuildContext context, LibraryEntry entry) {
     final colors = context.colors;
-    final totalChapters = int.tryParse(widget.series.totalChapters) ?? 0;
-    if (totalChapters <= 0) return const SizedBox.shrink();
+    final chapters =
+        SettingsManager().libraryProgressType == LibraryProgressType.chapters;
+    final total =
+        num.tryParse(
+          chapters ? widget.series.totalChapters : widget.series.finalVolume,
+        ) ??
+        0;
+    if (total <= 0) return const SizedBox.shrink();
 
-    final progress = _optimisticProgress ?? entry.progressChapter ?? 0;
-    final percentage = (progress / totalChapters).clamp(0.0, 1.0);
+    final progress = chapters
+        ? _optimisticProgress ?? entry.progressChapter ?? 0
+        : entry.progressVolume ?? 0;
+    final percentage = (progress / total).clamp(0.0, 1.0);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
@@ -296,32 +263,45 @@ class _EntryListItemState extends State<EntryListItem> {
     LocalizationService l10n,
     String displayTitle,
     LibraryEntry? entry,
+    TitleCardRating rating,
   ) {
     switch (style) {
       case AppListStyle.coverOnlyGrid:
         return CoverOnlyGridItem(
           series: widget.series,
+          rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           entry: entry,
-          progressOverride: _optimisticProgress,
+          progressOverride:
+              SettingsManager().libraryProgressType ==
+                  LibraryProgressType.chapters
+              ? _optimisticProgress
+              : null,
         );
       case AppListStyle.compactGrid:
         return CompactGridItem(
           series: widget.series,
+          rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
           entry: entry,
-          progressOverride: _optimisticProgress,
+          progressOverride:
+              SettingsManager().libraryProgressType ==
+                  LibraryProgressType.chapters
+              ? _optimisticProgress
+              : null,
         );
       case AppListStyle.minimalList:
         return MinimalListItem(
           series: widget.series,
+          rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
         );
       case AppListStyle.compact:
         return CompactListItem(
           series: widget.series,
+          rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
           l10n: l10n,
@@ -329,6 +309,7 @@ class _EntryListItemState extends State<EntryListItem> {
       case AppListStyle.comfortable:
         return ComfortableListItem(
           series: widget.series,
+          rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
           l10n: l10n,

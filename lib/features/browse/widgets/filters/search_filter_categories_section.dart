@@ -79,7 +79,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
                 includes: filters.genre,
                 excludes: filters.genreNot,
                 onApply: (inc, exc) => onFiltersChanged(
-                  filters.copyWith(genre: inc, genreNot: exc),
+                  filters.copyWith(genre: List.of(inc), genreNot: List.of(exc)),
                 ),
               ),
             ),
@@ -99,10 +99,26 @@ class SearchFilterCategoriesSection extends StatelessWidget {
                 nameKey: 'name',
                 includes: filters.tag,
                 excludes: filters.tagNot,
-                onApply: (inc, exc) =>
-                    onFiltersChanged(filters.copyWith(tag: inc, tagNot: exc)),
+                onApply: (inc, exc) => onFiltersChanged(
+                  filters.copyWith(tag: List.of(inc), tagNot: List.of(exc)),
+                ),
               ),
             ),
+            if (filters.tag.length > 1) ...[
+              const SettingsDivider(),
+              SettingsItem(
+                icon: Icons.rule_rounded,
+                title: l10n.translate('filter_tag_matching'),
+                subtitle: l10n.translate(
+                  filters.tagMode == 'or' ? 'filter_tag_any' : 'filter_tag_all',
+                ),
+                onTap: () => onFiltersChanged(
+                  filters.copyWith(
+                    tagMode: filters.tagMode == 'or' ? 'and' : 'or',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ],

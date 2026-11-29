@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
@@ -24,8 +25,7 @@ class SeriesSearchService {
   final ApiClient _api;
 
   SeriesSearchService({http.Client? client, ApiClient? api})
-      : _api =
-            api ?? ApiClient(healthContext: 'series-search', client: client);
+    : _api = api ?? ApiClient(healthContext: 'series-search', client: client);
 
   Future<List<Map<String, dynamic>>> getGenres() async {
     if (!_metadataService.isInitialized) {
@@ -63,16 +63,26 @@ class SeriesSearchService {
     Map<String, dynamic>? extraParams,
   }) async {
     final contentPrefs = SettingsManager().contentPreferences;
+    final included = _contentValues(extraParams?['content_rating']);
+    final excluded = _contentValues(extraParams?['not_content_rating']);
+    final effective = ContentRatingFilter.allowed(
+      contentPrefs,
+      included: included,
+      excluded: excluded,
+    ).toList(growable: false);
+    if (effective.isEmpty) return SeriesSearchResult(series: [], total: 0);
+    final restrictContent =
+        contentPrefs.isNotEmpty || included.isNotEmpty || excluded.isNotEmpty;
     final params = _buildParams(
       query: query,
       sortBy: sortBy,
       type: type,
-      contentPrefs: contentPrefs,
+      contentPrefs: restrictContent ? effective : const [],
       extraParams: extraParams,
     );
 
     final filter = SeriesSearchFilter(
-      contentPreferences: contentPrefs,
+      contentPreferences: restrictContent ? effective : const [],
       ratingLower: (extraParams?['rating_lower'] as num?)?.toDouble(),
       ratingUpper: (extraParams?['rating_upper'] as num?)?.toDouble(),
       sortBy: sortBy,
@@ -82,7 +92,10 @@ class SeriesSearchService {
       ApiClient.uri(_baseUrl, params),
       operation: 'search series',
       parse: (json) => SeriesSearchResult(
-        series: parseDataList(json, Series.fromJson).where(filter.allows).toList(),
+        series: parseDataList(
+          json,
+          Series.fromJson,
+        ).where(filter.allows).toList(),
         total: totalCount(json),
       ),
     );
@@ -115,12 +128,18 @@ class SeriesSearchService {
       if (hasQuery) 'q': query,
       if (!hasQuery) 'sort_by': sortBy,
       'type': type,
-      'content_rating': contentPrefs,
       ...?extraParams,
+      'content_rating': contentPrefs,
     };
     if (hasQuery) params.remove('sort_by');
     return params;
   }
+
+  static Iterable<String> _contentValues(dynamic value) => switch (value) {
+    String value => [value],
+    Iterable values => values.whereType<String>(),
+    _ => const [],
+  };
 
   void dispose() => _api.close();
 }

@@ -86,9 +86,9 @@ class EntryProgressOverlay extends StatelessWidget {
   bool get _isChapter =>
       settings.libraryProgressType == LibraryProgressType.chapters;
 
-  int get _total {
+  num get _total {
     final raw = _isChapter ? series.totalChapters : series.finalVolume;
-    return int.tryParse(raw) ?? 0;
+    return num.tryParse(raw) ?? 0;
   }
 
   num get _progress {
@@ -160,7 +160,7 @@ class EntryProgressOverlay extends StatelessWidget {
   Widget _combined(
     BuildContext context, {
     required num remaining,
-    required int total,
+    required num total,
   }) {
     return Positioned(
       top: 8,
@@ -202,7 +202,7 @@ class EntryProgressOverlay extends StatelessWidget {
     required bool showProgress,
     required bool showRemaining,
     required num remaining,
-    required int total,
+    required num total,
   }) {
     return Stack(
       children: [
@@ -237,16 +237,16 @@ class EntryProgressOverlay extends StatelessWidget {
     final auth = getIt.isRegistered<ProfileAuthService>()
         ? getIt<ProfileAuthService>()
         : null;
-    final lease = auth?.libraryLease;
+    final binding = libraryCardBinding(auth);
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: lease == null
+        onTap: binding == null
             ? null
             : () => _openUpdateDialog(
                 context,
                 auth!,
-                () => identical(lease, auth.libraryLease),
+                () => binding == libraryCardBinding(auth),
               ),
         borderRadius: _badgeRadius,
         child: child,
@@ -254,10 +254,14 @@ class EntryProgressOverlay extends StatelessWidget {
     );
   }
 
-  Widget _progressText(int total) {
+  static String _format(num value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toString();
+
+  Widget _progressText(num total) {
     final prefix = _isChapter ? 'Ch. ' : 'Vol. ';
     return Text(
-      '$prefix$_progress${total > 0 ? '/$total' : ''}',
+      '$prefix${_format(_progress)}${total > 0 ? '/${_format(total)}' : ''}',
       style: AppTypography.sans(
         // Completed and unknown use neutral ink on the always-dark pill.
         color: switch (entry!.state) {
@@ -274,7 +278,7 @@ class EntryProgressOverlay extends StatelessWidget {
 
   Widget _remainingText(num remaining) {
     return Text(
-      '$remaining',
+      _format(remaining),
       style: AppTypography.sans(
         color: AppConstants.semanticYellow,
         fontWeight: FontWeight.bold,

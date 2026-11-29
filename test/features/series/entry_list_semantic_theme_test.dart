@@ -20,6 +20,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _UnusedLibraryService extends Fake implements LibraryService {
   @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String id) =>
+      watchEntryFromDb(id).map((entry) => (entry: entry));
+
+  @override
   Stream<LibraryEntry?> watchEntryFromDb(String id) =>
       Stream<LibraryEntry?>.value(null);
 }

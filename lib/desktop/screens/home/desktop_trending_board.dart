@@ -5,7 +5,7 @@ import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_cover_card.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
@@ -144,7 +144,6 @@ class _FeaturedCard extends StatelessWidget {
     final title = series.getDisplayTitle(
       SettingsManager().defaultTitleLanguage,
     );
-    final rating = double.tryParse(series.rating) ?? 0;
     final meta = [
       if (series.type.isNotEmpty) l10n.translate('type_${series.type}'),
       if (series.year.isNotEmpty) series.year,
@@ -195,7 +194,9 @@ class _FeaturedCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: WidgetUtils.networkImage(
                         url: series.coverUrl,
-                        blurred: WidgetUtils.isRatingBlurred(series.contentRating),
+                        blurred: WidgetUtils.isRatingBlurred(
+                          series.contentRating,
+                        ),
                         memCacheWidth: 500,
                       ),
                     ),
@@ -246,14 +247,22 @@ class _FeaturedCard extends StatelessWidget {
                             ),
                           ),
                         ],
-                        if (rating > 0) ...[
-                          const SizedBox(height: 10),
-                          MbRatingStars(
-                            rating: rating,
-                            outOf: 100,
-                            fontSize: 14,
-                          ),
-                        ],
+                        TitleCardTracking(
+                          seriesId: series.id,
+                          builder: (context, tracking) {
+                            final rating = TitleCardRating(
+                              series: series,
+                              tracking: tracking,
+                              fontSize: 14,
+                            );
+                            return rating.value == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: rating,
+                                  );
+                          },
+                        ),
                         if (series.genres.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           Wrap(
@@ -327,7 +336,6 @@ class _RankedRow extends StatelessWidget {
     final title = series.getDisplayTitle(
       SettingsManager().defaultTitleLanguage,
     );
-    final rating = double.tryParse(series.rating) ?? 0;
     final meta = [
       if (series.type.isNotEmpty) l10n.translate('type_${series.type}'),
       if (series.year.isNotEmpty) series.year,
@@ -398,10 +406,21 @@ class _RankedRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (rating > 0) ...[
-              const SizedBox(width: 10),
-              MbRatingStars(rating: rating, outOf: 100, fontSize: 11),
-            ],
+            TitleCardTracking(
+              seriesId: series.id,
+              builder: (context, tracking) {
+                final rating = TitleCardRating(
+                  series: series,
+                  tracking: tracking,
+                );
+                return rating.value == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 10),
+                        child: rating,
+                      );
+              },
+            ),
           ],
         ),
       ),

@@ -4,8 +4,8 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 ///
 /// Two things have to be re-checked on the client: content ratings, because a
 /// stale or partial `content_rating` filter server-side would otherwise leak a
-/// rating the user has hidden, and score bounds, because the app displays a
-/// *combined* average that the backend does not sort or filter on.
+/// rating the user has hidden, and score bounds when the response is sparse
+/// or its catalogue metadata has changed.
 ///
 /// Extracted from `SeriesSearchService` so the rules are testable on their own
 /// and cannot drift from the ones the browse screen applies.
@@ -52,13 +52,7 @@ class SeriesSearchFilter {
     return true;
   }
 
-  /// The series' score on a 0–100 scale.
-  ///
-  /// The API has returned both scales over time; a value at or below 10 is
-  /// read as the 0–10 form and scaled up. An unparseable rating counts as
-  /// unrated (0) rather than failing the whole result set.
-  static double normalizedRating(Series series) {
-    final raw = double.tryParse(series.rating) ?? 0.0;
-    return raw <= 10.0 ? raw * 10 : raw;
-  }
+  /// The catalogue meta rating is already on the API's 0–100 scale.
+  static double normalizedRating(Series series) =>
+      double.tryParse(series.rating) ?? 0.0;
 }

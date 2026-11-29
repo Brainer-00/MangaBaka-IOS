@@ -29,7 +29,7 @@ void main() {
       expect(updated.ratingUpper, 100); // Should remain same
     });
 
-    test('toMap generates correct query parameters', () {
+    test('toMap uses a canonical API status for a legacy filter', () {
       final filters = SearchFilters(
         type: ['manga', 'manhwa'],
         status: ['ongoing'],
@@ -44,7 +44,7 @@ void main() {
       final map = filters.toMap();
 
       expect(map['type'], ['manga', 'manhwa']);
-      expect(map['status'], ['ongoing']);
+      expect(map['status'], ['releasing']);
       expect(map['genre'], ['action']);
       expect(map['sort_by'], 'name_asc');
       expect(map['rating_lower'], 20);
@@ -62,20 +62,26 @@ void main() {
       expect(map.containsKey('rating_upper'), isFalse); // Default is 100
     });
 
-    test('toMap adds rating_lower=1 when sorting by community rating if not set', () {
-      final filters = SearchFilters(sortBy: 'score_desc');
-      final map = filters.toMap();
+    test(
+      'toMap adds rating_lower=1 when sorting by community rating if not set',
+      () {
+        final filters = SearchFilters(sortBy: 'score_desc');
+        final map = filters.toMap();
 
-      expect(map['sort_by'], 'score_desc');
-      expect(map['rating_lower'], 1);
-    });
+        expect(map['sort_by'], 'score_desc');
+        expect(map['rating_lower'], 1);
+      },
+    );
 
-    test('toMap respects explicit rating_lower when sorting by community rating', () {
-      final filters = SearchFilters(sortBy: 'score_desc', ratingLower: 50);
-      final map = filters.toMap();
+    test(
+      'toMap respects explicit rating_lower when sorting by community rating',
+      () {
+        final filters = SearchFilters(sortBy: 'score_desc', ratingLower: 50);
+        final map = filters.toMap();
 
-      expect(map['sort_by'], 'score_desc');
-      expect(map['rating_lower'], 50);
-    });
+        expect(map['sort_by'], 'score_desc');
+        expect(map['rating_lower'], 50);
+      },
+    );
   });
 }

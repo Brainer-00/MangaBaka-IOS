@@ -7,6 +7,7 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
 
 /// Central controller managing the series hover preview overlay.
@@ -21,7 +22,9 @@ class SeriesHoverPreviewController {
   String? _activeSeriesId;
 
   /// Global pointer position updated as the cursor moves over a previewable element.
-  final ValueNotifier<Offset> mousePosition = ValueNotifier<Offset>(Offset.zero);
+  final ValueNotifier<Offset> mousePosition = ValueNotifier<Offset>(
+    Offset.zero,
+  );
 
   void onPointerMove(Offset globalPos) {
     mousePosition.value = globalPos;
@@ -73,10 +76,8 @@ class SeriesHoverPreviewController {
     if (overlay == null) return;
 
     _entry = OverlayEntry(
-      builder: (ctx) => _SeriesPreviewOverlay(
-        initialSeries: series,
-        seriesId: seriesId,
-      ),
+      builder: (ctx) =>
+          _SeriesPreviewOverlay(initialSeries: series, seriesId: seriesId),
     );
 
     overlay.insert(_entry!);
@@ -250,11 +251,6 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
 
     final settings = SettingsManager();
     final displayTitle = series.getDisplayTitle(settings.defaultTitleLanguage);
-    final ratingNum = double.tryParse(series.rating) ?? 0.0;
-    final ratingDisplay = ratingNum > 10
-        ? (ratingNum / 10).toStringAsFixed(1)
-        : (ratingNum > 0 ? ratingNum.toStringAsFixed(1) : '');
-
     final chapters = series.totalChapters;
     final volumes = series.finalVolume;
     final year = series.year;
@@ -315,9 +311,13 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
           // Ensure preview never spawns or overflows offscreen at the bottom or top
           final double effectiveHeight = _measuredHeight;
           const double bottomMargin = 16.0;
-          final double maxTop = screenSize.height - effectiveHeight - bottomMargin;
+          final double maxTop =
+              screenSize.height - effectiveHeight - bottomMargin;
           final double desiredTop = y - 100.0;
-          final double top = desiredTop.clamp(12.0, maxTop < 12.0 ? 12.0 : maxTop);
+          final double top = desiredTop.clamp(
+            12.0,
+            maxTop < 12.0 ? 12.0 : maxTop,
+          );
 
           return Stack(
             children: [
@@ -327,7 +327,10 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                 width: previewWidth,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: (screenSize.height - 24.0).clamp(200.0, double.infinity),
+                    maxHeight: (screenSize.height - 24.0).clamp(
+                      200.0,
+                      double.infinity,
+                    ),
                   ),
                   child: Material(
                     type: MaterialType.transparency,
@@ -352,20 +355,23 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                     borderRadius: BorderRadius.circular(12),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.65),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.65,
+                                        ),
                                         blurRadius: 22,
                                         offset: const Offset(0, 10),
                                       ),
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.35),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.35,
+                                        ),
                                         blurRadius: 6,
                                         offset: const Offset(0, 3),
                                       ),
                                     ],
                                     border: Border.all(
-                                      color: AppConstants.borderColor.withValues(
-                                        alpha: 0.5,
-                                      ),
+                                      color: AppConstants.borderColor
+                                          .withValues(alpha: 0.5),
                                       width: 1,
                                     ),
                                   ),
@@ -376,17 +382,21 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                       child: series.coverUrl.isNotEmpty
                                           ? WidgetUtils.networkImage(
                                               url: series.coverUrl,
-                                              blurred: WidgetUtils.isRatingBlurred(series.contentRating),
+                                              blurred:
+                                                  WidgetUtils.isRatingBlurred(
+                                                    series.contentRating,
+                                                  ),
                                               fit: BoxFit.cover,
                                               memCacheWidth: 460,
                                             )
                                           : Container(
-                                              color:
-                                                  AppConstants.tertiaryBackground,
+                                              color: AppConstants
+                                                  .tertiaryBackground,
                                               child: Icon(
                                                 Icons.menu_book_rounded,
                                                 size: 40,
-                                                color: AppConstants.textMutedColor,
+                                                color:
+                                                    AppConstants.textMutedColor,
                                               ),
                                             ),
                                     ),
@@ -405,7 +415,9 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.5),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.5,
+                                        ),
                                         blurRadius: 18,
                                         offset: const Offset(0, 6),
                                       ),
@@ -413,17 +425,21 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       // Title
                                       Text(
                                         displayTitle,
-                                        style: AppTypography.display(
-                                          color: AppConstants.textColor,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1.25,
-                                        ).copyWith(decoration: TextDecoration.none),
+                                        style:
+                                            AppTypography.display(
+                                              color: AppConstants.textColor,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.25,
+                                            ).copyWith(
+                                              decoration: TextDecoration.none,
+                                            ),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -433,10 +449,11 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                         children: [
                                           if (series.type.isNotEmpty) ...[
                                             Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: AppConstants.accentColor
                                                     .withValues(alpha: 0.15),
@@ -445,13 +462,17 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                               ),
                                               child: Text(
                                                 series.type.toUpperCase(),
-                                                style: AppTypography.monoLabel(
-                                                  color: AppConstants.accentColor,
-                                                  fontSize: 9.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ).copyWith(
-                                                  decoration: TextDecoration.none,
-                                                ),
+                                                style:
+                                                    AppTypography.monoLabel(
+                                                      color: AppConstants
+                                                          .accentColor,
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ).copyWith(
+                                                      decoration:
+                                                          TextDecoration.none,
+                                                    ),
                                               ),
                                             ),
                                             const SizedBox(width: 7),
@@ -462,49 +483,48 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                                 final statusColor =
                                                     _statusColor(series.status);
                                                 return Container(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
                                                   decoration: BoxDecoration(
                                                     color: statusColor
-                                                        .withValues(alpha: 0.15),
+                                                        .withValues(
+                                                          alpha: 0.15,
+                                                        ),
                                                     borderRadius:
-                                                        BorderRadius.circular(4),
+                                                        BorderRadius.circular(
+                                                          4,
+                                                        ),
                                                   ),
                                                   child: Text(
                                                     series.status.toUpperCase(),
-                                                    style: AppTypography.monoLabel(
-                                                      color: statusColor,
-                                                      fontSize: 9.5,
-                                                      fontWeight: FontWeight.w700,
-                                                    ).copyWith(
-                                                      decoration: TextDecoration.none,
-                                                    ),
+                                                    style:
+                                                        AppTypography.monoLabel(
+                                                          color: statusColor,
+                                                          fontSize: 9.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ).copyWith(
+                                                          decoration:
+                                                              TextDecoration
+                                                                  .none,
+                                                        ),
                                                   ),
                                                 );
                                               },
                                             ),
                                           ],
-                                          if (ratingDisplay.isNotEmpty) ...[
-                                            const Spacer(),
-                                            Icon(
-                                              Icons.star_rounded,
-                                              size: 14,
-                                              color: AppConstants.starColor,
-                                            ),
-                                            const SizedBox(width: 2.5),
-                                            Text(
-                                              ratingDisplay,
-                                              style: AppTypography.sans(
-                                                color: AppConstants.starColor,
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w700,
-                                              ).copyWith(
-                                                decoration: TextDecoration.none,
-                                              ),
-                                            ),
-                                          ],
+                                          const Spacer(),
+                                          TitleCardTracking(
+                                            seriesId: series.id,
+                                            builder: (context, tracking) =>
+                                                TitleCardRating(
+                                                  series: series,
+                                                  tracking: tracking,
+                                                ),
+                                          ),
                                         ],
                                       ),
                                       // Chapters / Volumes / Year
@@ -512,14 +532,19 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                         const SizedBox(height: 5),
                                         Row(
                                           children: [
-                                            for (int i = 0; i < subMetaParts.length; i++) ...[
+                                            for (
+                                              int i = 0;
+                                              i < subMetaParts.length;
+                                              i++
+                                            ) ...[
                                               if (i > 0) ...[
                                                 const SizedBox(width: 7),
                                                 Container(
                                                   width: 3,
                                                   height: 3,
                                                   decoration: BoxDecoration(
-                                                    color: AppConstants.textMutedColor
+                                                    color: AppConstants
+                                                        .textMutedColor
                                                         .withValues(alpha: 0.6),
                                                     shape: BoxShape.circle,
                                                   ),
@@ -528,13 +553,17 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                               ],
                                               Text(
                                                 subMetaParts[i],
-                                                style: AppTypography.sans(
-                                                  color: AppConstants.textMutedColor,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w500,
-                                                ).copyWith(
-                                                  decoration: TextDecoration.none,
-                                                ),
+                                                style:
+                                                    AppTypography.sans(
+                                                      color: AppConstants
+                                                          .textMutedColor,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ).copyWith(
+                                                      decoration:
+                                                          TextDecoration.none,
+                                                    ),
                                               ),
                                             ],
                                           ],
@@ -549,31 +578,36 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                           children: [
                                             for (final g in genres.take(3))
                                               Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2,
-                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: AppConstants
                                                       .tertiaryBackground,
                                                   borderRadius:
                                                       BorderRadius.circular(4),
                                                   border: Border.all(
-                                                    color: AppConstants.borderColor
+                                                    color: AppConstants
+                                                        .borderColor
                                                         .withValues(alpha: 0.5),
                                                     width: 0.5,
                                                   ),
                                                 ),
                                                 child: Text(
                                                   _capitalizeGenre(g),
-                                                  style: AppTypography.sans(
-                                                    color:
-                                                        AppConstants.textMutedColor,
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w500,
-                                                  ).copyWith(
-                                                    decoration: TextDecoration.none,
-                                                  ),
+                                                  style:
+                                                      AppTypography.sans(
+                                                        color: AppConstants
+                                                            .textMutedColor,
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ).copyWith(
+                                                        decoration:
+                                                            TextDecoration.none,
+                                                      ),
                                                 ),
                                               ),
                                           ],
@@ -584,13 +618,15 @@ class _SeriesPreviewOverlayState extends State<_SeriesPreviewOverlay>
                                         const SizedBox(height: 7),
                                         Text(
                                           synopsis,
-                                          style: AppTypography.sans(
-                                            color: AppConstants.textMutedColor,
-                                            fontSize: 11,
-                                            height: 1.35,
-                                          ).copyWith(
-                                            decoration: TextDecoration.none,
-                                          ),
+                                          style:
+                                              AppTypography.sans(
+                                                color:
+                                                    AppConstants.textMutedColor,
+                                                fontSize: 11,
+                                                height: 1.35,
+                                              ).copyWith(
+                                                decoration: TextDecoration.none,
+                                              ),
                                           maxLines: 3,
                                           overflow: TextOverflow.ellipsis,
                                         ),

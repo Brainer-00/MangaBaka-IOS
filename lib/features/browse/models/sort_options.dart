@@ -8,14 +8,16 @@ const List<String> filterSeriesTypes = [
   'manhua',
   'novel',
   'oel',
+  'other',
 ];
 
 const List<String> filterPublicationStatuses = [
-  'ongoing',
   'releasing',
+  'upcoming',
   'completed',
   'hiatus',
   'cancelled',
+  'unknown',
 ];
 
 /// Sort keys and their labels, in menu order.
@@ -45,3 +47,13 @@ Map<String, String> searchSortOptions(
     'random': l10n.translate('random_sort'),
   };
 }
+
+enum SearchFilterContext { browse, library, recommendations }
+
+Map<String, String> recommendationSortOptions(LocalizationService l10n) => {
+  '': l10n.translate('recommendations_sort_default'),
+  'name_asc': l10n.translate('title_asc'),
+  'name_desc': l10n.translate('title_desc'),
+  'score_desc': l10n.translate('recommendations_rating_desc'),
+  'score_asc': l10n.translate('recommendations_rating_asc'),
+};

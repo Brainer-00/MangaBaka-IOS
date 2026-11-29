@@ -15,6 +15,7 @@ class BrowseResultsList extends StatelessWidget {
   final bool shouldShowRanking;
   final Function(Series) onSeriesTap;
   final String? heroTagPrefix;
+  final double extraBottomPadding;
 
   const BrowseResultsList({
     required this.results,
@@ -23,6 +24,7 @@ class BrowseResultsList extends StatelessWidget {
     required this.shouldShowRanking,
     required this.onSeriesTap,
     this.heroTagPrefix,
+    this.extraBottomPadding = 0,
     super.key,
   });
 
@@ -41,12 +43,16 @@ class BrowseResultsList extends StatelessWidget {
           final isCompactGrid = activeStyle == AppListStyle.compactGrid;
 
           Widget buildGridContent(BuildContext context, int calculatedColumns) {
-            final itemCount = results.length + (isLoading && results.isNotEmpty ? 1 : 0);
+            final itemCount =
+                results.length + (isLoading && results.isNotEmpty ? 1 : 0);
 
             if (isCompactGrid) {
               return DynamicRowHeightGrid(
                 controller: scrollController,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: EdgeInsets.only(
+                  top: 12,
+                  bottom: 12 + extraBottomPadding,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -84,7 +90,10 @@ class BrowseResultsList extends StatelessWidget {
 
             return GridView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: EdgeInsets.only(
+                top: 12,
+                bottom: 12 + extraBottomPadding,
+              ),
               gridDelegate: columns > 0
                   ? SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
@@ -134,7 +143,10 @@ class BrowseResultsList extends StatelessWidget {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final calculatedColumns = ((width + 10) / 170).ceil().clamp(1, 12);
+                final calculatedColumns = ((width + 10) / 170).ceil().clamp(
+                  1,
+                  12,
+                );
                 return buildGridContent(context, calculatedColumns);
               },
             );
@@ -153,6 +165,9 @@ class BrowseResultsList extends StatelessWidget {
 
         final list = ListView.builder(
           controller: scrollController,
+          padding: extraBottomPadding == 0
+              ? null
+              : EdgeInsets.only(bottom: extraBottomPadding),
           itemCount: results.length + (isLoading && results.isNotEmpty ? 1 : 0),
           itemBuilder: (context, index) {
             if (index >= results.length) {

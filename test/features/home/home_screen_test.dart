@@ -13,6 +13,7 @@ import 'package:mangabaka_app/features/home/screens/home_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -40,6 +41,16 @@ class _MutableAuthService extends Fake implements ProfileAuthService {
   (bool, String?) _lastIdentity = (true, 'user-a');
   @override
   int sessionGeneration = 0;
+  @override
+  int libraryAuthorizationGeneration = 0;
+  @override
+  bool canReadLibrary = true;
+
+  void setLibraryRead(bool allowed) {
+    canReadLibrary = allowed;
+    libraryAuthorizationGeneration++;
+    notifyAuthChanged();
+  }
 
   @override
   bool get isLoggedIn => loggedIn;
@@ -77,6 +88,14 @@ class _MutableAuthService extends Fake implements ProfileAuthService {
 class _HomeLibraryRefresh extends Fake implements LibraryService {
   final leases = <LibraryCacheLease>[];
   final completion = Completer<void>();
+
+  @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      watchEntryFromDb(seriesId).map((entry) => (entry: entry));
+
+  @override
+  Stream<LibraryEntry?> watchEntryFromDb(String seriesId) =>
+      const Stream.empty();
 
   @override
   Future<void> reconcileLibrary(LibraryCacheLease lease) {

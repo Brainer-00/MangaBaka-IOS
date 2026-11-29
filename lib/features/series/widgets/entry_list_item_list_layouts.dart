@@ -5,18 +5,20 @@ import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.da
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 
 class MinimalListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
   final String displayTitle;
+  final TitleCardRating? rating;
 
   const MinimalListItem({
     super.key,
     required this.series,
     this.heroTagPrefix,
     required this.displayTitle,
+    this.rating,
   });
 
   @override
@@ -35,15 +37,18 @@ class MinimalListItem extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(left: 12, right: 110),
-                child: Text(
-                  displayTitle,
-                  style: AppTypography.sans(
-                    color: context.colors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                child: _TitleAndRating(
+                  rating: rating,
+                  title: Text(
+                    displayTitle,
+                    style: AppTypography.sans(
+                      color: context.colors.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -58,6 +63,7 @@ class CompactListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
   final String displayTitle;
+  final TitleCardRating? rating;
   final LocalizationService l10n;
 
   const CompactListItem({
@@ -65,6 +71,7 @@ class CompactListItem extends StatelessWidget {
     required this.series,
     this.heroTagPrefix,
     required this.displayTitle,
+    this.rating,
     required this.l10n,
   });
 
@@ -93,15 +100,18 @@ class CompactListItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      displayTitle,
-                      style: AppTypography.sans(
-                        color: context.colors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                    _TitleAndRating(
+                      rating: rating,
+                      title: Text(
+                        displayTitle,
+                        style: AppTypography.sans(
+                          color: context.colors.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -132,6 +142,7 @@ class ComfortableListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
   final String displayTitle;
+  final TitleCardRating? rating;
   final LocalizationService l10n;
 
   const ComfortableListItem({
@@ -139,13 +150,12 @@ class ComfortableListItem extends StatelessWidget {
     required this.series,
     this.heroTagPrefix,
     required this.displayTitle,
+    this.rating,
     required this.l10n,
   });
 
   @override
   Widget build(BuildContext context) {
-    final ratingValue = double.tryParse(series.rating) ?? 0.0;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: SizedBox(
@@ -169,15 +179,18 @@ class ComfortableListItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      displayTitle,
-                      style: AppTypography.sans(
-                        color: context.colors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                    _TitleAndRating(
+                      rating: rating,
+                      title: Text(
+                        displayTitle,
+                        style: AppTypography.sans(
+                          color: context.colors.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -193,10 +206,6 @@ class ComfortableListItem extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (ratingValue > 0) ...[
-                      const SizedBox(height: 6),
-                      MbRatingStars(rating: ratingValue, fontSize: 12),
-                    ],
                   ],
                 ),
               ),
@@ -206,4 +215,24 @@ class ComfortableListItem extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TitleAndRating extends StatelessWidget {
+  const _TitleAndRating({required this.title, this.rating});
+
+  final Widget title;
+  final TitleCardRating? rating;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Flexible(child: title),
+      if (rating case final rating? when rating.value != null) ...[
+        const SizedBox(width: 6),
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: rating),
+        ),
+      ],
+    ],
+  );
 }

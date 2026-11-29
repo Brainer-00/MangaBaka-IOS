@@ -45,13 +45,21 @@ class _Auth extends ChangeNotifier implements ProfileAuthService {
   bool get isLoggedIn => libraryLease != null;
 
   @override
-  bool get canReadLibrary => isLoggedIn;
+  bool get canReadLibrary => isLoggedIn && readable;
+
+  bool readable = true;
 
   @override
-  bool get canWriteLibrary => isLoggedIn;
+  bool get canWriteLibrary => canReadLibrary;
 
   @override
-  int get libraryAuthorizationGeneration => 0;
+  int libraryAuthorizationGeneration = 0;
+
+  void setRead(bool value) {
+    readable = value;
+    libraryAuthorizationGeneration++;
+    notifyListeners();
+  }
 
   @override
   bool get canReadStacks => false;
@@ -82,6 +90,14 @@ class _Library extends Fake implements LibraryService {
 
   @override
   Stream<List<LibraryEntry>> watchEntriesFromDb() => entries.stream;
+
+  @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String id) {
+    cardWatches++;
+    return watchEntryFromDb(id).map((entry) => (entry: entry));
+  }
+
+  int cardWatches = 0;
 
   @override
   Stream<LibraryEntry?> watchEntryFromDb(String id) => entryStream;
@@ -117,6 +133,10 @@ class _CollectionsLibrary extends LibraryService {
 
   @override
   Stream<List<LibraryEntry>> watchEntriesFromDb() => entries;
+
+  @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String id) =>
+      watchEntryFromDb(id).map((entry) => (entry: entry));
 
   @override
   Stream<LibraryEntry?> watchEntryFromDb(String id) => const Stream.empty();
@@ -418,35 +438,38 @@ void main() {
     auth.changeAccount(firstLease);
     final first = StreamController<LibraryEntry?>.broadcast(sync: true);
     final second = StreamController<LibraryEntry?>.broadcast(sync: true);
+    final returned = StreamController<LibraryEntry?>.broadcast(sync: true);
     addTearDown(first.close);
     addTearDown(second.close);
+    addTearDown(returned.close);
     library.entryStream = first.stream;
     await SettingsManager().setShowLibraryProgress(true);
     final entry = LibraryEntry(
       id: '1',
       state: 'reading',
       progressChapter: 4,
+      rating: 72,
       series: Series.fromJson({
         'id': 1,
         'title': 'Fallback',
         'total_chapters': 12,
+        'rating': 90,
       }),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 150,
-            height: 300,
-            child: EntryListItem(
-              series: entry.series,
-              listStyle: AppListStyle.compactGrid,
-              fallbackEntry: (firstLease, entry),
-            ),
+    Widget card() => MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 150,
+          height: 300,
+          child: EntryListItem(
+            series: entry.series,
+            listStyle: AppListStyle.compactGrid,
+            fallbackEntry: ((firstLease, 0), entry),
           ),
         ),
       ),
     );
+    await tester.pumpWidget(card());
     expect(find.text('Ch. 4/12'), findsOneWidget);
     first.add(null);
     await tester.pump();
@@ -457,6 +480,35 @@ void main() {
     expect(find.text('Ch. 4/12'), findsNothing);
     second.add(entry);
     await tester.pumpAndSettle();
+    expect(find.text('Ch. 4/12'), findsOneWidget);
+    expect(find.text('72'), findsOneWidget);
+    final watches = library.cardWatches;
+    await tester.pumpWidget(card());
+    expect(library.cardWatches, watches);
+
+    auth.setRead(false);
+    await tester.pump();
+    second.add(entry);
+    await tester.pump();
+    expect(find.text('72'), findsNothing);
+    expect(find.text('90'), findsNothing);
+    expect(find.text('Ch. 4/12'), findsNothing);
+
+    library.entryStream = returned.stream;
+    auth.setRead(true);
+    auth.changeAccount(firstLease);
+    await tester.pump();
+    first.add(entry);
+    second.add(entry);
+    await tester.pump();
+    expect(find.text('72'), findsNothing);
+    expect(find.text('Ch. 4/12'), findsNothing);
+    returned.add(null);
+    await tester.pump();
+    expect(find.text('90'), findsOneWidget);
+    returned.add(entry);
+    await tester.pump();
+    expect(find.text('72'), findsOneWidget);
     expect(find.text('Ch. 4/12'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

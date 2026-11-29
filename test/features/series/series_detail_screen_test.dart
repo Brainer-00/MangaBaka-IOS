@@ -114,6 +114,10 @@ class MockLibraryService extends Fake implements LibraryService {
   Future<LibraryEntry?> Function()? onAuthoritativeRead;
 
   @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String id) =>
+      watchEntryFromDb(id).map((entry) => (entry: entry));
+
+  @override
   Stream<LibraryEntry?> watchEntryFromDb(String id) {
     return Stream.multi((controller) {
       controller.add(currentEntry);

@@ -48,7 +48,7 @@ class SortSelectionDialog {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _SelectionTile(
-                        label: l10n.translate('default'),
+                        label: sortOptions[''] ?? l10n.translate('default'),
                         isSelected: currentFilters.sortBy == null,
                         onTap: () {
                           onSortSelected(null);
@@ -56,20 +56,22 @@ class SortSelectionDialog {
                         },
                         isLast: false,
                       ),
-                      ...sortOptions.entries.map((e) {
-                        final isSelected = currentFilters.sortBy == e.key;
-                        final isEntryLast =
-                            e.key == sortOptions.entries.last.key;
-                        return _SelectionTile(
-                          label: e.value,
-                          isSelected: isSelected,
-                          onTap: () {
-                            onSortSelected(e.key);
-                            Navigator.pop(dialogContext);
-                          },
-                          isLast: isEntryLast,
-                        );
-                      }),
+                      ...sortOptions.entries.where((e) => e.key.isNotEmpty).map(
+                        (e) {
+                          final isSelected = currentFilters.sortBy == e.key;
+                          final isEntryLast =
+                              e.key == sortOptions.entries.last.key;
+                          return _SelectionTile(
+                            label: e.value,
+                            isSelected: isSelected,
+                            onTap: () {
+                              onSortSelected(e.key);
+                              Navigator.pop(dialogContext);
+                            },
+                            isLast: isEntryLast,
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -112,17 +114,19 @@ class _SelectionTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Text(
-              label,
-              style: AppTypography.sans(
-                color: isSelected
-                    ? context.colors.text
-                    : context.colors.textMuted,
-                fontSize: 16,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.sans(
+                  color: isSelected
+                      ? context.colors.text
+                      : context.colors.textMuted,
+                  fontSize: 16,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Icon(
               isSelected ? Icons.check_circle : Icons.circle_outlined,
               color: isSelected

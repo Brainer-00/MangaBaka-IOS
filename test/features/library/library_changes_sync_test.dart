@@ -211,6 +211,69 @@ void main() {
       (await dao.readState(lease.owner))!;
 
   test(
+    'card watch distinguishes invalidation, fresh absence and owned progress',
+    () async {
+      final service = create((_) => fail('Card tracking is local'));
+      final events = StreamIterator(service.watchCardEntryFromDb('1'));
+      addTearDown(events.cancel);
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isNull); // Active lease, incomplete baseline.
+
+      Future<LibraryCardSnapshot> resolved() async {
+        do {
+          expect(await events.moveNext(), isTrue);
+        } while (events.current == null);
+        return events.current!;
+      }
+
+      await seed(seriesId: 2);
+      expect(await resolved(), (entry: null));
+      auth.setPermission(false);
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isNull);
+      auth.setPermission(true);
+      expect(await resolved(), (entry: null));
+
+      final previous = (await dao.readState(lease.owner))!;
+      await dao.applyFeedPage(
+        lease,
+        previous,
+        LibraryChangesPage.decode(
+          _page('owned', [
+            _entry(
+              1,
+              fields: {
+                'state': 'reading',
+                'progress_chapter': 4.5,
+                'rating': 73,
+              },
+            ),
+          ]).body,
+          ownerId: lease.owner.id,
+        ),
+        beforeCommit: () {},
+      );
+      expect(await events.moveNext(), isTrue);
+      expect(events.current?.entry?.rating, 73);
+      expect(events.current?.entry?.progressChapter, 4.5);
+
+      final other = await dao.activate(
+        VerifiedLibraryOwner.fromVerifiedAccountId('synthetic-b'),
+      );
+      auth.setSession(other);
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isNull);
+      // A gets a fresh lease, even though its identifier and rows are the same.
+      lease = await dao.activate(lease.owner);
+      auth.setSession(lease);
+      do {
+        expect(await events.moveNext(), isTrue);
+      } while (events.current == null);
+      expect(events.current?.entry?.rating, 73);
+    },
+  );
+
+  test(
     'typed boundary preserves optional nulls, decimals and calendar days',
     () {
       final page = LibraryChangesPage.decode(

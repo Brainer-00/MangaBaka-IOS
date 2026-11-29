@@ -8,7 +8,7 @@ import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
@@ -621,8 +621,6 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   // ─── Shared Components ────────────────────────────────────────────────────
 
   Widget _buildMetadataChips(Series series) {
-    final double? ratingScore = double.tryParse(series.rating);
-
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -632,8 +630,11 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
           _chip(series.type.toUpperCase(), context.colors.accent),
         if (series.status.isNotEmpty)
           _chip(series.status.toUpperCase(), context.colors.textMuted),
-        if (ratingScore != null && ratingScore > 0)
-          MbRatingStars(rating: ratingScore, fontSize: 13),
+        TitleCardTracking(
+          seriesId: series.id,
+          builder: (context, tracking) =>
+              TitleCardRating(series: series, tracking: tracking, fontSize: 13),
+        ),
       ],
     );
   }

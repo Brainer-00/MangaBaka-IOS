@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
@@ -97,6 +98,7 @@ class CoverOnlyGridItem extends StatelessWidget {
   final String? heroTagPrefix;
   final LibraryEntry? entry;
   final num? progressOverride;
+  final TitleCardRating? rating;
 
   const CoverOnlyGridItem({
     super.key,
@@ -104,6 +106,7 @@ class CoverOnlyGridItem extends StatelessWidget {
     this.heroTagPrefix,
     this.entry,
     this.progressOverride,
+    this.rating,
   });
 
   @override
@@ -135,6 +138,16 @@ class CoverOnlyGridItem extends StatelessWidget {
                 settings: settings,
                 l10n: l10n,
               ),
+              if (rating case final rating?)
+                PositionedDirectional(
+                  bottom: 6,
+                  start: 6,
+                  end: 6,
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: TitleCardRatingBadge(rating: rating),
+                  ),
+                ),
             ],
           );
         },
@@ -149,6 +162,7 @@ class CompactGridItem extends StatelessWidget {
   final String displayTitle;
   final LibraryEntry? entry;
   final num? progressOverride;
+  final TitleCardRating? rating;
 
   const CompactGridItem({
     super.key,
@@ -157,6 +171,7 @@ class CompactGridItem extends StatelessWidget {
     required this.displayTitle,
     this.entry,
     this.progressOverride,
+    this.rating,
   });
 
   @override
@@ -197,6 +212,16 @@ class CompactGridItem extends StatelessWidget {
                       settings: settings,
                       l10n: l10n,
                     ),
+                    if (rating case final rating?)
+                      PositionedDirectional(
+                        bottom: 6,
+                        start: 6,
+                        end: 6,
+                        child: Align(
+                          alignment: AlignmentDirectional.bottomStart,
+                          child: TitleCardRatingBadge(rating: rating),
+                        ),
+                      ),
                   ],
                 );
               },

@@ -37,7 +37,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   bool _coverageFailed = false;
   bool _coveragePending = false;
   bool _receivedLibrarySnapshot = false;
-  late bool _observedLibraryRead;
+  LibraryCardBinding? _libraryBinding;
   late bool _observedLibraryWrite;
   int _libraryPermissionVersion = 0;
   Set<int> _coverageReading = {};
@@ -86,23 +86,49 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           ? _untracked
           : null);
 
-  (String, String, num?, num?)? _overlayFields(LibraryEntry? entry) =>
+  (String, String, num?, num?, num?)? _overlayFields(LibraryEntry? entry) =>
       entry == null
       ? null
-      : (entry.id, entry.state, entry.progressChapter, entry.progressVolume);
+      : (
+          entry.id,
+          entry.state,
+          entry.progressChapter,
+          entry.progressVolume,
+          entry.rating,
+        );
 
   @override
   void initState() {
     super.initState();
     _observedDetailAccess = _controller.detailAccessVersion(_id);
-    _observedLibraryRead = _libraryReadable;
     _observedLibraryWrite = _libraryWritable;
     _controller.addListener(_accessChanged);
     _coverageRatings = _ratings().join(',');
     SettingsManager().addListener(_coverageRatingsChanged);
-    if (getIt.isRegistered<LibraryService>()) {
+    _bindLibrary();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  LibraryCardBinding? get _currentLibraryBinding => _libraryReadable
+      ? (_owner, _controller.service.auth.libraryAuthorizationGeneration)
+      : null;
+
+  void _bindLibrary() {
+    unawaited(_library?.cancel());
+    final binding = _currentLibraryBinding;
+    _libraryBinding = binding;
+    _tracked = {};
+    _receivedLibrarySnapshot = false;
+    _library = null;
+    if (binding != null) {
       _library = getIt<LibraryService>().watchEntriesFromDb().listen((entries) {
-        if (!mounted || !_controller.live(_owner)) return;
+        if (!mounted ||
+            !_controller.live(_owner) ||
+            binding != _currentLibraryBinding) {
+          return;
+        }
         final next = {
           for (final entry in entries) ?int.tryParse(entry.series.id): entry,
         };
@@ -134,9 +160,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         if (removed) _scheduleCoverage();
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_refresh());
-    });
   }
 
   @override
@@ -150,9 +173,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   }
 
   void _accessChanged() {
-    final readChanged = _observedLibraryRead != _libraryReadable;
+    final readChanged = _libraryBinding != _currentLibraryBinding;
     final writeChanged = _observedLibraryWrite != _libraryWritable;
-    _observedLibraryRead = _libraryReadable;
     _observedLibraryWrite = _libraryWritable;
     if (readChanged || writeChanged) _libraryPermissionVersion++;
     if (!_libraryWritable && _addingLibrary) {
@@ -160,6 +182,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       _selected.clear();
     }
     if (readChanged) {
+      _bindLibrary();
       _invalidateCoverage();
       if (_libraryReadable) _scheduleCoverage();
     }
@@ -1239,6 +1262,22 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       label: Text('#$rank'),
                     ),
                   ),
+                  if (visible && series != null && !_inSelection)
+                    PositionedDirectional(
+                      bottom: 8,
+                      end: 6,
+                      child: TitleCardRatingBadge(
+                        rating: TitleCardRating(
+                          series: series,
+                          tracking: (
+                            entry: tracked,
+                            absenceVerified:
+                                _libraryReadable &&
+                                _verifiedLibraryIds.contains(entryId),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (tracked != null && !_inSelection)
                     EntryProgressOverlay(
                       series: series!,

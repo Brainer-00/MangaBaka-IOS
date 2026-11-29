@@ -7,6 +7,8 @@ import 'package:mangabaka_app/core/theme/theme_presets.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/database/database.dart'
+    show LibraryCacheLease;
 import 'package:mangabaka_app/features/home/controllers/discovery_queue_controller.dart';
 import 'package:mangabaka_app/features/home/screens/discovery_queue_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
@@ -46,6 +48,8 @@ Series _makeSeries(String id, String title) => Series(
 class FakeAuthService extends Fake implements ProfileAuthService {
   @override
   int get sessionGeneration => 0;
+  @override
+  LibraryCacheLease? get libraryLease => null;
   bool loggedIn = true;
   @override
   bool get isLoggedIn => loggedIn;

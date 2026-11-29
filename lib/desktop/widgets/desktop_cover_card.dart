@@ -5,7 +5,9 @@ import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
@@ -56,97 +58,118 @@ class _DesktopCoverCardState extends State<DesktopCoverCard> {
   @override
   Widget build(BuildContext context) {
     final series = widget.series;
-    final rating = double.tryParse(series.rating) ?? 0;
     final title = series.getDisplayTitle(
       SettingsManager().defaultTitleLanguage,
     );
 
-    return SeriesHoverPreview(
-      series: series,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) {
-          setState(() => _hovered = true);
-          getIt<SeriesService>().fetchSeries(series.id);
-        },
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: () {
-            SeriesHoverPreviewController.instance.hide();
-            if (widget.onTap != null) {
-              widget.onTap!();
-            } else {
-              openSeriesDetail(context, series, heroTag: widget.heroTag);
-            }
+    return TitleCardTracking(
+      seriesId: series.id,
+      builder: (context, tracking) => SeriesHoverPreview(
+        series: series,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) {
+            setState(() => _hovered = true);
+            getIt<SeriesService>().fetchSeries(series.id);
           },
-          child: SizedBox(
-            width: widget.width,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AnimatedSlide(
-                  duration: AppMotion.fast,
-                  curve: AppMotion.emphasized,
-                  offset: _hovered ? const Offset(0, -0.02) : Offset.zero,
-                  child: AnimatedContainer(
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: () {
+              SeriesHoverPreviewController.instance.hide();
+              if (widget.onTap != null) {
+                widget.onTap!();
+              } else {
+                openSeriesDetail(context, series, heroTag: widget.heroTag);
+              }
+            },
+            child: SizedBox(
+              width: widget.width,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedSlide(
                     duration: AppMotion.fast,
                     curve: AppMotion.emphasized,
-                    width: widget.width,
-                    height: widget.width * 1.5,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _hovered
-                            ? AppConstants.accentColor
-                            : Colors.transparent,
-                        width: 2,
+                    offset: _hovered ? const Offset(0, -0.02) : Offset.zero,
+                    child: AnimatedContainer(
+                      duration: AppMotion.fast,
+                      curve: AppMotion.emphasized,
+                      width: widget.width,
+                      height: widget.width * 1.5,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _hovered
+                              ? AppConstants.accentColor
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                        boxShadow: _hovered ? AppConstants.softShadow : null,
                       ),
-                      boxShadow: _hovered ? AppConstants.softShadow : null,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: WidgetUtils.networkImage(
-                        url: series.coverUrl,
-                        blurred: WidgetUtils.isRatingBlurred(series.contentRating),
-                        width: widget.width,
-                        height: widget.width * 1.5,
-                        memCacheWidth: (widget.width * 2).round(),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: WidgetUtils.networkImage(
+                              url: series.coverUrl,
+                              blurred: WidgetUtils.isRatingBlurred(
+                                series.contentRating,
+                              ),
+                              width: widget.width,
+                              height: widget.width * 1.5,
+                              memCacheWidth: (widget.width * 2).round(),
+                            ),
+                          ),
+                          EntryProgressOverlay(
+                            series: series,
+                            entry: tracking.entry,
+                            cardWidth: widget.width,
+                            progressOverride: null,
+                            settings: SettingsManager(),
+                            l10n: LocalizationService(),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-                if (widget.showTitle) ...[
-                  const SizedBox(height: 9),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.sans(
-                      color: _hovered
-                          ? AppConstants.accentColor
-                          : AppConstants.textColor,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
-                    ),
-                  ),
-                  if (widget.caption != null) ...[
-                    const SizedBox(height: 3),
+                  if (widget.showTitle) ...[
+                    const SizedBox(height: 9),
                     Text(
-                      widget.caption!,
-                      maxLines: 1,
+                      title,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.sans(
-                        color: AppConstants.textMutedColor,
-                        fontSize: 12,
+                        color: _hovered
+                            ? AppConstants.accentColor
+                            : AppConstants.textColor,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
                       ),
                     ),
-                  ] else if (rating > 0) ...[
-                    const SizedBox(height: 4),
-                    MbRatingStars(rating: rating, outOf: 100, fontSize: 11),
+                    if (widget.caption != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        widget.caption!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.sans(
+                          color: AppConstants.textMutedColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ] else if (TitleCardRating(
+                          series: series,
+                          tracking: tracking,
+                        ).value !=
+                        null) ...[
+                      const SizedBox(height: 4),
+                      TitleCardRating(series: series, tracking: tracking),
+                    ],
                   ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -486,7 +486,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                       width: cardWidth,
                       child: _CollectionCard(
                         entry: entries[index],
-                        lease: catalog.lease,
+                        binding: catalog.snapshotBinding,
                         prefix: 'collection_preview_${list.id}',
                         onTap: () {
                           if (catalog.live) {
@@ -516,6 +516,7 @@ class _Catalog extends ChangeNotifier {
 
   final LibraryService library;
   final LibraryCacheLease lease;
+  LibraryCardBinding? snapshotBinding;
   List<LibraryCollection>? collections;
   Future<void>? _reading;
   bool _active = false;
@@ -552,7 +553,12 @@ class _Catalog extends ChangeNotifier {
 
   void _sessionChanged() {
     if (_disposed) return;
-    if (!live) collections = null;
+    if (snapshotBinding != libraryCardBinding(library.auth)) {
+      collections = null;
+      snapshotBinding = null;
+      _dirty = true;
+      if (live && _active) unawaited(refresh());
+    }
     notifyListeners();
   }
 
@@ -608,14 +614,17 @@ class _Catalog extends ChangeNotifier {
         _dirty = false;
         notifyListeners();
         try {
+          final binding = libraryCardBinding(library.auth);
           final result = await library.fetchCollections(lease);
           if (!live) return;
+          if (binding != libraryCardBinding(library.auth)) continue;
           if (_dirty) continue;
           // Keep existing rows in place. Newly discovered IDs are appended.
           final byId = {
             for (final item in result.collections) item.list.id: item,
           };
           _caughtUp = result.caughtUp;
+          snapshotBinding = binding;
           collections = [
             for (final item in collections ?? const <LibraryCollection>[])
               if (byId.containsKey(item.list.id)) byId.remove(item.list.id)!,
@@ -737,14 +746,14 @@ class _CollectionCard extends StatelessWidget {
   const _CollectionCard({
     super.key,
     required this.entry,
-    required this.lease,
+    required this.binding,
     required this.prefix,
     required this.onTap,
     this.selected,
   });
 
   final LibraryEntry entry;
-  final LibraryCacheLease lease;
+  final LibraryCardBinding? binding;
   final String prefix;
   final VoidCallback onTap;
   final bool? selected;
@@ -775,7 +784,7 @@ class _CollectionCard extends StatelessWidget {
                       isLibrary: true,
                       heroTagPrefix: prefix,
                       listStyle: AppListStyle.compactGrid,
-                      fallbackEntry: (lease, entry),
+                      fallbackEntry: binding == null ? null : (binding!, entry),
                     ),
                   ),
                 ),

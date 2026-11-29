@@ -5,7 +5,7 @@ import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
+import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.dart';
 
@@ -106,6 +106,7 @@ class DesktopSeriesRow extends StatefulWidget {
   final AppListStyle style;
   final String displayTitle;
   final String? heroTagPrefix;
+  final TitleCardRating? rating;
 
   /// A thin bar drawn under the title, for a series with library progress.
   final Widget? progress;
@@ -119,6 +120,7 @@ class DesktopSeriesRow extends StatefulWidget {
     required this.style,
     required this.displayTitle,
     this.heroTagPrefix,
+    this.rating,
     this.progress,
     this.trailing,
   });
@@ -174,12 +176,13 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 const SizedBox(width: DesktopSeriesTable.coverGap),
-                Expanded(child: _titleCell(l10n)),
-                for (final column in columns)
-                  SizedBox(
-                    width: column.width,
-                    child: _cell(column, l10n),
+                Expanded(
+                  child: _titleCell(
+                    showRating: !columns.contains(DesktopSeriesColumn.rating),
                   ),
+                ),
+                for (final column in columns)
+                  SizedBox(width: column.width, child: _cell(column, l10n)),
                 if (reserveAction)
                   SizedBox(
                     width: DesktopSeriesTable.actionWidth,
@@ -196,11 +199,12 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
     );
   }
 
-  Widget _titleCell(LocalizationService l10n) {
+  Widget _titleCell({required bool showRating}) {
     final subtitle = _series.authors.isNotEmpty
         ? _series.authors.take(3).join(', ')
         : '';
-    final showSubtitle = _style != AppListStyle.minimalList && subtitle.isNotEmpty;
+    final showSubtitle =
+        _style != AppListStyle.minimalList && subtitle.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.only(right: 16),
@@ -208,15 +212,28 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            widget.displayTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.sans(
-              color: AppConstants.textColor,
-              fontSize: _style == AppListStyle.comfortable ? 15.5 : 14.5,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  widget.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.sans(
+                    color: AppConstants.textColor,
+                    fontSize: _style == AppListStyle.comfortable ? 15.5 : 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (widget.rating case final rating?
+                  when showRating && rating.value != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(fit: BoxFit.scaleDown, child: rating),
+                ),
+              ],
+            ],
           ),
           if (showSubtitle) ...[
             const SizedBox(height: 2),
@@ -242,12 +259,9 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
   Widget _cell(DesktopSeriesColumn column, LocalizationService l10n) {
     switch (column) {
       case DesktopSeriesColumn.rating:
-        final rating = double.tryParse(_series.rating) ?? 0;
         return Align(
           alignment: Alignment.centerLeft,
-          child: rating > 0
-              ? MbRatingStars(rating: rating, fontSize: 13)
-              : _text('—'),
+          child: widget.rating ?? _text('—'),
         );
       case DesktopSeriesColumn.type:
         return _text(_translated(l10n, 'type_', _series.type));
@@ -258,9 +272,7 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
         return _text(year.isEmpty || year == '0' ? '—' : year);
       case DesktopSeriesColumn.chapters:
         final chapters = _series.totalChapters;
-        return _text(
-          chapters.isEmpty || chapters == '0' ? '—' : chapters,
-        );
+        return _text(chapters.isEmpty || chapters == '0' ? '—' : chapters);
     }
   }
 

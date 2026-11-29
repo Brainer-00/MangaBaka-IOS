@@ -12,6 +12,8 @@ import 'package:mangabaka_app/desktop/widgets/desktop_carousel.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_cover_card.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
 import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -50,6 +52,17 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
   bool _loadingRails = true;
   bool _loadingTrending = true;
   bool _showForYou = false;
+  int _railsGeneration = 0;
+  RecommendationOwner? _previewOwner;
+
+  List<Series> get _safePreview {
+    final allowed = SearchFilters().allowedContent(
+      SettingsManager().contentPreferences,
+    );
+    return _forYou
+        .where((series) => allowed.contains(series.contentRating))
+        .toList(growable: false);
+  }
 
   @override
   void initState() {
@@ -63,6 +76,7 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
   @override
   void dispose() {
     _auth.removeListener(_onAuthChanged);
+    _home.dispose();
     super.dispose();
   }
 
@@ -87,13 +101,22 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
   }
 
   Future<void> _loadRails() async {
+    final generation = ++_railsGeneration;
+    final owner = _home.recommendationOwner;
+    bool current() => mounted && generation == _railsGeneration;
     setState(() {
+      if (_previewOwner != owner) {
+        _previewOwner = owner;
+        _forYou = const [];
+        _showForYou = false;
+      }
       _loadingRails = true;
       _loadingTrending = true;
     });
 
     final readiness = await _home.fetchForYouReadiness();
-    final wantsForYou = readiness?.isReady ?? false;
+    if (!current()) return;
+    final wantsForYou = owner != null && (readiness?.isReady ?? false);
 
     final results = await Future.wait([
       wantsForYou ? _home.fetchForYou() : Future.value(<Series>[]),
@@ -104,7 +127,7 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
       _home.fetchTopGenreRails(),
     ]);
 
-    if (!mounted) return;
+    if (!current() || owner != _home.recommendationOwner) return;
     setState(() {
       _forYou = results[0] as List<Series>;
       _trending = results[1] as List<Series>;
@@ -206,9 +229,18 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
                 ),
                 if (_showForYou || _loadingRails)
                   _rail(
-                    l10n.translate('for_you'),
-                    _forYou,
+                    l10n.translate('recommendations_for_you'),
+                    _safePreview,
                     loading: _loadingRails && _showForYou,
+                    onViewAll: () => Navigator.of(context).push(
+                      AppTransitions.slideRight(
+                        RecommendationsScreen(
+                          service: _home,
+                          preview: _safePreview,
+                          previewOwner: _previewOwner,
+                        ),
+                      ),
+                    ),
                   ),
                 for (final rail in _genreRails)
                   _rail(

@@ -41,9 +41,9 @@ class LibraryFilterHelper {
     final typeNotLower =
         f?.typeNot.map((t) => t.toLowerCase()).toSet() ?? const <String>{};
     final statusLower =
-        f?.status.map((s) => s.toLowerCase()).toSet() ?? const <String>{};
+        f?.status.map(_publicationStatus).toSet() ?? const <String>{};
     final statusNotLower =
-        f?.statusNot.map((s) => s.toLowerCase()).toSet() ?? const <String>{};
+        f?.statusNot.map(_publicationStatus).toSet() ?? const <String>{};
     final genreLower =
         f?.genre.map((g) => g.toLowerCase()).toList() ?? const <String>[];
     final genreNotLower =
@@ -81,11 +81,11 @@ class LibraryFilterHelper {
 
         // 4. Series Status
         if (statusLower.isNotEmpty &&
-            !statusLower.contains(entry.series.status.toLowerCase())) {
+            !statusLower.contains(_publicationStatus(entry.series.status))) {
           return false;
         }
         if (statusNotLower.isNotEmpty &&
-            statusNotLower.contains(entry.series.status.toLowerCase())) {
+            statusNotLower.contains(_publicationStatus(entry.series.status))) {
           return false;
         }
 
@@ -268,3 +268,6 @@ class LibraryFilterResult {
     required this.counts,
   });
 }
+
+String _publicationStatus(String status) =>
+    status.toLowerCase() == 'ongoing' ? 'releasing' : status.toLowerCase();

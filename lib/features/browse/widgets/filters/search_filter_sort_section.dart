@@ -30,7 +30,7 @@ class SearchFilterSortSection extends StatelessWidget {
               icon: Icons.sort_outlined,
               title: l10n.translate('sort_by'),
               subtitle: filters.sortBy == null
-                  ? l10n.translate('default')
+                  ? sortOptions[''] ?? l10n.translate('default')
                   : sortOptions[filters.sortBy!],
               isFirst: true,
               isLast: true,
@@ -39,8 +39,9 @@ class SearchFilterSortSection extends StatelessWidget {
                 l10n: l10n,
                 sortOptions: sortOptions,
                 currentFilters: filters,
-                onSortSelected: (val) =>
-                    onFiltersChanged(filters.copyWith(sortBy: val)),
+                onSortSelected: (val) => onFiltersChanged(
+                  filters.copyWith(sortBy: val == '' ? null : val),
+                ),
               ),
             ),
           ],

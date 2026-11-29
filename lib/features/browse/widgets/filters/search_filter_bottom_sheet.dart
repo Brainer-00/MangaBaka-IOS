@@ -21,6 +21,8 @@ class SearchFilterBottomSheet extends StatefulWidget {
   final ValueChanged<SearchFilters> onApply;
   final bool isDialog;
   final bool showLibrarySorts;
+  final SearchFilterContext filterContext;
+  final bool categoriesOnly;
 
   const SearchFilterBottomSheet({
     super.key,
@@ -28,6 +30,8 @@ class SearchFilterBottomSheet extends StatefulWidget {
     required this.onApply,
     this.isDialog = false,
     this.showLibrarySorts = false,
+    this.filterContext = SearchFilterContext.browse,
+    this.categoriesOnly = false,
   });
 
   @override
@@ -43,7 +47,14 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   final List<String> _statuses = filterPublicationStatuses;
 
   Map<String, String> _getSortOptions(LocalizationService l10n) =>
-      searchSortOptions(l10n, library: widget.showLibrarySorts);
+      widget.filterContext == SearchFilterContext.recommendations
+      ? recommendationSortOptions(l10n)
+      : searchSortOptions(
+          l10n,
+          library:
+              widget.showLibrarySorts ||
+              widget.filterContext == SearchFilterContext.library,
+        );
 
   List<Map<String, dynamic>> _genres = [];
   List<Map<String, dynamic>> _tags = [];
@@ -118,8 +129,17 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final resetButton = TextButton(
-                      onPressed: () =>
-                          setState(() => _filters = SearchFilters()),
+                      onPressed: () => setState(
+                        () => _filters = widget.categoriesOnly
+                            ? _filters.copyWith(
+                                genre: [],
+                                genreNot: [],
+                                tag: [],
+                                tagNot: [],
+                                tagMode: 'and',
+                              )
+                            : SearchFilters(),
+                      ),
                       style: TextButton.styleFrom(
                         foregroundColor: MbPalette.ensureContrast(
                           context.colors.textMuted,
@@ -141,7 +161,13 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          l10n.translate('filters').toUpperCase(),
+                          l10n
+                              .translate(
+                                widget.categoriesOnly
+                                    ? 'genres_and_tags'
+                                    : 'filters',
+                              )
+                              .toUpperCase(),
                           style: AppTypography.display(
                             color: context.colors.text,
                             fontSize: 18,
@@ -154,6 +180,10 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                           ),
                         ],
                       ],
+                    );
+                    final cancelButton = TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l10n.translate('cancel')),
                     );
                     final applyButton = MbTappable(
                       pressedScale: 0.95,
@@ -183,7 +213,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                     );
 
                     if (constraints.maxWidth <
-                        MediaQuery.textScalerOf(context).scale(390)) {
+                        MediaQuery.textScalerOf(context).scale(510)) {
                       return Column(
                         children: [
                           title,
@@ -193,7 +223,11 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                             child: OverflowBar(
                               alignment: MainAxisAlignment.spaceBetween,
                               overflowSpacing: 4,
-                              children: [resetButton, applyButton],
+                              children: [
+                                resetButton,
+                                cancelButton,
+                                applyButton,
+                              ],
                             ),
                           ),
                         ],
@@ -204,6 +238,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                       children: [
                         resetButton,
                         Flexible(child: title),
+                        cancelButton,
                         applyButton,
                       ],
                     );
@@ -225,13 +260,14 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                           bottom: 40,
                         ),
                         children: [
-                          SearchFilterSortSection(
-                            filters: _filters,
-                            onFiltersChanged: (newFilters) =>
-                                setState(() => _filters = newFilters),
-                            l10n: l10n,
-                            sortOptions: sortOptions,
-                          ),
+                          if (!widget.categoriesOnly)
+                            SearchFilterSortSection(
+                              filters: _filters,
+                              onFiltersChanged: (newFilters) =>
+                                  setState(() => _filters = newFilters),
+                              l10n: l10n,
+                              sortOptions: sortOptions,
+                            ),
                           const SizedBox(height: 8),
                           SearchFilterCategoriesSection(
                             filters: _filters,
@@ -242,21 +278,27 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                             tags: _tags,
                           ),
                           const SizedBox(height: 8),
-                          SearchFilterTypeStatusSection(
-                            filters: _filters,
-                            onFiltersChanged: (newFilters) =>
-                                setState(() => _filters = newFilters),
-                            l10n: l10n,
-                            types: _types,
-                            statuses: _statuses,
-                          ),
+                          if (!widget.categoriesOnly)
+                            SearchFilterTypeStatusSection(
+                              filters: _filters,
+                              onFiltersChanged: (newFilters) =>
+                                  setState(() => _filters = newFilters),
+                              l10n: l10n,
+                              types: _types,
+                              statuses: _statuses,
+                            ),
                           const SizedBox(height: 8),
-                          SearchFilterDetailsSection(
-                            filters: _filters,
-                            onFiltersChanged: (newFilters) =>
-                                setState(() => _filters = newFilters),
-                            l10n: l10n,
-                          ),
+                          if (!widget.categoriesOnly)
+                            SearchFilterDetailsSection(
+                              filters: _filters,
+                              onFiltersChanged: (newFilters) =>
+                                  setState(() => _filters = newFilters),
+                              l10n: l10n,
+                              catalogueFilters:
+                                  !widget.showLibrarySorts &&
+                                  widget.filterContext !=
+                                      SearchFilterContext.library,
+                            ),
                           const SizedBox(height: 32),
                         ],
                       ),

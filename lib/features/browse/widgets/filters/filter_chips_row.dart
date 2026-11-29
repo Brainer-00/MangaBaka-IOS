@@ -11,11 +11,13 @@ import 'package:mangabaka_app/features/series/services/metadata_service.dart';
 class FilterChipsRow extends StatelessWidget {
   final SearchFilters filters;
   final ValueChanged<SearchFilters> onFiltersChanged;
+  final bool horizontal;
 
   const FilterChipsRow({
     super.key,
     required this.filters,
     required this.onFiltersChanged,
+    this.horizontal = false,
   });
 
   @override
@@ -229,51 +231,107 @@ class FilterChipsRow extends StatelessWidget {
           );
         }
 
+        void addGroup(String key, bool active, SearchFilters Function() clear) {
+          if (active) {
+            chips.add(
+              _buildChip(
+                context,
+                l10n.translate(key),
+                () => onFiltersChanged(clear()),
+              ),
+            );
+          }
+        }
+
+        addGroup(
+          'content_rating',
+          filters.contentRating.isNotEmpty ||
+              filters.contentRatingNot.isNotEmpty,
+          () => filters.copyWith(contentRating: [], contentRatingNot: []),
+        );
+        addGroup(
+          'filter_available_language',
+          filters.availableLanguage.isNotEmpty,
+          () => filters.copyWith(availableLanguage: []),
+        );
+        addGroup(
+          'filter_original_language',
+          filters.originalLanguage.isNotEmpty,
+          () => filters.copyWith(originalLanguage: []),
+        );
+        addGroup(
+          'filter_started_publishing',
+          filters.publishedStartLower != null ||
+              filters.publishedStartUpper != null,
+          () => filters.copyWith(
+            publishedStartLower: null,
+            publishedStartUpper: null,
+          ),
+        );
+        addGroup(
+          'filter_finished_publishing',
+          filters.publishedEndLower != null ||
+              filters.publishedEndUpper != null,
+          () => filters.copyWith(
+            publishedEndLower: null,
+            publishedEndUpper: null,
+          ),
+        );
+        addGroup(
+          'filter_chapter_bounds',
+          filters.chaptersLower != null || filters.chaptersUpper != null,
+          () => filters.copyWith(chaptersLower: null, chaptersUpper: null),
+        );
+        addGroup(
+          'filter_volume_bounds',
+          filters.volumesLower != null || filters.volumesUpper != null,
+          () => filters.copyWith(volumesLower: null, volumesUpper: null),
+        );
+
         if (chips.isEmpty) return const SizedBox.shrink();
 
+        chips.add(
+          GestureDetector(
+            onTap: () => onFiltersChanged(SearchFilters()),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: resetBackground,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.refresh_rounded, size: 16, color: resetForeground),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n.translate('reset').toUpperCase(),
+                    style: AppTypography.sans(
+                      color: resetForeground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final content = Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: chips,
+        );
         return Padding(
           padding: const EdgeInsets.only(left: 12, right: 12, bottom: 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ...chips,
-              GestureDetector(
-                onTap: () => onFiltersChanged(SearchFilters()),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: resetBackground,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.refresh_rounded,
-                        size: 16,
-                        color: resetForeground,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.translate('reset').toUpperCase(),
-                        style: AppTypography.sans(
-                          color: resetForeground,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: horizontal
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: content,
+                )
+              : content,
         );
       },
     );

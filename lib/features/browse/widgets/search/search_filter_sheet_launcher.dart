@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/models/sort_options.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_bottom_sheet.dart';
 
 /// Presents [SearchFilterBottomSheet] the way the current layout calls for.
@@ -20,6 +21,8 @@ class SearchFilterSheetLauncher {
     required SearchFilters initialFilters,
     required ValueChanged<SearchFilters> onApply,
     bool showLibrarySorts = false,
+    SearchFilterContext filterContext = SearchFilterContext.browse,
+    bool categoriesOnly = false,
   }) {
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -38,6 +41,8 @@ class SearchFilterSheetLauncher {
             child: SearchFilterBottomSheet(
               isDialog: true,
               showLibrarySorts: showLibrarySorts,
+              filterContext: filterContext,
+              categoriesOnly: categoriesOnly,
               initialFilters: initialFilters,
               onApply: onApply,
             ),
@@ -60,6 +65,8 @@ class SearchFilterSheetLauncher {
       builder: (_) => SearchFilterBottomSheet(
         initialFilters: initialFilters,
         showLibrarySorts: showLibrarySorts,
+        filterContext: filterContext,
+        categoriesOnly: categoriesOnly,
         onApply: onApply,
       ),
     );

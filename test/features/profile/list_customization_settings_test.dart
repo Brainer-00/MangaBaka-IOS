@@ -29,6 +29,10 @@ class _FakeAuth extends Fake with WidgetLibraryIdentity {
 
 class _FakeLibraryService extends Fake implements LibraryService {
   @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      watchEntryFromDb(seriesId).map((entry) => (entry: entry));
+
+  @override
   Stream<LibraryEntry?> watchEntryFromDb(String seriesId) =>
       Stream<LibraryEntry?>.value(null);
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeAuth extends Fake implements ProfileAuthService {
   @override
   int get sessionGeneration => 0;
+
+  @override
+  bool canReadLibrary = true;
+
+  @override
+  int libraryAuthorizationGeneration = 0;
+
+  @override
+  MbProfile get cachedProfile =>
+      MbProfile(id: 'fixture', role: 'user', scopes: []);
   String accessToken = 'access-old';
   String recoveredToken = 'access-new';
   Object? recoveryError;

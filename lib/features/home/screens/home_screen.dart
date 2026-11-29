@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -8,6 +9,7 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
@@ -42,6 +44,12 @@ class _HomeScreenState extends State<HomeScreen> {
   int _trendingGeneration = 0;
 
   List<Series> _forYou = const [];
+  RecommendationOwner? _previewOwner;
+  RecommendationOwner? _observedOwner;
+  late String _observedAuthContext;
+  int _previewGeneration = 0;
+
+  RecommendationOwner? get _owner => HomeService.ownerFor(_auth);
   List<Series> _trending = const [];
   List<Series> _rising = const [];
   List<Series> _hiddenGems = const [];
@@ -71,6 +79,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _homeService = widget.homeService ?? HomeService();
     _auth = getIt<ProfileAuthService>();
+    _observedAuthContext = _authContext;
+    _observedOwner = _owner;
     _auth.addListener(_onAuthChanged);
     _loadRails();
     _logger.info('HomeScreen initialized');
@@ -87,7 +97,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onAuthChanged() {
     if (!mounted) return;
-    _loadRails();
+    final context = _authContext;
+    final owner = _owner;
+    final sessionChanged = context != _observedAuthContext;
+    final ownerChanged = owner != _observedOwner;
+    _observedAuthContext = context;
+    _observedOwner = owner;
+    if (ownerChanged) {
+      _previewGeneration++;
+      setState(() {
+        _previewOwner = null;
+        _forYou = const [];
+        _showForYou = false;
+        _loadingForYou = false;
+      });
+    }
+    if (ownerChanged && !sessionChanged) {
+      if (owner != null) {
+        _loadForYou(
+          owner,
+          _homeService.fetchForYouReadiness().then(
+            (ready) =>
+                _HomeStructure(showForYou: ready?.isReady ?? false, genres: []),
+          ),
+        );
+      }
+      return;
+    }
+    if (sessionChanged || _activeRailsLoad != null) _loadRails();
   }
 
   Future<void> _refresh() async {
@@ -104,8 +141,20 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  String get _authContext =>
-      '${_auth.isLoggedIn}:${_auth.cachedProfile?.id ?? ''}';
+  List<Series> get _safePreview {
+    if (_previewOwner == null || _previewOwner != _owner) return const [];
+    final allowed = SearchFilters().allowedContent(
+      SettingsManager().contentPreferences,
+    );
+    return _forYou
+        .where((series) => allowed.contains(series.contentRating))
+        .toList(growable: false);
+  }
+
+  String get _authContext {
+    if (!_auth.isLoggedIn) return 'signed-out';
+    return '${_auth.cachedProfile?.id ?? ''}:${_auth.sessionGeneration}';
+  }
 
   Future<void> _loadRails({bool force = false}) {
     final context = _authContext;
@@ -148,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required String structureContext,
   }) async {
     if (!mounted) return;
+    final owner = _owner;
     setState(() {
       // A refresh is signalled by RefreshIndicator. Keep useful rail content in
       // place rather than replacing it with skeletons while its successor loads.
@@ -161,6 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _showForYou = false;
         _loadingForYou = false;
         _forYou = const [];
+        _previewOwner = null;
         _topGenres = const [];
         _genreSeries.clear();
         _loadingGenreIds.clear();
@@ -176,12 +227,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final structure = _establishStructure(
       generation,
       readiness: readiness,
+      owner: owner,
       topGenres: topGenres,
       preserveStructure: preserveStructure,
       structureContext: structureContext,
     );
     await Future.wait([
-      _loadForYou(generation, structure),
+      _loadForYou(owner, structure),
       _loadRail(
         operation: 'Trending',
         request: _homeService.fetchTrending(
@@ -246,6 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeStructure?> _establishStructure(
     int generation, {
     required Future<ForYouReadiness?> readiness,
+    required RecommendationOwner? owner,
     required Future<List<TopGenre>> topGenres,
     required bool preserveStructure,
     required String structureContext,
@@ -255,14 +308,20 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!_isCurrentRailsGeneration(generation)) return null;
 
       if (preserveStructure && !_structureIsFallback) {
-        return _HomeStructure(showForYou: _showForYou, genres: _topGenres);
+        return _HomeStructure(
+          showForYou: owner != null && _showForYou,
+          genres: _topGenres,
+        );
       }
 
-      final showForYou = (results[0] as ForYouReadiness?)?.isReady ?? false;
+      final showForYou =
+          owner != null && (results[0] as ForYouReadiness?)?.isReady == true;
       final genres = results[1] as List<TopGenre>;
       setState(() {
-        _showForYou = showForYou;
-        _loadingForYou = showForYou;
+        if (owner == _owner) {
+          _showForYou = showForYou;
+          _loadingForYou = showForYou;
+        }
         _topGenres = genres;
         _loadingGenreIds
           ..clear()
@@ -281,8 +340,10 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       setState(() {
-        _showForYou = false;
-        _loadingForYou = false;
+        if (owner == _owner) {
+          _showForYou = false;
+          _loadingForYou = false;
+        }
         _topGenres = const [];
         _loadingGenreIds.clear();
         _structureEstablished = true;
@@ -294,26 +355,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadForYou(
-    int generation,
+    RecommendationOwner? owner,
     Future<_HomeStructure?> structureRequest,
   ) async {
+    final generation = ++_previewGeneration;
+    bool current() =>
+        mounted && generation == _previewGeneration && owner == _owner;
     try {
       final structure = await structureRequest;
-      if (structure == null || !structure.showForYou) return;
+      if (!current() ||
+          owner == null ||
+          structure == null ||
+          !structure.showForYou) {
+        return;
+      }
 
       final series = await _homeService.fetchForYou();
-      if (!_isCurrentRailsGeneration(generation)) return;
+      if (!current()) return;
       setState(() {
+        _previewOwner = owner;
         _forYou = series;
         _showForYou = true;
         _loadingForYou = false;
       });
     } catch (error) {
       _logger.warning('For-you load failed (${error.runtimeType})');
-      if (!_isCurrentRailsGeneration(generation)) return;
-      setState(() {
-        _loadingForYou = false;
-      });
+      if (current()) setState(() => _loadingForYou = false);
     }
   }
 
@@ -425,8 +492,17 @@ class _HomeScreenState extends State<HomeScreen> {
                           if (_showForYou)
                             HomeRail(
                               key: const ValueKey('home-for-you-rail'),
-                              title: l10n.translate('for_you'),
-                              series: _forYou,
+                              title: l10n.translate('recommendations_for_you'),
+                              onViewAll: () => Navigator.of(context).push(
+                                AppTransitions.slideUp(
+                                  RecommendationsScreen(
+                                    service: _homeService,
+                                    preview: _safePreview,
+                                    previewOwner: _previewOwner,
+                                  ),
+                                ),
+                              ),
+                              series: _safePreview,
                               loading: _loadingForYou && _forYou.isEmpty,
                             ),
                           for (final genre in _topGenres)
