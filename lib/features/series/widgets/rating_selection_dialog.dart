@@ -283,15 +283,14 @@ class _RatingSelectionDialogState extends State<RatingSelectionDialog>
     );
     if (!widget.mobileSheet) return content();
     return guardEditorDismissal(
-      GuardedDraggableSheet(
-        openExtent: .60,
-        dismissExtent: .30,
+      GuardedDraggableSheet.compact(
         canDrag: () => !exitLocked,
         onDismiss: requestEditorDismissal,
         builder: (_, scroll, handle) => Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             ?handle,
-            Expanded(child: content(scroll)),
+            Flexible(child: content(scroll)),
           ],
         ),
       ),

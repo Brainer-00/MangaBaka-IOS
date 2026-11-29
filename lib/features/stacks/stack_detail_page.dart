@@ -1,15 +1,6 @@
 part of 'stack_ui.dart';
 
-enum _StackSort {
-  first('stack_sort_first'),
-  last('stack_sort_last'),
-  highest('stack_sort_highest'),
-  lowest('stack_sort_lowest'),
-  status('stack_sort_status');
-
-  const _StackSort(this.label);
-  final String label;
-}
+enum _StackSort { first, last, highest, lowest, status }
 
 class _StackDetailPage extends StatefulWidget {
   const _StackDetailPage(this.controller, this.access, this.summary);
@@ -701,7 +692,12 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                               if (canShow)
                                 if (detail?.description case final text?)
                                   if (text.isNotEmpty)
-                                    LibraryNotePreview(data: text),
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 10,
+                                      ),
+                                      child: LibraryNotePreview(data: text),
+                                    ),
                               if (showSummary &&
                                   stack.spoiler &&
                                   !_showSpoilers &&
@@ -719,12 +715,16 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                 ),
                               if (access != null && detail != null) ...[
                                 if (_inSelection)
-                                  _selectionActions(
-                                    access,
-                                    detail,
-                                    selectable,
-                                    selected,
-                                    librarySelection ? canAdd : canEdit,
+                                  _actionRow(
+                                    _selectionActions(
+                                      access,
+                                      detail,
+                                      selectable,
+                                      selected,
+                                      librarySelection ? canAdd : canEdit,
+                                    ),
+                                    sortable:
+                                        canShow && detail.entries.isNotEmpty,
                                   )
                                 else ...[
                                   if (!_controller.canWrite)
@@ -802,9 +802,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           Text(
             _count('stack_save_count', viewer?.saveCount ?? stack.saveCount),
           ),
-          Text(
-            _count('stack_vote_count', viewer?.voteCount ?? stack.voteCount),
-          ),
+          if (_owned || viewer == null)
+            Text(
+              _count('stack_vote_count', viewer?.voteCount ?? stack.voteCount),
+            ),
           if (eligible.isNotEmpty &&
               eligible.every((entry) => _status(entry.id) != null))
             Text(
@@ -922,33 +923,85 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _statusError == null &&
         !_controller.isDetailStale(_id) &&
         !uncertain;
-    Widget button(StackAction action, String label) => OutlinedButton(
-      onPressed: enabled ? () => _change(access, stack, viewer, action) : null,
-      child: Text(_t(label)),
+    final colors = context.colors;
+    Widget button({
+      required StackAction action,
+      required String description,
+      required String label,
+      required IconData icon,
+      required bool selected,
+    }) => Tooltip(
+      message: description,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: description,
+        selected: selected,
+        child: OutlinedButton.icon(
+          onPressed: enabled
+              ? () => _change(access, stack, viewer, action)
+              : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            foregroundColor: selected ? colors.onAccent : colors.text,
+            backgroundColor: selected ? colors.accent : colors.surface,
+            disabledBackgroundColor: colors.surfaceRaised,
+            disabledForegroundColor: colors.textMuted,
+            side: BorderSide(
+              color: selected && enabled
+                  ? colors.accentForeground
+                  : colors.border,
+            ),
+          ),
+          icon: ExcludeSemantics(child: Icon(icon, size: 20)),
+          label: ExcludeSemantics(child: Text(label)),
+        ),
+      ),
     );
     return Wrap(
       spacing: 8,
       runSpacing: 6,
       children: [
         button(
-          viewer.saved ? StackAction.unsave : StackAction.save,
-          viewer.followed
-              ? 'stack_unsave_and_unfollow'
-              : viewer.saved
-              ? 'stack_unsave'
-              : 'save',
+          action: viewer.voted ? StackAction.unvote : StackAction.vote,
+          description:
+              "${_t(viewer.voted ? 'stack_unvote' : 'stack_vote')} · ${_count('stack_vote_count', viewer.voteCount)}",
+          label: '${viewer.voteCount}',
+          icon: Icons.arrow_upward_rounded,
+          selected: viewer.voted,
         ),
         button(
-          viewer.followed ? StackAction.unfollow : StackAction.follow,
-          viewer.followed
-              ? 'stack_unfollow'
-              : viewer.saved
-              ? 'stack_follow'
-              : 'stack_follow_and_save',
+          action: viewer.saved ? StackAction.unsave : StackAction.save,
+          description: _t(
+            viewer.followed
+                ? 'stack_unsave_and_unfollow'
+                : viewer.saved
+                ? 'stack_unsave'
+                : 'save',
+          ),
+          label: _t(viewer.saved ? 'stack_saved' : 'save'),
+          icon: viewer.saved
+              ? Icons.bookmark_rounded
+              : Icons.bookmark_border_rounded,
+          selected: viewer.saved,
         ),
         button(
-          viewer.voted ? StackAction.unvote : StackAction.vote,
-          viewer.voted ? 'stack_unvote' : 'stack_vote',
+          action: viewer.followed ? StackAction.unfollow : StackAction.follow,
+          description: _t(
+            viewer.followed
+                ? 'stack_unfollow'
+                : viewer.saved
+                ? 'stack_follow'
+                : 'stack_follow_and_save',
+          ),
+          label: _t(viewer.followed ? 'stack_following' : 'stack_follow'),
+          icon: viewer.followed
+              ? Icons.notifications_rounded
+              : Icons.notifications_none_rounded,
+          selected: viewer.followed,
         ),
         if (uncertain)
           _StackNotice(_t('stack_outcome_uncertain'), retry: _refresh),
@@ -963,57 +1016,61 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     required bool canEdit,
     required bool canAdd,
     required bool canShow,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (canShow)
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (canEdit && selectable.isNotEmpty)
-              OutlinedButton(
-                onPressed: () => setState(() => _selecting = true),
-                child: Text(_t('stack_select')),
-              ),
-            if (_libraryWritable && detail.entries.isNotEmpty)
-              FilledButton.tonal(
-                onPressed: canAdd
-                    ? () => setState(() => _addingLibrary = true)
-                    : null,
-                child: Text(_t('stack_add_to_library')),
-              ),
-            if (detail.entries.isNotEmpty)
-              PopupMenuButton<_StackSort>(
-                tooltip: _t('stack_sort'),
-                icon: const Icon(Icons.sort),
-                onSelected: (value) => setState(() => _sort = value),
-                itemBuilder: (_) => [
-                  for (final sort in _StackSort.values)
-                    CheckedPopupMenuItem(
-                      value: sort,
-                      checked: sort == _sort,
-                      child: Text(_t(sort.label)),
-                    ),
-                ],
-              ),
-          ],
-        ),
-      if (canEdit)
-        if (detail.entries.isEmpty)
-          FilledButton.tonalIcon(
-            onPressed: () => _edit(access, detail, add: true),
-            icon: const Icon(Icons.add),
-            label: Text(_t('stack_add_series')),
-          )
-        else
-          TextButton.icon(
-            onPressed: () => _edit(access, detail, add: true),
-            icon: const Icon(Icons.add),
-            label: Text(_t('stack_add_series')),
+  }) {
+    if (detail.entries.isEmpty) {
+      return canEdit
+          ? FilledButton.tonalIcon(
+              onPressed: () => _edit(access, detail, add: true),
+              icon: const Icon(Icons.add),
+              label: Text(_t('stack_add_series')),
+            )
+          : const SizedBox.shrink();
+    }
+    if (!canShow && !canEdit) return const SizedBox.shrink();
+    return _actionRow(
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (canShow && canEdit && selectable.isNotEmpty)
+            OutlinedButton(
+              onPressed: () => setState(() => _selecting = true),
+              child: Text(_t('stack_select')),
+            ),
+          if (canShow && _libraryWritable)
+            FilledButton.tonal(
+              onPressed: canAdd
+                  ? () => setState(() => _addingLibrary = true)
+                  : null,
+              child: Text(_t('stack_add_to_library')),
+            ),
+          if (canEdit)
+            TextButton.icon(
+              onPressed: () => _edit(access, detail, add: true),
+              icon: const Icon(Icons.add),
+              label: Text(_t('stack_add_series')),
+            ),
+        ],
+      ),
+      sortable: canShow,
+    );
+  }
+
+  Widget _actionRow(Widget actions, {required bool sortable}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(child: actions),
+        if (sortable)
+          _StackSortMenu(
+            value: _sort,
+            onChanged: (sort) => setState(() => _sort = sort),
           ),
-    ],
+      ],
+    ),
   );
 
   Widget _selectionActions(
@@ -1300,6 +1357,173 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _StackSortMenu extends StatefulWidget {
+  const _StackSortMenu({required this.value, required this.onChanged});
+
+  final _StackSort value;
+  final ValueChanged<_StackSort> onChanged;
+
+  @override
+  State<_StackSortMenu> createState() => _StackSortMenuState();
+}
+
+class _StackSortMenuState extends State<_StackSortMenu> {
+  final _anchorFocus = FocusNode();
+  final _menu = MenuController();
+
+  @override
+  void dispose() {
+    _anchorFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final media = MediaQuery.of(context);
+    final width = math.min(
+      324.0,
+      math.max(0.0, media.size.width - media.padding.horizontal - 32),
+    );
+    final availableHeight =
+        media.size.height - media.padding.vertical - media.viewInsets.bottom;
+    final stacked = width < 282 || media.textScaler.scale(14) > 18;
+    void choose(MenuController controller, _StackSort value) {
+      controller.close();
+      widget.onChanged(value);
+      _anchorFocus.requestFocus();
+    }
+
+    return MenuAnchor(
+      controller: _menu,
+      consumeOutsideTap: true,
+      childFocusNode: _anchorFocus,
+      alignmentOffset: Offset(-width, 6),
+      style: MenuStyle(
+        alignment: AlignmentDirectional.bottomEnd,
+        backgroundColor: WidgetStatePropertyAll(colors.surface),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        minimumSize: WidgetStatePropertyAll(Size(width, 0)),
+        maximumSize: WidgetStatePropertyAll(
+          Size(width, math.max(0.0, math.min(420.0, availableHeight - 24))),
+        ),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(12)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: colors.border),
+          ),
+        ),
+      ),
+      menuChildren: [
+        Builder(
+          builder: (context) {
+            final menu = _menu;
+            Widget group(String label, _StackSort first, _StackSort last) {
+              final heading = Text(_t(label));
+              final choices = SegmentedButton<_StackSort>(
+                direction: stacked ? Axis.vertical : Axis.horizontal,
+                expandedInsets: stacked ? null : EdgeInsets.zero,
+                emptySelectionAllowed: true,
+                showSelectedIcon: false,
+                selected: {
+                  if (widget.value == first || widget.value == last)
+                    widget.value,
+                },
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: colors.accent,
+                  selectedForegroundColor: colors.onAccent,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 6,
+                  ),
+                ),
+                segments: [
+                  for (final sort in [first, last])
+                    ButtonSegment(
+                      value: sort,
+                      label: Text(
+                        _t('stack_sort_option_${sort.name}'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                ],
+                onSelectionChanged: (selection) =>
+                    choose(menu, selection.firstOrNull ?? widget.value),
+              );
+              return Semantics(
+                label: _t(label),
+                container: true,
+                child: stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: [heading, choices],
+                      )
+                    : Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(flex: 2, child: heading),
+                          Expanded(flex: 3, child: choices),
+                        ],
+                      ),
+              );
+            }
+
+            final statusSelected = widget.value == _StackSort.status;
+            return SizedBox(
+              width: math.max(0.0, width - 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      _t('stack_sort_by'),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  group('stack_sort_order', _StackSort.first, _StackSort.last),
+                  group(
+                    'stack_sort_rating',
+                    _StackSort.highest,
+                    _StackSort.lowest,
+                  ),
+                  Semantics(
+                    selected: statusSelected,
+                    child: MenuItemButton(
+                      onPressed: () => choose(menu, _StackSort.status),
+                      trailingIcon: statusSelected
+                          ? const Icon(Icons.check, size: 18)
+                          : null,
+                      style: statusSelected
+                          ? TextButton.styleFrom(
+                              backgroundColor: colors.accent,
+                              foregroundColor: colors.onAccent,
+                            )
+                          : null,
+                      child: Text(_t('stack_sort_status')),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+      builder: (context, menu, _) => IconButton(
+        focusNode: _anchorFocus,
+        tooltip: _t('stack_sort'),
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        icon: const Icon(Icons.sort),
       ),
     );
   }

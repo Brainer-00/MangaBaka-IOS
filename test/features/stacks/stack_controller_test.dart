@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -25,6 +26,7 @@ import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
+import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends ProfileAuthService {
@@ -1251,6 +1253,7 @@ void main() {
     Size size = const Size(430, 1200),
     double scale = 1,
     bool showSearch = false,
+    TargetPlatform? platform,
   }) async {
     await tester.runAsync(loadStrings);
     final search = CollectionHeaderSearch();
@@ -1260,7 +1263,10 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
+        theme: AppTheme.build(
+          showTooltips: true,
+          palette: EirenYuPalette.dark,
+        ).copyWith(platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -1464,6 +1470,8 @@ void main() {
                 : _response(detail),
           _ => null,
         };
+        getIt.registerSingleton<ProfileAuthService>(auth);
+        addTearDown(() => getIt.unregister<ProfileAuthService>());
         await mountOverview(tester);
         await tester.tap(find.text('Manga from the 1970s'));
         await tester.pumpAndSettle();
@@ -1483,17 +1491,47 @@ void main() {
             expect(tester.widget<FilledButton>(add).onPressed, isNull);
             return;
           }
-          expect(find.text('Not in Library 1'), findsOneWidget);
-          await tester.tap(find.byTooltip('Sort Stack series'));
+          await SettingsManager().setShowLibraryProgress(true);
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.ancestor(
-              of: find.text('Series rating: Highest'),
-              matching: find.byWidgetPredicate(
-                (widget) => widget is CheckedPopupMenuItem,
-              ),
-            ),
+          final badge = find.text('Ch. 3');
+          await tester.ensureVisible(badge);
+          await tester.tap(badge);
+          await tester.pumpAndSettle();
+          expect(find.byType(ProgressUpdateDialog), findsOneWidget);
+          expect(
+            tester
+                .widget<GuardedDraggableSheet>(
+                  find.byType(GuardedDraggableSheet),
+                )
+                .fitContent,
+            isTrue,
           );
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.text('Not in Library 1'), findsOneWidget);
+          final sort = find.byTooltip('Sort Stack series');
+          expect(
+            tester.getTopRight(find.widgetWithIcon(IconButton, Icons.sort)).dx,
+            430 - 16,
+          );
+          expect(tester.getCenter(add).dx, lessThan(tester.getCenter(sort).dx));
+          await tester.tap(sort);
+          await tester.pumpAndSettle();
+          expect(find.text('Sort by'), findsOneWidget);
+          expect(find.text('Stack order'), findsOneWidget);
+          expect(find.text('Series rating'), findsOneWidget);
+          final groups = find.byWidgetPredicate(
+            (widget) => widget is SegmentedButton,
+          );
+          final defaultOrder = tester.widget<SegmentedButton>(groups.first);
+          expect(defaultOrder.selected.single.toString(), endsWith('.first'));
+          expect(
+            defaultOrder.style!.backgroundColor!.resolve({
+              WidgetState.selected,
+            }),
+            EirenYuPalette.dark.accent,
+          );
+          await tester.tap(find.text('Highest'));
           await tester.pumpAndSettle();
           expect(
             tester.getTopLeft(find.text('Eligible title')).dx,
@@ -1505,6 +1543,19 @@ void main() {
             11,
             null,
           ]);
+          await tester.tap(sort);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<SegmentedButton>(groups.last)
+                .selected
+                .single
+                .toString(),
+            endsWith('.highest'),
+          );
+          await tester.tapAt(const Offset(8, 90));
+          await tester.pumpAndSettle();
+          expect(find.text('Sort by'), findsNothing);
           await tester.tap(find.widgetWithText(FilterChip, 'Not in Library 1'));
           await tester.pumpAndSettle();
           expect(find.text('Stack member'), findsNothing);
@@ -1733,6 +1784,210 @@ void main() {
     },
   );
 
+  testWidgets(
+    'trailing sort opens a bounded scrollable menu at large text sizes',
+    (tester) async {
+      serverState = StackRelationship.saved;
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks/saved' => _page([_stack()]),
+        '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/stacks/1' => _response(_publicDetail(description: '')),
+        _ => null,
+      };
+      await mountOverview(tester, size: const Size(320, 650), scale: 2);
+      final overviewTitle = find.text('Manga from the 1970s');
+      await tester.ensureVisible(overviewTitle);
+      await tester.tap(overviewTitle);
+      await tester.pumpAndSettle();
+      final sort = find.byTooltip('Sort Stack series');
+      await tester.ensureVisible(sort);
+      final icon = find.widgetWithIcon(IconButton, Icons.sort);
+      expect(tester.getTopRight(icon).dx, 304);
+      tester.widget<IconButton>(icon).focusNode!.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final title = find.text('Sort by');
+      expect(title, findsOneWidget);
+      final groups = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      expect(
+        tester.widget<SegmentedButton>(groups.first).direction,
+        Axis.vertical,
+      );
+      final status = find.widgetWithText(MenuItemButton, 'My Status');
+      await tester.ensureVisible(status);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(status).overlaps(const Rect.fromLTWH(0, 0, 320, 650)),
+        isTrue,
+      );
+      await tester.tap(status);
+      await tester.pumpAndSettle();
+      expect(title, findsNothing);
+      expect(controller.detail(1)!.entries.single.rank, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final outcome in ['save', 'discard', 'grant']) {
+    testWidgets('iOS handles reorder the editor draft ($outcome)', (
+      tester,
+    ) async {
+      final count = outcome == 'save' ? 24 : 4;
+      final summary = _stack(
+        owner: 'reader',
+        visibility: 'draft',
+        count: count,
+      );
+      final entries = <StackJson>[
+        for (var id = 1; id <= count; id++)
+          {
+            'rank': id,
+            'series_id': id,
+            'issue': null,
+            'note': 'Note for $id',
+            'series': {
+              'id': id,
+              'state': 'active',
+              'content_rating': 'safe',
+              'title': 'Entry title $id',
+            },
+          },
+      ];
+      final detail = {
+        ...summary,
+        'description': null,
+        'is_comments_enabled': true,
+        'token': 'original-revision',
+        'is_spoiler_locked': false,
+        'min_content_rating': null,
+        'entries': entries,
+      };
+      List<dynamic>? submitted;
+      intercept = (request) async {
+        if (request.url.path == '/v2/my/stacks/1' && request.method == 'PUT') {
+          final payload = jsonDecode(request.body) as StackJson;
+          expectSync(payload['token'], 'original-revision');
+          submitted = payload['entries'] as List;
+          return _response({
+            ...detail,
+            'token': 'saved-revision',
+            'entries': [
+              for (final (index, item) in submitted!.indexed)
+                {...entries[(item['series_id'] as int) - 1], 'rank': index + 1},
+            ],
+          });
+        }
+        return switch (request.url.path) {
+          '/v2/my/stacks' => _page([summary]),
+          '/v2/my/stacks/saved' || '/v2/my/stacks/followed' => _page([]),
+          '/v2/my/stacks/1' => _response(detail),
+          _ => null,
+        };
+      };
+      await mountOverview(
+        tester,
+        size: const Size(390, 760),
+        platform: TargetPlatform.iOS,
+      );
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit stack'));
+      await tester.pumpAndSettle();
+
+      final editor = find.byType(ReorderableListView);
+      final scrollable = find
+          .descendant(of: editor, matching: find.byType(Scrollable))
+          .first;
+      final first = find.byKey(const ValueKey('stack_drag_1'));
+      await tester.scrollUntilVisible(first, 230, scrollable: scrollable);
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(first), const Size(48, 48));
+      final position = tester.state<ScrollableState>(scrollable).position;
+      final initialOffset = position.pixels;
+      final gesture = await tester.startGesture(tester.getCenter(first));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 28));
+      await tester.pump(const Duration(milliseconds: 100));
+      if (outcome == 'grant') {
+        auth.replaceGrant(read: false, write: false);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(first, findsNothing);
+        expect(
+          find.text(
+            'Stack permissions changed. Close this window and try again.',
+          ),
+          findsOneWidget,
+        );
+        expect(requests.where((request) => request.method == 'PUT'), isEmpty);
+        return;
+      }
+      final edge = tester.getBottomLeft(scrollable).dy - 12;
+      await gesture.moveTo(
+        Offset(tester.getCenter(find.byType(GuardedDraggableSheet)).dx, edge),
+      );
+      for (var step = 0; step < 24; step++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      if (outcome == 'save') {
+        expect(position.pixels, greaterThan(initialOffset + 180));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(requests.where((request) => request.method == 'PUT'), isEmpty);
+      expect(find.byType(ReorderableListView), findsOneWidget);
+      if (outcome == 'discard') {
+        final originalSecond = find.widgetWithText(ListTile, 'Entry title 2');
+        await tester.scrollUntilVisible(
+          originalSecond,
+          -130,
+          scrollable: scrollable,
+        );
+        expect(
+          find.descendant(of: originalSecond, matching: find.text('#1')),
+          findsOneWidget,
+        );
+        final handle = find.byKey(const ValueKey('editor_sheet_drag_handle'));
+        await tester.drag(handle, const Offset(0, 400));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(controller.detail(1)!.entries.first.id, 1);
+        expect(submitted, isNull);
+      } else {
+        final save = find.widgetWithText(FilledButton, 'Save');
+        await tester.scrollUntilVisible(save, 280, scrollable: scrollable);
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        final order = submitted!
+            .map((entry) => entry['series_id'] as int)
+            .toList();
+        expect(order.first, 2);
+        expect(order.indexOf(1), greaterThan(4));
+        expect(
+          submitted,
+          containsAll([
+            for (final id in order) {'series_id': id, 'note': 'Note for $id'},
+          ]),
+        );
+        expect(controller.detail(1)!.revision, 'saved-revision');
+        expect(
+          requests.where((request) => request.method == 'PUT'),
+          hasLength(1),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final invalidation in ['denied', 'grant replaced', 'signed out']) {
     testWidgets(
       'open entry note hides content when access changes ($invalidation)',
@@ -1846,7 +2101,7 @@ void main() {
         '/v2/my/stacks/status' => _response([
           for (final id in request.url.queryParametersAll['id']!)
             if (id == '1')
-              _status(serverState)
+              {..._status(serverState), 'vote_count': 12}
             else
               {..._status(StackRelationship.none), 'id': 2},
         ]),
@@ -1887,9 +2142,17 @@ void main() {
     expect(find.text('Manga from the 1970s'), findsNWidgets(2));
     await tester.tap(find.text('Manga from the 1970s').first);
     await tester.pumpAndSettle();
-    expect(find.text('Unfollow'), findsOneWidget);
+    expect(find.byTooltip('Unfollow'), findsOneWidget);
+    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_rounded), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.byTooltip('Vote · 12 votes'), findsOneWidget);
+    expect(find.text('12 votes'), findsNothing);
     expect(find.byTooltip('Edit stack'), findsNothing);
-    await tester.tap(find.text('Unsave and unfollow'));
+    await tester.tap(find.byTooltip('Unsave and unfollow'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
@@ -1900,7 +2163,8 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Unsave and unfollow'));
     await tester.pumpAndSettle();
     expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Follow and save'), findsOneWidget);
+    expect(find.text('Follow'), findsOneWidget);
+    expect(find.byTooltip('Follow and save'), findsOneWidget);
     expect(
       requests.where((request) => request.method == 'DELETE'),
       hasLength(1),

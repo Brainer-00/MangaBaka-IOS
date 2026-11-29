@@ -102,6 +102,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
       child: SingleChildScrollView(
         controller: scroll,
         physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,7 +118,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
                   ),
                 ),
               ),
-            const SizedBox(height: 24),
+            SizedBox(height: widget.mobileSheet ? 4 : 24),
             Row(
               children: [
                 Container(
@@ -167,51 +168,62 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
               ],
             ),
             const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.background,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border, width: 1.5),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _IconButton(
-                    icon: Icons.remove,
-                    onPressed: () => _updateValue((_currentValue ?? 0) - 1),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      enabled: !_isSubmitting,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      style: AppTypography.display(
-                        color: colors.text,
-                        fontSize: 22,
-                      ),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        isDense: true,
-                      ),
-                      onChanged: (value) {
-                        final parsed = int.tryParse(value);
-                        setState(() => _currentValue = parsed);
-                      },
+            TextFieldTapRegion(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.background,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: colors.border, width: 1.5),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _IconButton(
+                      icon: Icons.remove,
+                      onPressed: () => _updateValue((_currentValue ?? 0) - 1),
                     ),
-                  ),
-                  _IconButton(
-                    icon: Icons.add,
-                    onPressed: () => _updateValue((_currentValue ?? 0) + 1),
-                  ),
-                ],
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        enabled: !_isSubmitting,
+                        keyboardType: TextInputType.number,
+                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        textAlign: TextAlign.center,
+                        style: AppTypography.display(
+                          color: colors.text,
+                          fontSize: 22,
+                        ),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                        onChanged: (value) {
+                          final parsed = int.tryParse(value);
+                          setState(() => _currentValue = parsed);
+                        },
+                      ),
+                    ),
+                    _IconButton(
+                      icon: Icons.add,
+                      onPressed: () => _updateValue((_currentValue ?? 0) + 1),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 12,
+              overflowSpacing: 8,
               children: [
                 TextButton(
                   onPressed: _isSubmitting ? null : requestEditorDismissal,
@@ -229,7 +241,6 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
                 FilledButton(
                   onPressed: _isSubmitting || _currentValue == null
                       ? null
@@ -277,15 +288,14 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
     );
     return guardEditorDismissal(
       widget.mobileSheet
-          ? GuardedDraggableSheet(
-              openExtent: .56,
-              dismissExtent: .28,
+          ? GuardedDraggableSheet.compact(
               canDrag: () => !exitLocked,
               onDismiss: requestEditorDismissal,
               builder: (_, scroll, handle) => Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   ?handle,
-                  Expanded(child: content(scroll)),
+                  Flexible(child: content(scroll)),
                 ],
               ),
             )

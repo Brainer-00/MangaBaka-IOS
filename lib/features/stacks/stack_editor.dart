@@ -310,6 +310,8 @@ class _StackEditorState extends State<_StackEditor>
   int _searchVersion = 0;
   bool _searching = false;
   bool _saving = false;
+  int? _dragIndex;
+  bool get _reordering => _dragIndex != null;
   bool _edited = false;
   bool _refreshRequired = false;
   String? _type;
@@ -354,7 +356,7 @@ class _StackEditorState extends State<_StackEditor>
                 !_controller.busy(widget.base!.summary.id));
 
   @override
-  bool get exitLocked => _saving && _live;
+  bool get exitLocked => (_saving && _live) || (_reordering && _enabled);
   @override
   bool get hasPendingEdits =>
       _live &&
@@ -540,6 +542,61 @@ class _StackEditorState extends State<_StackEditor>
     builder: (context, _) {
       final draft = _draft;
       final enabled = _enabled;
+      final form = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            _t(draft == null ? 'stack_create_title' : 'stack_edit'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (draft != null && _adding) ..._catalogue(draft, enabled),
+          TextField(
+            controller: _titleField,
+            enabled: enabled,
+            decoration: _stackField('stack_title'),
+          ),
+          if (draft == null) Text(_t('stack_create_help')),
+          if (draft != null) ..._fields(draft, enabled),
+        ],
+      );
+      final actions = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (_errorText case final error?)
+            Text(error, style: TextStyle(color: context.colors.error)),
+          if (_saving) const LinearProgressIndicator(),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: exitLocked ? null : requestEditorDismissal,
+                child: Text(_t('cancel')),
+              ),
+              FilledButton(
+                onPressed: enabled && !_reordering ? _save : null,
+                child: Text(_t(draft == null ? 'stack_create' : 'save')),
+              ),
+            ],
+          ),
+          if (draft != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: context.colors.error,
+                ),
+                onPressed: enabled && !_reordering ? _delete : null,
+                icon: const Icon(Icons.delete_outline),
+                label: Text(_t('stack_delete')),
+              ),
+            ),
+        ],
+      );
       return guardEditorDismissal(
         _editorSheet(
           context,
@@ -548,82 +605,65 @@ class _StackEditorState extends State<_StackEditor>
           dismiss: requestEditorDismissal,
           body: (scroll) => SafeArea(
             top: false,
-            child: SingleChildScrollView(
-              controller: scroll,
-              physics: draft == null
-                  ? const ClampingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    )
-                  : const AlwaysScrollableScrollPhysics(),
-              padding: _stackEditorInsets,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: !_live
-                  ? _StackNotice(
-                      _t(_inactiveMessage),
-                      retry: requestEditorDismissal,
-                      label: 'close',
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        Text(
-                          _t(
-                            draft == null ? 'stack_create_title' : 'stack_edit',
-                          ),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        if (draft != null && _adding)
-                          ..._catalogue(draft, enabled),
-                        TextField(
-                          controller: _titleField,
-                          enabled: enabled,
-                          decoration: _stackField('stack_title'),
-                        ),
-                        if (draft == null) Text(_t('stack_create_help')),
-                        if (draft != null) ..._fields(draft, enabled),
-                        if (_errorText case final error?)
-                          Text(
-                            error,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        if (_saving) const LinearProgressIndicator(),
-                        OverflowBar(
-                          alignment: MainAxisAlignment.end,
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: exitLocked
-                                  ? null
-                                  : requestEditorDismissal,
-                              child: Text(_t('cancel')),
-                            ),
-                            FilledButton(
-                              onPressed: enabled ? _save : null,
-                              child: Text(
-                                _t(draft == null ? 'stack_create' : 'save'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (draft != null)
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: context.colors.error,
-                              ),
-                              onPressed: enabled ? _delete : null,
-                              icon: const Icon(Icons.delete_outline),
-                              label: Text(_t('stack_delete')),
-                            ),
-                          ),
-                      ],
+            child: _live && draft != null
+                ? Listener(
+                    onPointerCancel: (_) {
+                      if (_reordering) setState(() => _dragIndex = null);
+                    },
+                    child: ReorderableListView.builder(
+                      scrollController: scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: _stackEditorInsets,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      buildDefaultDragHandles: false,
+                      header: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: form,
+                      ),
+                      footer: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: actions,
+                      ),
+                      itemCount: draft.entries.length,
+                      onReorderStart: (index) =>
+                          setState(() => _dragIndex = index),
+                      onReorderEnd: (insertion) {
+                        final start = _dragIndex;
+                        if (start != null &&
+                            (insertion == start || insertion == start + 1)) {
+                          setState(() => _dragIndex = null);
+                        }
+                      },
+                      onReorderItem: (from, to) {
+                        setState(() => _dragIndex = null);
+                        _move(from, to);
+                      },
+                      itemBuilder: (context, index) =>
+                          _entryMenu(index, draft.entries[index], enabled),
                     ),
-            ),
+                  )
+                : SingleChildScrollView(
+                    controller: scroll,
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: _stackEditorInsets,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: !_live
+                        ? _StackNotice(
+                            _t(_inactiveMessage),
+                            retry: requestEditorDismissal,
+                            label: 'close',
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 12,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [form, actions],
+                          ),
+                  ),
           ),
         ),
       );
@@ -826,17 +866,6 @@ class _StackEditorState extends State<_StackEditor>
         icon: const Icon(Icons.add),
         label: Text(_t('stack_add_series')),
       ),
-    if (draft.entries.isNotEmpty)
-      ReorderableListView.builder(
-        shrinkWrap: true,
-        primary: false,
-        physics: const NeverScrollableScrollPhysics(),
-        buildDefaultDragHandles: false,
-        itemCount: draft.entries.length,
-        onReorderItem: _move,
-        itemBuilder: (context, index) =>
-            _entryMenu(index, draft.entries[index], enabled),
-      ),
   ];
 
   Widget _entryMenu(int index, StackEntry entry, bool enabled) => ListTile(
@@ -846,22 +875,7 @@ class _StackEditorState extends State<_StackEditor>
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
-        if (enabled)
-          ReorderableDragStartListener(
-            index: index,
-            child: Tooltip(
-              message: _t('stack_reorder'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                  horizontal: 4,
-                ),
-                child: Text('#${index + 1}'),
-              ),
-            ),
-          )
-        else
-          Text('#${index + 1}'),
+        Text('#${index + 1}'),
         _seriesThumbnail(context, _showStackCovers ? entry.series : null),
       ],
     ),
@@ -872,33 +886,52 @@ class _StackEditorState extends State<_StackEditor>
           ? _t('stack_series_hidden')
           : _title(entry.series!),
     ),
-    trailing: PopupMenuButton<String>(
-      enabled: enabled,
-      onSelected: (action) {
-        switch (action) {
-          case 'note':
-            unawaited(_note(index));
-          case 'up':
-            _move(index, index - 1);
-          case 'down':
-            _move(index, index + 1);
-          case 'remove':
-            _change(() => _draft!.entries.removeAt(index));
-        }
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(value: 'note', child: Text(_t('stack_entry_note'))),
-        PopupMenuItem(
-          value: 'up',
-          enabled: index > 0,
-          child: Text(_t('stack_move_up')),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 48,
+          child: enabled
+              ? ReorderableDragStartListener(
+                  key: ValueKey('stack_drag_${entry.id}'),
+                  index: index,
+                  child: Tooltip(
+                    message: _t('stack_reorder'),
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: const Center(child: Icon(Icons.drag_handle)),
+                  ),
+                )
+              : Icon(Icons.drag_handle, color: context.colors.textMuted),
         ),
-        PopupMenuItem(
-          value: 'down',
-          enabled: index < _draft!.entries.length - 1,
-          child: Text(_t('stack_move_down')),
+        PopupMenuButton<String>(
+          enabled: enabled && !_reordering,
+          onSelected: (action) {
+            switch (action) {
+              case 'note':
+                unawaited(_note(index));
+              case 'up':
+                _move(index, index - 1);
+              case 'down':
+                _move(index, index + 1);
+              case 'remove':
+                _change(() => _draft!.entries.removeAt(index));
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'note', child: Text(_t('stack_entry_note'))),
+            PopupMenuItem(
+              value: 'up',
+              enabled: index > 0,
+              child: Text(_t('stack_move_up')),
+            ),
+            PopupMenuItem(
+              value: 'down',
+              enabled: index < _draft!.entries.length - 1,
+              child: Text(_t('stack_move_down')),
+            ),
+            PopupMenuItem(value: 'remove', child: Text(_t('stack_remove'))),
+          ],
         ),
-        PopupMenuItem(value: 'remove', child: Text(_t('stack_remove'))),
       ],
     ),
   );

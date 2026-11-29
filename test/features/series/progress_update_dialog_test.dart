@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
+import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
@@ -472,6 +473,96 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('Update'));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final form in ['chapters', 'volumes', 'rating']) {
+    testWidgets('$form mobile sheet fits content and scrolls above insets', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scale = ValueNotifier(1.0);
+      addTearDown(scale.dispose);
+      final submitted = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          builder: (context, child) => ValueListenableBuilder<double>(
+            valueListenable: scale,
+            builder: (context, value, _) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(value)),
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  useSafeArea: true,
+                  isScrollControlled: true,
+                  enableDrag: false,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => Padding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: form == 'rating'
+                        ? RatingSelectionDialog(
+                            mobileSheet: true,
+                            initialRating: 40,
+                            onRatingChanged: (value) async {
+                              submitted.add(value);
+                              return LibrarySaveOutcome.saved;
+                            },
+                          )
+                        : ProgressUpdateDialog(
+                            mobileSheet: true,
+                            initialValue: 2,
+                            title: 'Update $form',
+                            maxValue: '12',
+                            onUpdate: (value) async => submitted.add(value),
+                          ),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(GuardedDraggableSheet);
+      expect(tester.widget<GuardedDraggableSheet>(sheet).fitContent, isTrue);
+      expect(tester.getSize(sheet).height, lessThan(385));
+      expect(tester.getBottomRight(sheet).dy, 844);
+      final handle = find.byKey(const ValueKey('editor_sheet_drag_handle'));
+      expect(tester.getCenter(handle).dx, closeTo(195, 1));
+
+      if (form == 'rating') {
+        tester.widget<Slider>(find.byType(Slider)).onChanged!(75);
+      } else {
+        await tester.enterText(find.byType(TextField), '7');
+      }
+      scale.value = 2;
+      tester.view.physicalSize = const Size(320, 600);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 345);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomRight(sheet).dy, 255);
+      expect(handle, findsNothing);
+      final submit = find.text(form == 'rating' ? 'Update' : 'Save');
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(submit, warnIfMissed: true);
+      await tester.pumpAndSettle();
+      expect(submitted, [form == 'rating' ? 75 : 7]);
+      expect(sheet, findsNothing);
     });
   }
 }
