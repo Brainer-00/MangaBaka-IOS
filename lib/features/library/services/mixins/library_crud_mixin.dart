@@ -10,10 +10,12 @@ import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
 import 'package:mangabaka_app/core/network/api_client.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/library/constants/library_constants.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
@@ -22,9 +24,15 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 part 'library_collections.dart';
 part 'library_bulk_insert.dart';
 
+final class _LibraryOperation {
+  void Function()? releaseSync;
+  bool needsCatchUp = false;
+}
+
 mixin LibraryCrudMixin on LibraryServiceBase {
   static const int batchLimit = 100;
   static const _collectionsKey = 'collections';
+  static final _operationZoneKey = Object();
   final _tails = <(LibraryCacheLease, String), Future<void>>{};
   final collectionsRevision = ValueNotifier<int>(0);
 
@@ -37,13 +45,23 @@ mixin LibraryCrudMixin on LibraryServiceBase {
   }) async {
     final lease = originalLease ?? requireLease();
     checkLease(lease);
+    final authorization = auth.libraryAuthorizationGeneration;
+    final reservation = _LibraryOperation();
     final keys = seriesIds.toSet().map((id) => (lease, id)).toList();
     final pending = keys.map((key) => _tails[key]).whereType<Future<void>>();
     final ready = Future.wait(pending);
-    final operation = ready.then((_) {
-      checkLease(lease);
-      return action(lease);
-    });
+    final operation = ready.then(
+      (_) => runZoned(
+        () {
+          checkLease(lease);
+          return action(lease);
+        },
+        zoneValues: {
+          LibraryServiceBase.libraryAuthorizationZoneKey: authorization,
+          _operationZoneKey: reservation,
+        },
+      ),
+    );
     final tail = operation.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -56,6 +74,15 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     } finally {
       for (final key in keys) {
         if (identical(_tails[key], tail)) _tails.remove(key);
+      }
+      final release = reservation.releaseSync;
+      if (release != null) {
+        release();
+        if (reservation.needsCatchUp &&
+            identical(currentLease, lease) &&
+            authorization == auth.libraryAuthorizationGeneration) {
+          scheduleMutationCatchUp(lease);
+        }
       }
     }
   }
@@ -81,7 +108,18 @@ mixin LibraryCrudMixin on LibraryServiceBase {
       };
       checkLease(lease);
       final encoded = body == null ? null : jsonEncode(body);
+      final operation = Zone.current[_operationZoneKey] as _LibraryOperation;
+      if (operation.releaseSync == null) {
+        operation.releaseSync = pauseSyncForReconciliation(lease);
+        await owned.invalidateFeedBootstrap(
+          lease,
+          beforeCommit: () => checkLease(lease),
+        );
+      }
+      checkLease(lease);
       beforeSend?.call();
+      final previousWrite = operation.needsCatchUp;
+      operation.needsCatchUp = true;
       final response =
           await (uri != null
                   ? _request(method, url, headers, body: encoded)
@@ -107,6 +145,11 @@ mixin LibraryCrudMixin on LibraryServiceBase {
                 const Duration(seconds: AppConstants.networkTimeoutSeconds),
               );
 
+      operation.needsCatchUp =
+          previousWrite ||
+          (response.statusCode >= 200 && response.statusCode < 300) ||
+          success.contains(response.statusCode) ||
+          response.statusCode >= 500;
       onResponse?.call(response);
       checkLease(lease);
       if (response.statusCode == 401) {
@@ -154,8 +197,11 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     LibraryCacheLease lease,
     Uri uri, {
     int retryLimit = AppConstants.maxRetries,
+    bool public = false,
+    bool recoverForbidden = false,
+    void Function()? checkRun,
   }) async {
-    var token = await tokenFor(lease);
+    var token = public ? null : await tokenFor(lease);
     var recovered = false;
     var retries = 0;
     try {
@@ -165,12 +211,16 @@ mixin LibraryCrudMixin on LibraryServiceBase {
           await rateLimitCoordinator.waitForRetryAdmission();
         }
         checkLease(lease);
+        checkRun?.call();
         final response = await _request('GET', uri, {
-          'Authorization': 'Bearer $token',
+          if (token != null) 'Authorization': 'Bearer $token',
           'User-Agent': LibraryConstants.userAgent,
         }).timeout(const Duration(seconds: AppConstants.networkTimeoutSeconds));
         checkLease(lease);
-        if (response.statusCode == 401) {
+        checkRun?.call();
+        if (token != null &&
+            (response.statusCode == 401 ||
+                (recoverForbidden && response.statusCode == 403))) {
           if (recovered) {
             throw AuthException(
               message: 'Authentication failed',
@@ -200,6 +250,122 @@ mixin LibraryCrudMixin on LibraryServiceBase {
       throw NetworkException(message: 'Network error.', code: 'NETWORK_ERROR');
     } on http.ClientException {
       throw NetworkException(message: 'Network error.', code: 'NETWORK_ERROR');
+    }
+  }
+
+  Future<LibraryChangesPage> fetchChangesPage(
+    LibraryCacheLease lease,
+    String? cursor,
+    void Function() checkRun,
+  ) async {
+    final url = Uri.parse(LibraryConstants.baseUrl).replace(
+      path: '/v2/my/library/changes',
+      queryParameters: {'cursor': ?cursor},
+    );
+    final response = await _read(
+      lease,
+      url,
+      recoverForbidden: true,
+      checkRun: checkRun,
+    );
+    if (response.statusCode == 200) {
+      backendHealth?.reportSuccess();
+      return LibraryChangesPage.decode(response.body, ownerId: lease.owner.id);
+    }
+    if (LibraryChangesPage.isInvalidCursor(
+      response.statusCode,
+      response.body,
+    )) {
+      throw const InvalidLibraryFeedCursor();
+    }
+    throw ApiException(
+      message: 'Library changes request failed',
+      statusCode: response.statusCode,
+    );
+  }
+
+  Future<void> hydrateLibraryCatalogue(
+    LibraryCacheLease lease,
+    void Function() checkRun,
+    DateTime Function() now,
+  ) async {
+    // Limit a poll to ten catalogue requests. Omitted IDs re-enter the
+    // queue after the documented edge cache lifetime.
+    for (var batch = 0; batch < 10; batch++) {
+      try {
+        checkRun();
+        final checkedAt = now();
+        final requested = await owned.pendingCatalogueIds(
+          lease.owner,
+          checkedAt.subtract(const Duration(days: 7)),
+        );
+        if (requested.isEmpty) return;
+        final url = Uri.parse(LibraryConstants.baseUrl).replace(
+          path: '/v2/series/batch',
+          queryParameters: {'id': requested, 'schema': 'full'},
+        );
+        final response = await _read(
+          lease,
+          url,
+          public: true,
+          checkRun: checkRun,
+        );
+        if (response.statusCode != 200) {
+          throw ApiException(
+            message: 'Library catalogue batch failed',
+            statusCode: response.statusCode,
+          );
+        }
+        final data = _editorEnvelope(response)['data'];
+        if (data is! List) {
+          throw const FormatException('Invalid Library catalogue batch');
+        }
+        final returned = <String, (Series, Set<String>)>{};
+        for (final value in data) {
+          if (value is! Map<String, dynamic> ||
+              value['id'] is! int ||
+              !requested.contains('${value['id']}') ||
+              value['state'] != 'active' ||
+              !ContentRatingFilter.all.contains(value['content_rating'])) {
+            throw const FormatException('Invalid Library catalogue record');
+          }
+          // Full v2 lookups return tag objects and relationship edges.
+          final tags = value['tags'];
+          final relationships = value['relationships'];
+          final anime = value['anime'];
+          final series = Series.fromJson({
+            ...value,
+            if (tags is List) ...{
+              'tags': [for (final tag in tags) (tag as Map)['name'] as String],
+              'genres': [
+                for (final tag in tags)
+                  if ((tag as Map)['is_genre'] == true) tag['name'] as String,
+              ],
+            },
+            if (relationships is List)
+              'relationships': {'items': relationships},
+            if (anime is Map) 'has_anime': anime['exists'],
+          });
+          if (returned.containsKey(series.id)) {
+            throw const FormatException('Duplicate Library catalogue record');
+          }
+          returned[series.id] = (series, value.keys.toSet());
+        }
+        await owned.resolveCatalogueBatch(
+          lease,
+          {for (final (series, fields) in returned.values) series: fields},
+          requested.toSet().difference(returned.keys.toSet()),
+          checkedAt,
+          beforeCommit: checkRun,
+        );
+        checkRun();
+        collectionsRevision.value++;
+      } catch (error) {
+        logger.warning(
+          'Library catalogue hydration deferred (${error.runtimeType})',
+        );
+        return;
+      }
     }
   }
 
@@ -297,9 +463,19 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     final listIds = _readMemberships(data);
     final cached = await database.seriesDao.findSeries(seriesId);
     checkLease(lease);
-    final series = cached == null
-        ? await getIt<SeriesService>().fetchSeries(seriesId)
-        : DbToApiMapper.seriesFromDb(cached);
+    Series series;
+    if (cached == null) {
+      try {
+        series = await getIt<SeriesService>().fetchSeries(seriesId);
+      } on ApiException catch (error) {
+        if (error.code != 'NOT_FOUND' && error.code != 'CONTENT_FILTERED') {
+          rethrow;
+        }
+        series = Series.catalogueReference(seriesId);
+      }
+    } else {
+      series = DbToApiMapper.seriesFromDb(cached);
+    }
     checkLease(lease);
     if (series.id != seriesId) {
       throw const FormatException('Invalid Library series metadata');
@@ -310,9 +486,12 @@ mixin LibraryCrudMixin on LibraryServiceBase {
       // before persisting this snapshot through the owned transaction.
       final resume = pauseSyncForReconciliation(lease);
       try {
-        await owned.upsertEntries(lease, [
-          entry,
-        ], beforeCommit: () => checkLease(lease));
+        await owned.upsertEntries(
+          lease,
+          [entry],
+          preserveSeries: true,
+          beforeCommit: () => checkLease(lease),
+        );
         checkLease(lease);
       } finally {
         resume();
@@ -357,14 +536,16 @@ mixin LibraryCrudMixin on LibraryServiceBase {
         series: series,
         note: data['note'] as String?,
         readLink: data['read_link'] as String?,
-        progressChapter: _wholeTrackingValue(data['progress_chapter']),
-        progressVolume: _wholeTrackingValue(data['progress_volume']),
-        numberOfRereads: _wholeTrackingValue(data['number_of_rereads']),
-        rating: _wholeTrackingValue(data['rating']),
+        progressChapter: _trackingValue(data['progress_chapter']),
+        progressVolume: _trackingValue(data['progress_volume']),
+        numberOfRereads: _trackingValue(data['number_of_rereads']),
+        rating: _trackingValue(data['rating']),
         priority: (data['priority'] as num?)?.toDouble(),
         startDate: data['start_date'] as String?,
         finishDate: data['finish_date'] as String?,
         isPrivate: data['is_private'] as bool?,
+        updatedAt: data['updated_at'] as String?,
+        createdAt: data['created_at'] as String?,
         listIds: listIds,
         explicitNullFields: {
           for (final field in data.entries)
@@ -378,22 +559,32 @@ mixin LibraryCrudMixin on LibraryServiceBase {
 
   bool _validEditorId(Object? id) => id is int && id > 0 && id <= 2147483647;
 
-  int? _wholeTrackingValue(Object? value) {
+  num? _trackingValue(Object? value) {
     if (value == null) return null;
-    // The tracking model and Drift columns store whole numbers.
-    if (value is num && value.isFinite && value == value.toInt()) {
-      return value.toInt();
-    }
-    throw const FormatException('Unsupported Library tracking number');
+    if (value is num && value.isFinite) return value;
+    throw const FormatException('Invalid Library tracking number');
   }
 
   Future<List<AccountLibraryList>> fetchAccountLibraryLists(
     LibraryCacheLease lease,
-  ) => _enqueue(
-    [_collectionsKey],
-    (lease) => _fetchAccountLibraryLists(lease, strict: false),
-    originalLease: lease,
-  );
+  ) => _enqueue([_collectionsKey], (lease) async {
+    final state = await owned.readState(lease.owner);
+    checkLease(lease);
+    if (state?.feedCursor == null) {
+      // Preserve editor access while a migrated cache is still bootstrapping.
+      return _fetchAccountLibraryLists(lease, strict: false);
+    }
+    final lists = await owned.readFeedLists(lease.owner);
+    checkLease(lease);
+    return [
+      for (final list in lists)
+        AccountLibraryList(
+          id: list.id,
+          name: list.name,
+          isPrivate: list.isPrivate,
+        ),
+    ];
+  }, originalLease: lease);
 
   Future<List<AccountLibraryList>> _fetchAccountLibraryLists(
     LibraryCacheLease lease, {
@@ -574,8 +765,8 @@ mixin LibraryCrudMixin on LibraryServiceBase {
 
   Future<void> updateLibraryEntryProgress(
     String seriesId, {
-    int? progressChapter,
-    int? progressVolume,
+    covariant num? progressChapter,
+    covariant num? progressVolume,
   }) => _enqueue([seriesId], (lease) async {
     final snapshot = (await owned.findEntry(lease.owner, seriesId))?.entry;
     checkLease(lease);
@@ -628,7 +819,6 @@ mixin LibraryCrudMixin on LibraryServiceBase {
           failureCode: 'CREATE_ENTRY_FAILED',
           body: {'state': state},
         );
-        await syncFor(lease);
         checkLease(lease);
       });
 
@@ -640,37 +830,23 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     if (ids.isEmpty) return 0;
     return _enqueue(ids.map((id) => '$id'), (lease) async {
       var created = 0;
-      var anyAccepted = false;
-      try {
-        for (var i = 0; i < ids.length; i += batchLimit) {
-          final chunk = ids.skip(i).take(batchLimit);
-          final response = await _send(
-            lease,
-            'batch',
-            method: 'POST',
-            success: {200},
-            failureCode: 'BATCH_CREATE_FAILED',
-            body: [
-              for (final id in chunk) {'series_id': id, 'state': state},
-            ],
-          );
-          anyAccepted = true;
-          final data = (jsonDecode(response.body) as Map)['data'];
-          if (data is List) {
-            created += data
-                .where((e) => e is Map && e['action'] == 'created')
-                .length;
-          }
-        }
-      } finally {
-        if (anyAccepted && identical(lease, currentLease)) {
-          try {
-            await syncFor(lease);
-          } catch (error) {
-            logger.warning(
-              'Sync after batch add failed (${error.runtimeType})',
-            );
-          }
+      for (var i = 0; i < ids.length; i += batchLimit) {
+        final chunk = ids.skip(i).take(batchLimit);
+        final response = await _send(
+          lease,
+          'batch',
+          method: 'POST',
+          success: {200},
+          failureCode: 'BATCH_CREATE_FAILED',
+          body: [
+            for (final id in chunk) {'series_id': id, 'state': state},
+          ],
+        );
+        final data = (jsonDecode(response.body) as Map)['data'];
+        if (data is List) {
+          created += data
+              .where((e) => e is Map && e['action'] == 'created')
+              .length;
         }
       }
       checkLease(lease);

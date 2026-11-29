@@ -56,7 +56,7 @@ class DesktopProfileScreenState extends State<DesktopProfileScreen>
 
   // The statistics the phone keeps on its separate statistics screen.
   double _completionRate = 0;
-  int _totalRereads = 0;
+  num _totalRereads = 0;
   double _finishRate = 0;
   OwnedEntryWithSeries? _highestRated;
   OwnedEntryWithSeries? _mostReread;
@@ -149,7 +149,7 @@ class DesktopProfileScreenState extends State<DesktopProfileScreen>
     if (!mounted || !identical(lease, _auth.libraryLease)) return;
     setState(() {
       _completionRate = results[0] as double;
-      _totalRereads = results[1] as int;
+      _totalRereads = results[1] as num;
       _finishRate = results[2] as double;
       _highestRated = results[3] as OwnedEntryWithSeries?;
       _mostReread = results[4] as OwnedEntryWithSeries?;
@@ -679,7 +679,9 @@ class _StandoutCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final series = DbToApiMapper.seriesFromDb(entry.series);
+    final metadata = entry.series;
+    if (metadata == null) return const SizedBox.shrink();
+    final series = DbToApiMapper.seriesFromDb(metadata);
     return DesktopHoverSurface(
       onTap: () => openSeriesDetail(context, series, heroTag: 'standout'),
       idleColor: AppConstants.secondaryBackground,

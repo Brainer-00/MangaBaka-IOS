@@ -2,35 +2,41 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
 import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/library/services/mixins/library_crud_mixin.dart';
 
-mixin LibrarySyncMixin on LibraryServiceBase {
+mixin LibrarySyncMixin on LibraryServiceBase, LibraryCrudMixin {
+  static const _automaticCooldown = Duration(seconds: 30);
   Object? _syncRun;
   Completer<void>? _interruptRun;
   Future<void>? _running;
-  Future<void>? _reconciliation;
-  final Map<LibraryCacheLease, Future<void>> _initialSyncs = {};
-  LibraryCacheLease? _completedInitial;
   int _cancelGeneration = 0;
   LibraryCacheLease? _pauseLease;
   int _pauseCount = 0;
   Completer<void>? _pauseReleased;
+  DateTime? _lastAttempt;
+  Timer? _mutationCatchUp;
 
   int get maxSyncPages => AppConstants.libraryMaxPages;
+  DateTime get syncNow => DateTime.now();
 
   Future<bool> isLibraryIncomplete() async {
     final lease = currentLease;
     if (lease == null) return false;
     final state = await owned.readState(lease.owner);
     return identical(lease, currentLease) &&
-        (state?.initialized != true || syncStatus.value.pageLimitReached);
+        (state?.feedCursor == null ||
+            state?.feedNeedsCatchUp == true ||
+            state?.bootstrapPending == true ||
+            syncStatus.value.pageLimitReached ||
+            syncStatus.value.isServerDown ||
+            syncStatus.value.error != null);
   }
 
   Future<void> retryInterruptedSync() async {
@@ -39,54 +45,31 @@ mixin LibrarySyncMixin on LibraryServiceBase {
     try {
       await _running;
     } catch (_) {
-      // The failed attempt must finish before reconciliation can start again.
+      // The failed attempt must settle before a recovery can take its place.
     }
     if (!identical(currentLease, lease) || !syncStatus.value.isServerDown) {
       return;
     }
     try {
-      await reconcileLibrary(lease);
+      await syncFor(lease);
     } catch (_) {
-      // The retry publishes its own status using the same run fences.
+      // The sync status already reports the failure.
     }
   }
 
   Future<void> performInitialSyncIfNeeded() {
     final lease = currentLease;
-    if (lease == null) return Future.value();
-    if (identical(_completedInitial, lease)) return Future.value();
-    return _initialSyncs.putIfAbsent(lease, () {
-      final future = _initialSyncFor(lease, _cancelGeneration);
-      future.whenComplete(() {
-        if (identical(_initialSyncs[lease], future)) {
-          _initialSyncs.remove(lease);
-        }
-      }).ignore();
-      return future;
-    });
+    return lease == null ? Future.value() : _automaticSync(lease);
   }
 
-  Future<void> _initialSyncFor(LibraryCacheLease lease, int generation) async {
-    final cache = await owned.readState(lease.owner);
-    checkLease(lease);
-    if (generation != _cancelGeneration) return;
+  Future<void> _automaticSync(LibraryCacheLease lease) {
     final running = _running;
-    if (running != null) {
-      await running;
-      checkLease(lease);
-      if (generation != _cancelGeneration) return;
-      final updated = await owned.readState(lease.owner);
-      checkLease(lease);
-      if (generation != _cancelGeneration) return;
-      if (identical(_completedInitial, lease) ||
-          (cache?.initialized != true && updated?.initialized == true)) {
-        _completedInitial = lease;
-        return;
-      }
+    if (running != null) return running;
+    final previous = _lastAttempt;
+    if (previous != null && syncNow.difference(previous) < _automaticCooldown) {
+      return Future.value();
     }
-    await reconcileLibrary(lease);
-    checkLease(lease);
-    if (generation == _cancelGeneration) _completedInitial = lease;
+    return _start(lease);
   }
 
   @override
@@ -96,170 +79,133 @@ mixin LibrarySyncMixin on LibraryServiceBase {
 
   void _cancelSync({required bool preserveImportStatus}) {
     _cancelGeneration++;
+    _mutationCatchUp?.cancel();
+    _mutationCatchUp = null;
     final interrupt = _interruptRun;
     _interruptRun = null;
     if (interrupt != null && !interrupt.isCompleted) interrupt.complete();
-    _pauseLease = null;
-    _pauseCount = 0;
-    final released = _pauseReleased;
-    _pauseReleased = null;
-    if (released != null && !released.isCompleted) released.complete();
+    // A manual cancellation must leave mutation pauses in place.
+    if (!preserveImportStatus) {
+      final released = _pauseReleased;
+      _pauseReleased = null;
+      _pauseLease = null;
+      _pauseCount = 0;
+      released?.complete();
+      _lastAttempt = null;
+    }
     _syncRun = null;
     _running = null;
-    _reconciliation = null;
-    _initialSyncs.clear();
-    _completedInitial = null;
     syncStatus.value = preserveImportStatus
-        ? syncStatus.value.copyWith(
-            isSyncing: false,
-            currentEntries: 0,
-            clearError: true,
-          )
+        ? syncStatus.value.copyWith(isSyncing: false, clearError: true)
         : const LibrarySyncStatus();
   }
 
   @override
   void Function() pauseSyncForReconciliation(LibraryCacheLease lease) {
     checkLease(lease);
-    final generation = _cancelGeneration;
     if (_pauseCount++ == 0) {
       _pauseLease = lease;
       _pauseReleased = Completer<void>();
       if (_syncRun != null) {
         _syncRun = null;
         _interruptRun?.complete();
-        syncStatus.value = syncStatus.value.copyWith(
-          isSyncing: false,
-          currentEntries: 0,
-          clearError: true,
-        );
+        syncStatus.value = syncStatus.value.copyWith(isSyncing: false);
       }
     }
-    var done = false;
+    final reservation = _pauseReleased;
+    var released = false;
     return () {
-      if (done) return;
-      done = true;
-      if (!identical(_pauseLease, lease) || generation != _cancelGeneration) {
+      if (released) return;
+      released = true;
+      if (!identical(_pauseLease, lease) ||
+          !identical(_pauseReleased, reservation)) {
         return;
       }
-      _pauseCount--;
-      if (_pauseCount != 0) return;
-      final released = _pauseReleased;
+      if (--_pauseCount != 0) return;
       _pauseReleased = null;
       _pauseLease = null;
-      released?.complete();
+      reservation!.complete();
     };
   }
 
-  Future<void> syncLibrary({String? state}) async {
+  Future<void> syncLibrary() async {
     final lease = currentLease;
     if (lease == null) return;
-    await syncFor(lease, state: state, waitForExisting: false);
+    await syncFor(lease);
   }
 
-  /// Explicit Home and Library refreshes share a deletion-aware run with
-  /// account startup. Routine mutation catch-up can still use incremental sync.
-  Future<void> reconcileLibrary(LibraryCacheLease lease) {
-    checkLease(lease);
-    final active = _reconciliation;
-    if (active != null) return active;
-    late final Future<void> run;
-    run = _runReconciliation(lease).whenComplete(() {
-      if (identical(_reconciliation, run)) _reconciliation = null;
-    });
-    return _reconciliation = run;
-  }
+  Future<void> reconcileLibrary(LibraryCacheLease lease) => syncFor(lease);
 
-  Future<void> _runReconciliation(LibraryCacheLease lease) async {
-    final generation = _cancelGeneration;
-    while (true) {
-      final pause = _pauseReleased;
-      final running = _running;
-      if (pause != null) {
-        await pause.future;
-      } else if (running != null) {
-        try {
-          await running;
-        } catch (_) {
-          // An incremental or filtered failure does not consume this request.
-        }
-      } else {
-        await _start(lease, forceFull: true, verifyAbsences: true);
-        checkLease(lease);
-        if (generation == _cancelGeneration) _completedInitial = lease;
+  @override
+  void scheduleMutationCatchUp(LibraryCacheLease lease) {
+    if (_running != null || _mutationCatchUp != null) return;
+    final authorization = auth.libraryAuthorizationGeneration;
+    _mutationCatchUp = Timer(const Duration(seconds: 1), () {
+      _mutationCatchUp = null;
+      if (!identical(currentLease, lease) ||
+          authorization != auth.libraryAuthorizationGeneration) {
         return;
       }
-      checkLease(lease);
-      if (generation != _cancelGeneration) return;
-    }
+      unawaited(
+        syncFor(lease).catchError((Object error) {
+          logger.warning(
+            'Library mutation catch-up failed (${error.runtimeType})',
+          );
+        }),
+      );
+    });
   }
 
   Future<void> importFullLibrary() async {
     final lease = requireLease();
     final generation = _cancelGeneration;
-    while (_pauseReleased != null) {
-      await _pauseReleased!.future;
-      checkLease(lease);
-      if (generation != _cancelGeneration) return;
-    }
-    if (_running != null) return;
-    await _start(lease, forceFull: true, verifyAbsences: true);
-  }
-
-  @override
-  Future<void> syncFor(
-    LibraryCacheLease lease, {
-    String? state,
-    bool waitForExisting = true,
-  }) async {
-    checkLease(lease);
-    final generation = _cancelGeneration;
-    while (true) {
-      final pause = _pauseReleased;
-      final running = _running;
-      if (pause != null) {
-        await pause.future;
-      } else if (running != null) {
-        if (!waitForExisting) return;
-        try {
-          await running;
-        } catch (_) {
-          // A separate failed refresh does not consume this request.
-        }
-      } else {
-        await _start(lease, state: state);
-        return;
+    var running = _running;
+    while (running != null) {
+      try {
+        await running;
+      } catch (_) {
+        // An explicit repair is still available after a failed poll.
       }
       checkLease(lease);
       if (generation != _cancelGeneration) return;
+      running = _running;
     }
+    await _start(lease, rebuild: true);
   }
 
-  Future<void> _start(
-    LibraryCacheLease lease, {
-    String? state,
-    bool forceFull = false,
-    bool verifyAbsences = false,
-  }) {
+  @override
+  Future<void> syncFor(LibraryCacheLease lease) {
+    checkLease(lease);
+    final existing = _running;
+    if (existing != null) {
+      return existing;
+    }
+    return _start(lease);
+  }
+
+  Future<void> _start(LibraryCacheLease lease, {bool rebuild = false}) {
+    checkLease(lease);
+    _mutationCatchUp?.cancel();
+    _mutationCatchUp = null;
     final generation = _cancelGeneration;
-    // Publish the logical Future before the attempt can notify listeners.
+    _lastAttempt = syncNow;
     final future = Future<void>.microtask(
-      () =>
-          _runLogicalSync(lease, generation, state, forceFull, verifyAbsences),
+      () => _runLogicalSync(lease, generation, rebuild),
     );
-    _running = future;
-    return future;
+    return _running = future;
   }
 
   Future<void> _runLogicalSync(
     LibraryCacheLease lease,
     int generation,
-    String? state,
-    bool forceFull,
-    bool verifyAbsences,
+    bool rebuild,
   ) async {
+    final authorization = auth.libraryAuthorizationGeneration;
     bool active() =>
-        generation == _cancelGeneration && identical(currentLease, lease);
+        generation == _cancelGeneration &&
+        identical(currentLease, lease) &&
+        auth.libraryAuthorizationGeneration == authorization;
+    var completed = false;
     try {
       while (active()) {
         final pause = _pauseReleased;
@@ -271,26 +217,32 @@ mixin LibrarySyncMixin on LibraryServiceBase {
         final interrupted = Completer<void>();
         _syncRun = run;
         _interruptRun = interrupted;
-        // Future.any observes late errors from the abandoned attempt.
-        // Its run token also fences every database commit.
         await Future.any([
           _sync(
             lease,
             run,
-            state: state,
-            forceFull: forceFull,
-            verifyAbsences: verifyAbsences,
+            rebuild: rebuild,
+            onStartedRebuild: () {
+              if (identical(_syncRun, run)) rebuild = false;
+            },
           ),
           interrupted.future,
         ]);
-        if (identical(_syncRun, run)) return;
+        if (identical(_syncRun, run)) {
+          completed = true;
+          return;
+        }
       }
     } finally {
       if (active()) {
+        _lastAttempt = syncNow;
         _running = null;
         _syncRun = null;
         _interruptRun = null;
-        syncStatus.value = syncStatus.value.copyWith(isSyncing: false);
+        syncStatus.value = syncStatus.value.copyWith(
+          isSyncing: false,
+          refreshFailed: completed ? false : null,
+        );
       }
     }
   }
@@ -298,158 +250,113 @@ mixin LibrarySyncMixin on LibraryServiceBase {
   Future<void> _sync(
     LibraryCacheLease lease,
     Object run, {
-    String? state,
-    required bool forceFull,
-    required bool verifyAbsences,
+    required bool rebuild,
+    required void Function() onStartedRebuild,
   }) async {
-    bool live() => identical(_syncRun, run) && identical(currentLease, lease);
-    void beforeCommit() {
+    final authorization = auth.libraryAuthorizationGeneration;
+    bool live() =>
+        identical(_syncRun, run) &&
+        identical(currentLease, lease) &&
+        auth.libraryAuthorizationGeneration == authorization;
+    void checkRun() {
       if (!live()) throw StateError('Library sync no longer active');
     }
 
-    if (!live()) return;
     syncStatus.value = syncStatus.value.copyWith(
       isSyncing: true,
       currentEntries: 0,
       clearError: true,
+      pageLimitReached: false,
     );
-    bool? initialized;
-    var full = false;
+    var bootstrapPending = rebuild;
+    var count = 0;
     try {
-      final cache = await owned.readState(lease.owner);
-      if (!live()) return;
-      initialized = cache?.initialized == true;
-      full = forceFull || !initialized;
-      final filter = full ? null : state;
-      final previous = DateTime.tryParse(cache?.watermark ?? '');
-      final seriesIds = <String>{};
-      final incremental = <LibraryEntry>[];
-      DateTime? newest;
-      var count = 0;
-      int? snapshotCount;
-
-      for (var page = 1; page <= maxSyncPages; page++) {
-        if (!live()) return;
-        final result = await fetchPage(lease, page, state: filter);
-        if (!live()) return;
-        if (result.isError) {
-          throw ApiException(
-            message: 'Could not complete Library sync',
-            statusCode: 400,
-          );
-        }
-        if (full && result.count != null) {
-          snapshotCount ??= result.count;
-          if (snapshotCount != result.count) {
-            throw const FormatException('Library changed during full import');
-          }
-        }
-
-        var reachedOlder = false;
-        for (final entry in result.entries) {
-          if (full &&
-              (entry.id.isEmpty ||
-                  entry.series.id.isEmpty ||
-                  !AppConstants.libraryStates.contains(entry.state))) {
-            throw const FormatException('Invalid Library snapshot entry');
-          }
-          final timestamp = DateTime.tryParse(
-            entry.updatedAt ?? entry.createdAt ?? '',
-          );
-          if (timestamp != null &&
-              (newest == null || timestamp.isAfter(newest))) {
-            newest = timestamp;
-          }
-          // Equal timestamps can span multiple pages. Only stop at a strictly
-          // older record, and include results with missing timestamps.
-          if (!full &&
-              previous != null &&
-              timestamp != null &&
-              timestamp.isBefore(previous)) {
-            reachedOlder = true;
-            break;
-          }
-          if (full) {
-            if (!seriesIds.add(entry.series.id)) {
-              throw const FormatException(
-                'Duplicate series in Library snapshot',
-              );
-            }
-          } else {
-            incremental.add(entry);
-          }
-        }
-        if (full && result.entries.isNotEmpty) {
-          await owned.upsertEntries(
+      var checkpoint = (await owned.readState(lease.owner))!;
+      checkRun();
+      if (rebuild ||
+          (checkpoint.feedCursor == null && !checkpoint.bootstrapPending)) {
+        checkpoint = await owned.beginFeedBootstrap(
+          lease,
+          beforeCommit: checkRun,
+        );
+        checkRun();
+        onStartedRebuild();
+      }
+      bootstrapPending = checkpoint.bootstrapPending;
+      syncStatus.value = syncStatus.value.copyWith(
+        initialImportIncomplete: bootstrapPending,
+      );
+      var invalidCursorRecovery = false;
+      final visited = <String>{};
+      for (var loaded = 0; loaded < maxSyncPages; loaded++) {
+        final cursor = bootstrapPending
+            ? checkpoint.bootstrapCursor
+            : checkpoint.feedCursor;
+        if (cursor != null) visited.add(cursor);
+        final LibraryChangesPage page;
+        try {
+          page = await fetchChangesPage(lease, cursor, checkRun);
+        } on InvalidLibraryFeedCursor {
+          checkRun();
+          if (cursor == null || invalidCursorRecovery) rethrow;
+          invalidCursorRecovery = true;
+          checkpoint = await owned.beginFeedBootstrap(
             lease,
-            result.entries,
-            beforeCommit: beforeCommit,
+            beforeCommit: checkRun,
           );
-          if (!live()) return;
+          checkRun();
+          bootstrapPending = true;
+          visited.clear();
+          syncStatus.value = syncStatus.value.copyWith(
+            initialImportIncomplete: true,
+          );
+          continue;
         }
-        count = full ? seriesIds.length : incremental.length;
-        syncStatus.value = syncStatus.value.copyWith(currentEntries: count);
 
-        final more = result.next != null;
-        if (more && result.entries.isEmpty) {
-          throw const FormatException(
-            'Invalid empty Library page with a next page',
-          );
+        checkRun();
+        final next = page.cursor.value;
+        if (visited.contains(next) &&
+            (next != cursor || page.more || page.changes.isNotEmpty)) {
+          throw const FormatException('Library feed cursor did not advance');
         }
-        if (!live()) return;
-        if (reachedOlder || !more) {
-          if (full) {
-            if (snapshotCount != null && seriesIds.length != snapshotCount) {
-              throw const FormatException('Incomplete Library snapshot');
-            }
-            // Offset pages can shift even when the total stays equal. Confirm
-            // only absent cached IDs, one at a time, before any deletion.
-            if (verifyAbsences && (page > 1 || snapshotCount == null)) {
-              final cached = await owned.listEntries(lease.owner);
-              if (!live()) return;
-              for (final row in cached) {
-                final id = row.entry.seriesId;
-                if (seriesIds.contains(id)) continue;
-                final exists = await confirmLibraryEntryExists(lease, id);
-                if (!live()) return;
-                if (exists) seriesIds.add(id);
-              }
-            }
-            await owned.finishFullImport(
-              lease,
-              completeSeriesIds: seriesIds,
-              watermark: newest?.toUtc().toIso8601String(),
-              beforeCommit: beforeCommit,
-            );
-          } else if (filter == null &&
-              newest != null &&
-              (previous == null || !newest.isBefore(previous))) {
-            await owned.applyIncrementalSync(
-              lease,
-              incremental,
-              watermark: newest.toUtc().toIso8601String(),
-              beforeCommit: beforeCommit,
-            );
-          } else if (incremental.isNotEmpty) {
-            await owned.upsertEntries(
-              lease,
-              incremental,
-              beforeCommit: beforeCommit,
-            );
-          }
-          if (live() && full) {
-            syncStatus.value = syncStatus.value.copyWith(
-              initialImportIncomplete: false,
-              pageLimitReached: false,
-            );
-          }
+        await owned.applyFeedPage(
+          lease,
+          checkpoint,
+          page,
+          beforeCommit: checkRun,
+        );
+        checkRun();
+        count += page.changes.whereType<LibraryEntryUpsert>().length;
+        final activated = bootstrapPending && !page.more;
+        if (activated ||
+            (!bootstrapPending &&
+                (checkpoint.feedNeedsCatchUp != page.more ||
+                    page.changes.any(
+                      (change) => change is! UnknownLibraryChange,
+                    )))) {
+          collectionsRevision.value++;
+        }
+        if (!page.more && !activated) {
+          syncStatus.value = syncStatus.value.copyWith(
+            currentEntries: count,
+            initialImportIncomplete: false,
+            pageLimitReached: false,
+          );
+          await hydrateLibraryCatalogue(lease, checkRun, () => syncNow);
           return;
         }
-      }
-      if (full && snapshotCount != null && count >= snapshotCount) {
-        throw const FormatException(
-          'Unexpected continuation at Library page limit',
+        checkpoint = (await owned.readState(lease.owner))!;
+        checkRun();
+        bootstrapPending = checkpoint.bootstrapPending;
+        syncStatus.value = syncStatus.value.copyWith(
+          currentEntries: count,
+          initialImportIncomplete: bootstrapPending,
         );
+        if (activated) {
+          // Catch-up is a distinct traversal with its own page budget.
+          loaded = -1;
+          visited.clear();
+        }
       }
       throw ApiException(
         message: 'Library sync reached its page limit',
@@ -459,7 +366,7 @@ mixin LibrarySyncMixin on LibraryServiceBase {
     } catch (error) {
       if (!live()) return;
       final limitReached =
-          full && error is ApiException && error.code == 'LIBRARY_PAGE_LIMIT';
+          error is ApiException && error.code == 'LIBRARY_PAGE_LIMIT';
       final serverDown =
           error is NetworkException ||
           error is TimeoutException ||
@@ -470,8 +377,9 @@ mixin LibrarySyncMixin on LibraryServiceBase {
       syncStatus.value = syncStatus.value.copyWith(
         error: serverDown || limitReached ? null : 'failed_to_load',
         isServerDown: serverDown,
-        initialImportIncomplete: initialized == null ? null : !initialized,
-        pageLimitReached: limitReached ? true : null,
+        initialImportIncomplete: bootstrapPending,
+        pageLimitReached: limitReached,
+        refreshFailed: true,
       );
       if (serverDown && live()) {
         backendHealth?.reportServerFailure(

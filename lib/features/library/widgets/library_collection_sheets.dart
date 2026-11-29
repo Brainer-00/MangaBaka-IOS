@@ -253,7 +253,7 @@ class _ListEditorState extends State<_ListEditor>
   }
 
   Future<void> _reloadMetadata() async {
-    await _catalog.refresh();
+    await _catalog.refreshFromServer();
     if (!mounted || !_catalog.canWrite) return;
     final latest = _catalog.find(_original!.id)?.list;
     if (latest == null) return;
@@ -336,15 +336,16 @@ class _ListEditorState extends State<_ListEditor>
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _name,
-                              enabled: editable,
-                              validator: _validate,
-                              decoration: InputDecoration(
-                                labelText: _t('collection_name'),
+                            DetailedEditorField(
+                              label: _t('collection_name'),
+                              child: TextFormField(
+                                controller: _name,
+                                enabled: editable,
+                                validator: _validate,
+                                decoration: detailedEditorDecoration(context),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             SwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(
@@ -369,7 +370,7 @@ class _ListEditorState extends State<_ListEditor>
                                   : null,
                             ),
                             if (list != null) ...[
-                              Text(_count(list.seriesCount!)),
+                              Text(_count(list.seriesCount)),
                               if (list.createdAt case final created?)
                                 Text(
                                   _t('collection_created').replaceAll(
@@ -602,7 +603,9 @@ class _AddTitlesState extends State<_AddTitles>
     final memberIds = members.map((entry) => entry.series.id).toSet();
     final eligible = [
       for (final entry in snapshot.data ?? const <LibraryEntry>[])
-        if (!memberIds.contains(entry.series.id) && _contentVisible(entry))
+        if (entry.series.state == 'active' &&
+            !memberIds.contains(entry.series.id) &&
+            _contentVisible(entry))
           entry,
     ];
     _eligible = eligible
@@ -689,6 +692,20 @@ class _AddTitlesState extends State<_AddTitles>
               final item = _eligible[index];
               return CheckboxListTile(
                 key: ValueKey(item.series.id),
+                contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                  20,
+                  4,
+                  20,
+                  4,
+                ),
+                secondary: ExcludeSemantics(
+                  child: MbCover(
+                    url: item.series.coverUrl,
+                    width: 38,
+                    radius: 6,
+                    contentRating: item.series.contentRating,
+                  ),
+                ),
                 title: Text(_title(item.series)),
                 value: selection.contains(item.series.id),
                 activeColor: context.colors.accent,

@@ -15,6 +15,8 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
@@ -1579,8 +1581,14 @@ void main() {
             ),
             findsOneWidget,
           );
-          final start = find.widgetWithText(TextFormField, 'Start date');
-          final finish = find.widgetWithText(TextFormField, 'Finish date');
+          final start = find.descendant(
+            of: find.widgetWithText(DetailedEditorField, 'Start date'),
+            matching: find.byType(TextFormField),
+          );
+          final finish = find.descendant(
+            of: find.widgetWithText(DetailedEditorField, 'Finish date'),
+            matching: find.byType(TextFormField),
+          );
           await tester.enterText(start, '2025-01-03');
           await tester.enterText(finish, '2025-01-02');
           final save = find.widgetWithText(FilledButton, 'Save').last;
@@ -1680,6 +1688,7 @@ void main() {
         expect(find.text('Plan to Read 1'), findsOneWidget);
         expect((batches, writes), (3, 1));
       } finally {
+        library.cancelSync();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
       }
@@ -1826,6 +1835,15 @@ void main() {
       await tester.tap(status);
       await tester.pumpAndSettle();
       expect(title, findsNothing);
+      await tester.tap(sort);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(status);
+      final selected = tester.widget<MenuItemButton>(status);
+      final colors = tester.element(status).colors;
+      expect(selected.style?.shape?.resolve({}), isA<StadiumBorder>());
+      expect(selected.style?.backgroundColor?.resolve({}), colors.accent);
+      expect(selected.style?.foregroundColor?.resolve({}), colors.onAccent);
+      expect(selected.trailingIcon, isA<Icon>());
       expect(controller.detail(1)!.entries.single.rank, 1);
       expect(tester.takeException(), isNull);
     },

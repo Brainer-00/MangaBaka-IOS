@@ -15,10 +15,10 @@ mixin StatisticsDataMixin<T extends StatefulWidget> on State<T> {
   bool loading = true;
 
   int totalSeries = 0;
-  int chaptersRead = 0;
-  int volumesRead = 0;
+  num chaptersRead = 0;
+  num volumesRead = 0;
   double completionRate = 0.0;
-  int totalRereads = 0;
+  num totalRereads = 0;
   double meanScore = 0.0;
   double finishRate = 0.0;
   OwnedEntryWithSeries? highestRated;
@@ -43,7 +43,8 @@ mixin StatisticsDataMixin<T extends StatefulWidget> on State<T> {
     _lease = lease;
     setState(() {
       loading = true;
-      totalSeries = chaptersRead = volumesRead = totalRereads = 0;
+      totalSeries = 0;
+      chaptersRead = volumesRead = totalRereads = 0;
       completionRate = meanScore = finishRate = 0;
       highestRated = mostReread = null;
     });
@@ -77,10 +78,10 @@ mixin StatisticsDataMixin<T extends StatefulWidget> on State<T> {
 
     setState(() {
       totalSeries = results[0] as int;
-      chaptersRead = results[1] as int;
-      volumesRead = results[2] as int;
+      chaptersRead = results[1] as num;
+      volumesRead = results[2] as num;
       completionRate = results[3] as double;
-      totalRereads = results[4] as int;
+      totalRereads = results[4] as num;
       meanScore = results[5] as double;
       finishRate = results[6] as double;
       highestRated = results[7] as OwnedEntryWithSeries?;

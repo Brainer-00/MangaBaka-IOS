@@ -8,8 +8,8 @@ import 'package:mangabaka_app/features/profile/screens/statistics_screen.dart';
 
 class ProfileStatisticsSection extends StatelessWidget {
   final int totalSeries;
-  final int chaptersRead;
-  final int volumesRead;
+  final num chaptersRead;
+  final num volumesRead;
   final double meanScore;
 
   const ProfileStatisticsSection({

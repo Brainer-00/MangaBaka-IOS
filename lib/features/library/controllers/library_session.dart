@@ -61,7 +61,10 @@ class LibrarySession extends ChangeNotifier {
   void _onAuthStateChanged() {
     if (_disposed) return;
     _loggedIn = _auth.isLoggedIn;
-    final lease = _auth.libraryLease;
+    final ownerLease = _auth.libraryLease;
+    final lease = ownerLease != null && _auth.canReadLibrary
+        ? ownerLease
+        : null;
     if (!identical(_lease, lease)) {
       _lease = lease;
       unawaited(_subscription?.cancel());

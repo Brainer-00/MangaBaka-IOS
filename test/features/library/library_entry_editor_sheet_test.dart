@@ -668,7 +668,7 @@ void main() {
         ('library_editor_priority', '31'),
         ('library_editor_start_date', '2025-02-29'),
         ('library_editor_finish_date', '2263-01-01'),
-        ('chapters', '3.5'),
+        ('chapters', '3.5.2'),
         ('volumes', '10001'),
         ('library_editor_rereads', '-1'),
         ('library_editor_read_link', 'example.test/no-scheme'),

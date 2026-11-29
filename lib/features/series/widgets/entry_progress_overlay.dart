@@ -48,7 +48,7 @@ class EntryProgressOverlay extends StatelessWidget {
 
   /// Progress to display instead of the entry's own — used while an optimistic
   /// update is in flight.
-  final int? progressOverride;
+  final num? progressOverride;
 
   final SettingsManager settings;
   final LocalizationService l10n;
@@ -91,7 +91,7 @@ class EntryProgressOverlay extends StatelessWidget {
     return int.tryParse(raw) ?? 0;
   }
 
-  int get _progress {
+  num get _progress {
     if (progressOverride != null) return progressOverride!;
     final value = _isChapter ? entry?.progressChapter : entry?.progressVolume;
     return value ?? 0;
@@ -159,7 +159,7 @@ class EntryProgressOverlay extends StatelessWidget {
   /// One pill spanning the cell, remaining and progress divided by a hairline.
   Widget _combined(
     BuildContext context, {
-    required int remaining,
+    required num remaining,
     required int total,
   }) {
     return Positioned(
@@ -201,7 +201,7 @@ class EntryProgressOverlay extends StatelessWidget {
     BuildContext context, {
     required bool showProgress,
     required bool showRemaining,
-    required int remaining,
+    required num remaining,
     required int total,
   }) {
     return Stack(
@@ -272,7 +272,7 @@ class EntryProgressOverlay extends StatelessWidget {
     );
   }
 
-  Widget _remainingText(int remaining) {
+  Widget _remainingText(num remaining) {
     return Text(
       '$remaining',
       style: AppTypography.sans(

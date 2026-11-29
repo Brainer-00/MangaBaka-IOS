@@ -12,6 +12,7 @@ import '../../core/settings/settings_manager.dart';
 import '../../core/theme/theme_context.dart';
 import '../../core/utils/widget_utils.dart';
 import '../../core/widgets/app_snack_bar.dart';
+import '../../core/widgets/design/detailed_editor_field.dart';
 import '../../core/widgets/design/mb_cover.dart';
 import '../../core/widgets/guarded_draggable_sheet.dart';
 import '../library/constants/library_screen_constants.dart';
@@ -38,14 +39,6 @@ String _t(String key) => LocalizationService().translate(key);
 String _count(String key, int count) => _t(key).replaceAll('{count}', '$count');
 
 const _stackEditorInsets = EdgeInsets.fromLTRB(20, 12, 20, 16);
-
-InputDecoration _stackField(String key, {IconData? icon, String? hint}) =>
-    InputDecoration(
-      labelText: _t(key),
-      suffixIcon: icon == null ? null : Icon(icon),
-      hintText: hint,
-      border: const OutlineInputBorder(gapPadding: 0),
-    );
 
 String _error(Object error) =>
     _t(error is StackFailure ? error.code : 'stack_request_failed');

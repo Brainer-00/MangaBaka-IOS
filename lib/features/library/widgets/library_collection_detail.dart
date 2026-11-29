@@ -134,7 +134,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
           actions: {
             RefreshIntent: CallbackAction<RefreshIntent>(
               onInvoke: (_) {
-                _catalog.refresh();
+                _catalog.refreshFromServer();
                 return null;
               },
             ),
@@ -167,15 +167,15 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                     : collection == null
                     ? _CollectionMessage(
                         _t('collection_unavailable'),
-                        onRetry: _catalog.refresh,
+                        onRetry: _catalog.refreshFromServer,
                       )
                     : Semantics(
                         customSemanticsActions: {
                           CustomSemanticsAction(label: _t('sync_now')):
-                              _catalog.refresh,
+                              _catalog.refreshFromServer,
                         },
                         child: RefreshIndicator(
-                          onRefresh: _catalog.refresh,
+                          onRefresh: _catalog.refreshFromServer,
                           child: _content(context, collection),
                         ),
                       ),
@@ -228,7 +228,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                         ),
                       ],
                     ),
-                    Text(_count(list.seriesCount!)),
+                    Text(_count(list.seriesCount)),
                     const SizedBox(height: 8),
                     if (_selecting)
                       Wrap(
@@ -309,12 +309,12 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                     if (collection.membersStale && entries.isNotEmpty)
                       _CollectionMessage(
                         _t('collection_members_stale'),
-                        onRetry: _catalog.refresh,
+                        onRetry: _catalog.refreshFromServer,
                       ),
                     if (_catalog.failed)
                       _CollectionMessage(
                         _t('collection_refresh_failed'),
-                        onRetry: _catalog.refresh,
+                        onRetry: _catalog.refreshFromServer,
                       ),
                   ],
                 ),

@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -42,6 +43,15 @@ class _Auth extends ChangeNotifier implements ProfileAuthService {
 
   @override
   bool get isLoggedIn => libraryLease != null;
+
+  @override
+  bool get canReadLibrary => isLoggedIn;
+
+  @override
+  bool get canWriteLibrary => isLoggedIn;
+
+  @override
+  int get libraryAuthorizationGeneration => 0;
 
   @override
   bool get canReadStacks => false;
@@ -90,17 +100,6 @@ class _SeriesService extends Fake implements SeriesService {
 
 class _Metadata extends Fake implements MetadataService {}
 
-class _CollectionMembershipCache extends Fake implements OwnedLibraryDao {
-  @override
-  Future<void> updateListMembership(
-    LibraryCacheLease lease,
-    int listId, {
-    required bool add,
-    Set<String>? seriesIds,
-    void Function()? beforeCommit,
-  }) async => beforeCommit?.call();
-}
-
 class _CollectionsLibrary extends LibraryService {
   _CollectionsLibrary({
     required super.auth,
@@ -110,9 +109,11 @@ class _CollectionsLibrary extends LibraryService {
   });
 
   final Stream<List<LibraryEntry>> entries;
+  DateTime now = DateTime.utc(2026);
+  bool allowAutomaticSync = false;
 
   @override
-  final owned = _CollectionMembershipCache();
+  DateTime get syncNow => now;
 
   @override
   Stream<List<LibraryEntry>> watchEntriesFromDb() => entries;
@@ -121,7 +122,9 @@ class _CollectionsLibrary extends LibraryService {
   Stream<LibraryEntry?> watchEntryFromDb(String id) => const Stream.empty();
 
   @override
-  Future<void> performInitialSyncIfNeeded() async {}
+  Future<void> performInitialSyncIfNeeded() async {
+    if (allowAutomaticSync) await super.performInitialSyncIfNeeded();
+  }
 }
 
 LibraryEntry _entry(String id, String state, {String? title}) => LibraryEntry(
@@ -129,6 +132,9 @@ LibraryEntry _entry(String id, String state, {String? title}) => LibraryEntry(
   state: state,
   series: Series.fromJson({
     'id': id,
+    'state': 'active',
+    if (id == '3')
+      'cover': {'raw': 'assets/branding/eirenyu/runtime/symbol_512.png'},
     'title': title ?? 'Owned series $id',
     'content_rating': 'safe',
     'type': 'manga',
@@ -456,11 +462,15 @@ void main() {
   });
 
   testWidgets(
-    'Collections preserves Library search and uses scoped list actions',
+    'Collections preserves Library search and uses scoped list actions across sync failures',
     (tester) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
-      auth.changeAccount(firstLease);
+      final dao = db.ownedLibraryDao;
+      final first = await dao.activate(
+        VerifiedLibraryOwner.fromVerifiedAccountId('first'),
+      );
+      auth.changeAccount(first);
       final lists = <int, (String, bool, Set<int>)>{
         1: ('Reading room', false, {1, 2}),
         2: ('Private shelf', true, {}),
@@ -469,7 +479,30 @@ void main() {
       final writes = <Map<String, dynamic>>[];
       var failReads = false;
       var failMembers = false;
+      Completer<http.Response>? heldFeed;
       var metadataReads = 0;
+      var feedRequests = 0;
+      var memberRequests = 0;
+      final seenListIds = <int>{};
+      const cachedCover = 'assets/branding/eirenyu/runtime/symbol_512.png';
+      Map<String, Object?> change(
+        String type,
+        String action,
+        Map<String, Object?> current,
+      ) => {
+        'type': type,
+        'action': action,
+        'revision': feedRequests,
+        'current': current,
+      };
+      Map<String, Object?> catalogue(int id) => {
+        'id': id,
+        'title': titles[id],
+        'state': 'active',
+        'content_rating': 'safe',
+        'total_chapters': 12,
+        if (id == 3) 'cover': {'raw': cachedCover},
+      };
       Map<String, dynamic> listJson(int id) => {
         'id': id,
         'name': lists[id]!.$1,
@@ -489,10 +522,68 @@ void main() {
       final client = MockClient((request) async {
         final path = request.url.path;
         if (request.method == 'GET') {
+          if (path.endsWith('/changes')) {
+            final cursor = request.url.queryParameters['cursor'];
+            final call = ++feedRequests;
+            if (heldFeed case final held?) return held.future;
+            if (failReads) return http.Response('{"status":503}', 503);
+            final firstAccount = identical(auth.libraryLease, first);
+            final removed = firstAccount
+                ? seenListIds.difference(lists.keys.toSet())
+                : <int>{};
+            seenListIds.addAll(lists.keys);
+            return http.Response(
+              jsonEncode({
+                'status': 200,
+                'pagination': {
+                  'cursor': 'fixture-$call',
+                  'more': false,
+                  'limit': 250,
+                },
+                'data': [
+                  if (firstAccount) ...[
+                    for (final id in removed)
+                      change('list', 'delete', {'id': id}),
+                    for (final id in lists.keys)
+                      change('list', 'upsert', {
+                        'id': id,
+                        'name': lists[id]!.$1,
+                        'is_private': lists[id]!.$2,
+                      }),
+                    for (final id in {...titles.keys, if (failMembers) 4})
+                      change('entry', 'upsert', {
+                        'id': id + 20,
+                        'user_id': 'first',
+                        'series_id': id,
+                        'state': 'reading',
+                        'created_at': null,
+                        'updated_at': null,
+                        'progress_chapter': 2,
+                        'list_ids': [
+                          for (final item in lists.entries)
+                            if (item.value.$3.contains(id)) item.key,
+                        ],
+                      }),
+                    if (!failMembers && cursor != null)
+                      change('entry', 'delete', {'series_id': 4}),
+                  ],
+                ],
+              }),
+              200,
+            );
+          }
+          if (path == '/v2/series/batch') {
+            if (failMembers) return http.Response('{"status":503}', 503);
+            return result([
+              for (final raw in request.url.queryParametersAll['id']!)
+                if (titles.containsKey(int.parse(raw)))
+                  catalogue(int.parse(raw)),
+            ]);
+          }
           if (path.endsWith('/lists')) metadataReads++;
           if (failReads) return http.Response('{"status":503}', 503);
           if (path.endsWith('/lists')) {
-            if (identical(auth.libraryLease, secondLease)) {
+            if (!identical(auth.libraryLease, first)) {
               return result([], paged: true);
             }
             return result(
@@ -500,6 +591,7 @@ void main() {
               paged: true,
             );
           }
+          memberRequests++;
           final id = int.parse(request.url.queryParameters['list']!);
           if (failMembers) return http.Response('{"status":503}', 503);
           return result([
@@ -561,6 +653,8 @@ void main() {
         entries: library.entries.stream,
       );
       addTearDown(collections.dispose);
+      await collections.reconcileLibrary(first);
+      final initialFeedRequests = feedRequests;
       await getIt.unregister<LibraryService>();
       getIt.registerSingleton<LibraryService>(collections);
       Future<void> confirmWrite(Finder button) async {
@@ -588,6 +682,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reading room'), findsOneWidget);
       expect(find.text('My Lists'), findsOneWidget);
+      expect(
+        (feedRequests, metadataReads, memberRequests),
+        (initialFeedRequests, 0, 0),
+      );
       expect(find.byType(TextField), findsNothing);
       expect(find.byIcon(Icons.refresh), findsNothing);
       expect(
@@ -755,6 +853,22 @@ void main() {
         find.widgetWithText(CheckboxListTile, 'Alpha story'),
         findsNothing,
       );
+      final betaCover = tester.widget<MbCover>(
+        find.descendant(
+          of: find.widgetWithText(CheckboxListTile, 'Beta story'),
+          matching: find.byType(MbCover),
+        ),
+      );
+      final gammaCover = tester.widget<MbCover>(
+        find.descendant(
+          of: find.widgetWithText(CheckboxListTile, 'Gamma story'),
+          matching: find.byType(MbCover),
+        ),
+      );
+      expect(betaCover.url, isEmpty);
+      expect(gammaCover.url, cachedCover);
+      expect(gammaCover.width, 38);
+      expect(gammaCover.radius, 6);
       final picker = find.byType(BottomSheet);
       await tester.enterText(
         find.descendant(of: picker, matching: find.byType(TextField)),
@@ -893,12 +1007,20 @@ void main() {
       }
 
       failMembers = true;
+      lists[1]!.$3.addAll([2, 4]);
       await refreshOverview();
       expect(
         find.textContaining('Showing previously verified titles'),
         findsOneWidget,
       );
       expect(find.text('Alpha story'), findsOneWidget);
+      await db.customStatement(
+        "UPDATE series_table SET content_rating = 'erotica' WHERE id = '1'",
+      );
+      collections.collectionsRevision.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha story'), findsNothing);
+      expect(find.text('Beta story'), findsOneWidget);
       await tester.tap(find.text('Reading room'));
       await tester.pumpAndSettle();
       expect(
@@ -914,6 +1036,7 @@ void main() {
         isNull,
       );
       failMembers = false;
+      lists[1]!.$3.remove(4);
       await tester.drag(
         find.byKey(const PageStorageKey('collection-detail-1')),
         const Offset(0, 330),
@@ -970,15 +1093,151 @@ void main() {
         find.textContaining('Previously loaded lists may be out of date'),
         findsOneWidget,
       );
-      failReads = false;
-      auth.changeAccount(secondLease);
+      final beforeRetry = feedRequests;
+      collections.collectionsRevision.value++;
       await tester.pumpAndSettle();
-      expect(find.text('Reading room'), findsNothing);
+      expect(feedRequests, beforeRetry);
+      expect(
+        find.textContaining('Previously loaded lists may be out of date'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+      await tester.pumpAndSettle();
+      expect(feedRequests, beforeRetry + 1);
+      expect(
+        find.textContaining('Previously loaded lists may be out of date'),
+        findsOneWidget,
+      );
+      failReads = false;
+      lists[2] = ('Recovered shelf', true, {3});
+      final retry = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'Retry'),
+      );
+      retry.onPressed!();
+      retry.onPressed!();
+      await tester.pumpAndSettle();
+      expect(feedRequests, beforeRetry + 2);
+      expect(
+        find.textContaining('Previously loaded lists may be out of date'),
+        findsNothing,
+      );
+      expect(find.text('Recovered shelf'), findsOneWidget);
+      expect(find.text('Gamma story'), findsOneWidget);
+      final rebuildGate = heldFeed = Completer<http.Response>();
+      final rebuild = collections.importFullLibrary();
+      final rebuildFailed = expectLater(rebuild, throwsException);
+      final incompleteNotice = find.textContaining(
+        'Some list titles could not be loaded',
+      );
+      try {
+        await tester.pumpAndSettle();
+        expect(feedRequests, beforeRetry + 3);
+        expect(
+          (await dao.readFeedCollectionSnapshot(first))!.caughtUp,
+          isFalse,
+        );
+        expect(find.text('Recovered shelf'), findsOneWidget);
+        expect(incompleteNotice, findsOneWidget);
+        expect(find.text('Count unavailable'), findsWidgets);
+      } finally {
+        rebuildGate.complete(http.Response('{"status":503}', 503));
+        heldFeed = null;
+      }
+      await rebuildFailed;
+      await tester.pumpAndSettle();
+      final staleNotice = find.textContaining(
+        'Previously loaded lists may be out of date',
+      );
+      expect(staleNotice, findsOneWidget);
+      expect(feedRequests, beforeRetry + 3);
+
+      collections.allowAutomaticSync = true;
+      collections.now = collections.now.add(const Duration(seconds: 31));
+      await collections.performInitialSyncIfNeeded();
+      await tester.pumpAndSettle();
+      expect(feedRequests, beforeRetry + 5);
+      expect(staleNotice, findsNothing);
+      expect(incompleteNotice, findsNothing);
+      expect((await dao.readFeedCollectionSnapshot(first))!.caughtUp, isTrue);
+      expect(find.text('1 title'), findsOneWidget);
+
+      collections.now = collections.now.add(const Duration(seconds: 31));
+      failReads = true;
+      await expectLater(
+        collections.performInitialSyncIfNeeded(),
+        throwsException,
+      );
+      await tester.pumpAndSettle();
+      expect(feedRequests, beforeRetry + 6);
+      expect(staleNotice, findsOneWidget);
+      expect(find.text('Recovered shelf'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton && widget.tooltip == 'Create list',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      failReads = false;
+      collections.now = collections.now.add(const Duration(seconds: 31));
+      final recoveryGate = heldFeed = Completer<http.Response>();
+      final recovery = collections.performInitialSyncIfNeeded();
+      try {
+        await tester.pumpAndSettle();
+        expect(feedRequests, beforeRetry + 7);
+        expect(staleNotice, findsOneWidget);
+      } finally {
+        recoveryGate.complete(
+          http.Response(
+            '{"status":200,"pagination":{"cursor":"recovered","more":false,"limit":250},"data":[]}',
+            200,
+          ),
+        );
+        heldFeed = null;
+      }
+      await recovery;
+      await tester.pumpAndSettle();
+      expect(feedRequests, beforeRetry + 7);
+      expect(staleNotice, findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton && widget.tooltip == 'Create list',
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      final second = await dao.activate(
+        VerifiedLibraryOwner.fromVerifiedAccountId('second'),
+      );
+      auth.changeAccount(second);
+      await collections.reconcileLibrary(second);
+      await tester.pumpAndSettle();
+      expect(find.text('Recovered shelf'), findsNothing);
+      expect(staleNotice, findsNothing);
       expect(find.text('You have no lists yet.'), findsOneWidget);
-      final beforeEmptyRefresh = metadataReads;
+      final beforeEmptyRefresh = feedRequests;
+      final beforeListReads = metadataReads;
       await tester.drag(overview, const Offset(0, 330));
       await tester.pumpAndSettle();
-      expect(metadataReads, greaterThan(beforeEmptyRefresh));
+      expect(feedRequests, beforeEmptyRefresh + 1);
+      expect(metadataReads, beforeListReads);
+      expect(memberRequests, 0);
+      // A persisted rebuild may predate this instance's sync notifications.
+      await dao.beginFeedBootstrap(second, beforeCommit: () {});
+      collections.collectionsRevision.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('You have no lists yet.'), findsNothing);
+      expect(incompleteNotice, findsOneWidget);
+      expect(feedRequests, beforeEmptyRefresh + 1);
+      collections.cancelSync();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

@@ -14,7 +14,10 @@ import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
@@ -31,17 +34,20 @@ part 'library_collection_sheets.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 
-String _count(int count) => _t(
-  count == 1 ? 'collection_one_title' : 'collection_title_count',
-).replaceAll('{count}', '$count');
+String _count(int? count) => count == null
+    ? _t('collection_count_unavailable')
+    : _t(
+        count == 1 ? 'collection_one_title' : 'collection_title_count',
+      ).replaceAll('{count}', '$count');
 
 String _title(Series series) =>
     series.getDisplayTitle(SettingsManager().defaultTitleLanguage);
 
 bool _contentVisible(LibraryEntry entry) {
   final preferences = SettingsManager().contentPreferences;
-  return preferences.isEmpty ||
-      preferences.contains(entry.series.contentRating.toLowerCase());
+  final rating = entry.series.contentRating.toLowerCase();
+  return ContentRatingFilter.all.contains(rating) &&
+      (preferences.isEmpty || preferences.contains(rating));
 }
 
 bool _matches(LibraryEntry entry, String query) =>
@@ -130,8 +136,7 @@ class LibraryCollectionsPanel extends StatefulWidget {
   LibraryCollectionsPanelState createState() => LibraryCollectionsPanelState();
 }
 
-class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
-    with WidgetsBindingObserver {
+class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
   late final _Catalog? _catalog;
   final _storage = PageStorageBucket();
   final _stacksKey = GlobalKey<StackOverviewState>();
@@ -140,7 +145,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
     if (_stacks) {
       await _stacksKey.currentState?.refresh();
     } else {
-      await _catalog?.refresh();
+      await _catalog?.refreshFromServer();
     }
   }
 
@@ -149,7 +154,6 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     final lease = widget.lease;
     _catalog = lease == null ? null : _Catalog(getIt<LibraryService>(), lease);
     _setActive();
@@ -164,15 +168,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
   void _setActive() => _catalog?.setActive(widget.active && !_stacks);
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.active && !_stacks) {
-      unawaited(_catalog?.refresh());
-    }
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _catalog?.dispose();
     super.dispose();
   }
@@ -276,7 +272,9 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
                 true,
               ),
       ].where((row) => !row.$3 || row.$2!.isNotEmpty).toList();
-      final incomplete = all?.any((item) => !item.hasCurrentMembers) ?? false;
+      final incomplete =
+          catalog.snapshotIncomplete ||
+          (all?.any((item) => !item.hasCurrentMembers) ?? false);
       final controls = Row(
         children: [
           Expanded(
@@ -311,10 +309,11 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
       );
       return Semantics(
         customSemanticsActions: {
-          CustomSemanticsAction(label: _t('sync_now')): catalog.refresh,
+          CustomSemanticsAction(label: _t('sync_now')):
+              catalog.refreshFromServer,
         },
         child: RefreshIndicator(
-          onRefresh: catalog.refresh,
+          onRefresh: catalog.refreshFromServer,
           child: CustomScrollView(
             key: const PageStorageKey('my-lists-overview'),
             physics: const AlwaysScrollableScrollPhysics(),
@@ -335,10 +334,13 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
                           ? 'collection_refresh_failed'
                           : 'collection_members_incomplete',
                     ),
-                    onRetry: catalog.refresh,
+                    onRetry: catalog.refreshFromServer,
                   ),
                 ),
-              if (all != null && shown.isEmpty && !catalog.failed)
+              if (all != null &&
+                  shown.isEmpty &&
+                  !catalog.failed &&
+                  !(all.isEmpty && incomplete))
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _CollectionMessage(
@@ -426,7 +428,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
                           : null,
                       icon: const Icon(Icons.edit_outlined),
                     ),
-                    Text(_count(list.seriesCount!), textAlign: TextAlign.end),
+                    Text(_count(list.seriesCount), textAlign: TextAlign.end),
                   ],
                 ),
               ),
@@ -505,8 +507,11 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel>
 
 class _Catalog extends ChangeNotifier {
   _Catalog(this.library, this.lease) {
+    _rebuildPending = library.syncStatus.value.initialImportIncomplete;
+    _syncFailed = library.syncStatus.value.refreshFailed;
     library.auth.addListener(_sessionChanged);
     library.collectionsRevision.addListener(_revisionChanged);
+    library.syncStatus.addListener(_syncChanged);
   }
 
   final LibraryService library;
@@ -516,11 +521,26 @@ class _Catalog extends ChangeNotifier {
   bool _active = false;
   bool _dirty = true;
   bool _disposed = false;
-  bool failed = false;
+  Future<void>? _refreshing;
+  bool _readFailed = false;
+  bool _serverFailed = false;
+  late bool _rebuildPending;
+  late bool _syncFailed;
+  bool _caughtUp = true;
+
+  bool get failed => _readFailed || _serverFailed || _syncFailed;
+  bool get snapshotIncomplete => _rebuildPending || !_caughtUp;
 
   bool get live => !_disposed && identical(lease, library.currentLease);
-  bool get busy => _reading != null || (_active && _dirty);
-  bool get canWrite => live && !busy && !failed && collections != null;
+  bool get busy =>
+      _refreshing != null || _reading != null || (_active && _dirty);
+  bool get canWrite =>
+      live &&
+      library.auth.canWriteLibrary &&
+      !busy &&
+      !failed &&
+      !snapshotIncomplete &&
+      collections != null;
 
   LibraryCollection? find(int id) =>
       collections?.where((item) => item.list.id == id).firstOrNull;
@@ -531,8 +551,8 @@ class _Catalog extends ChangeNotifier {
   }
 
   void _sessionChanged() {
-    if (_disposed || live) return;
-    collections = null;
+    if (_disposed) return;
+    if (!live) collections = null;
     notifyListeners();
   }
 
@@ -542,9 +562,44 @@ class _Catalog extends ChangeNotifier {
     if (_active) unawaited(refresh());
   }
 
+  void _syncChanged() {
+    if (!live) return;
+    final status = library.syncStatus.value;
+    final rebuildChanged = _rebuildPending != status.initialImportIncomplete;
+    final failureChanged = _syncFailed != status.refreshFailed;
+    if (!rebuildChanged && !failureChanged) return;
+    if (_syncFailed && !status.refreshFailed) _serverFailed = false;
+    _syncFailed = status.refreshFailed;
+    _rebuildPending = status.initialImportIncomplete;
+    if (rebuildChanged) _revisionChanged();
+    notifyListeners();
+  }
+
   Future<void> refresh() {
     if (!live) return Future.value();
     return _reading ??= Future<void>.microtask(_read);
+  }
+
+  Future<void> refreshFromServer() {
+    if (!live) return Future.value();
+    if (_refreshing case final running?) return running;
+    final pending = _refreshFromServer().whenComplete(() {
+      _refreshing = null;
+      if (live) notifyListeners();
+    });
+    _refreshing = pending;
+    notifyListeners();
+    return pending;
+  }
+
+  Future<void> _refreshFromServer() async {
+    try {
+      await library.reconcileLibrary(lease);
+      if (live) _serverFailed = false;
+    } catch (_) {
+      if (live) _serverFailed = true;
+    }
+    if (live) await refresh();
   }
 
   Future<void> _read() async {
@@ -557,18 +612,20 @@ class _Catalog extends ChangeNotifier {
           if (!live) return;
           if (_dirty) continue;
           // Keep existing rows in place. Newly discovered IDs are appended.
-          final byId = {for (final item in result) item.list.id: item};
+          final byId = {
+            for (final item in result.collections) item.list.id: item,
+          };
+          _caughtUp = result.caughtUp;
           collections = [
             for (final item in collections ?? const <LibraryCollection>[])
-              if (byId.containsKey(item.list.id))
-                byId.remove(item.list.id)!.retainMembersFrom(item),
+              if (byId.containsKey(item.list.id)) byId.remove(item.list.id)!,
             ...byId.values,
           ];
-          failed = false;
+          _readFailed = false;
         } catch (_) {
           if (!live) return;
           if (_dirty) continue;
-          failed = true;
+          _readFailed = true;
         }
         break;
       }
@@ -583,6 +640,7 @@ class _Catalog extends ChangeNotifier {
     _disposed = true;
     library.auth.removeListener(_sessionChanged);
     library.collectionsRevision.removeListener(_revisionChanged);
+    library.syncStatus.removeListener(_syncChanged);
     super.dispose();
   }
 }

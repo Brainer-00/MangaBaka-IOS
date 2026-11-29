@@ -127,7 +127,7 @@ class SeriesMyListCard extends StatelessWidget {
 
 class _ProgressRow extends StatelessWidget {
   final String label;
-  final int value;
+  final num value;
   final int? total;
   final VoidCallback onTap;
   final Color statusColor;

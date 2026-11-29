@@ -77,7 +77,7 @@ class EntryListLayoutHelper {
     required double cardWidth,
     required Series series,
     required LibraryEntry? entry,
-    required int? progressOverride,
+    required num? progressOverride,
     required SettingsManager settings,
     required LocalizationService l10n,
   }) {
@@ -96,7 +96,7 @@ class CoverOnlyGridItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
   final LibraryEntry? entry;
-  final int? progressOverride;
+  final num? progressOverride;
 
   const CoverOnlyGridItem({
     super.key,
@@ -148,7 +148,7 @@ class CompactGridItem extends StatelessWidget {
   final String? heroTagPrefix;
   final String displayTitle;
   final LibraryEntry? entry;
-  final int? progressOverride;
+  final num? progressOverride;
 
   const CompactGridItem({
     super.key,

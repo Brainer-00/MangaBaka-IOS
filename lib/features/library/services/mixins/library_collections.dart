@@ -5,15 +5,10 @@ class LibraryCollection {
 
   final AccountLibraryList list;
 
-  /// Null means the member snapshot failed validation or could not be loaded.
+  /// An incomplete snapshot may still have currently verified members.
   final List<LibraryEntry>? members;
   final bool membersStale;
   bool get hasCurrentMembers => members != null && !membersStale;
-
-  LibraryCollection retainMembersFrom(LibraryCollection previous) =>
-      members == null && previous.members != null
-      ? LibraryCollection(list, previous.members, membersStale: true)
-      : this;
 }
 
 enum CollectionWriteOutcome { saved, refreshPending, uncertain, rejected }
@@ -60,24 +55,57 @@ extension LibraryCollections on LibraryCrudMixin {
   Uri _collectionUri(String path) =>
       Uri.parse(LibraryConstants.baseUrl).replace(path: path);
 
-  Future<List<LibraryCollection>> fetchCollections(LibraryCacheLease lease) =>
-      _enqueue([_key], (lease) async {
-        final lists = await _fetchAccountLibraryLists(lease, strict: true);
-        final result = <LibraryCollection>[];
-        for (final list in lists) {
-          try {
-            final members = list.seriesCount == 0
-                ? const <LibraryEntry>[]
-                : await _readCollectionMembers(lease, list);
-            result.add(LibraryCollection(list, members));
-          } on Exception {
-            checkLease(lease);
-            result.add(LibraryCollection(list, null));
-          }
+  Future<({List<LibraryCollection> collections, bool caughtUp})>
+  fetchCollections(LibraryCacheLease lease) async {
+    checkLease(lease);
+    final generation = auth.libraryAuthorizationGeneration;
+    final snapshot = await owned.readFeedCollectionSnapshot(lease);
+    checkLease(lease);
+    if (generation != auth.libraryAuthorizationGeneration || snapshot == null) {
+      throw StateError('Synchronized Library lists are unavailable');
+    }
+    final active = <int, List<LibraryEntry>>{};
+    final pending = <int>{};
+    var unknownMembership = !snapshot.caughtUp;
+    for (final row in snapshot.entries) {
+      final entry = DbToApiMapper.ownedEntryFromDb(row);
+      final lists = entry.listIds;
+      if (lists == null) {
+        unknownMembership = true;
+        continue;
+      }
+      if (lists.isEmpty) continue;
+      final state = row.series?.state;
+      final availability = snapshot.catalogueChecks[row.entry.seriesId];
+      if (availability == false) continue;
+      if (availability == true && state != null) {
+        if (state == 'merged' || state == 'deleted') continue;
+        for (final id in lists.toSet()) {
+          active.putIfAbsent(id, () => []).add(entry);
         }
-        checkLease(lease);
-        return List.unmodifiable(result);
-      }, originalLease: lease);
+      } else {
+        pending.addAll(lists);
+      }
+    }
+    final collections = List<LibraryCollection>.unmodifiable(
+      snapshot.lists.map((row) {
+        final members = active[row.id] ?? const <LibraryEntry>[];
+        final incomplete = unknownMembership || pending.contains(row.id);
+        return LibraryCollection(
+          AccountLibraryList(
+            id: row.id,
+            name: row.name,
+            isPrivate: row.isPrivate,
+            createdAt: DateTime.tryParse(row.createdAt ?? ''),
+            seriesCount: incomplete ? null : members.length,
+          ),
+          incomplete && members.isEmpty ? null : List.unmodifiable(members),
+          membersStale: incomplete,
+        );
+      }),
+    );
+    return (collections: collections, caughtUp: snapshot.caughtUp);
+  }
 
   Future<List<LibraryEntry>> _readCollectionMembers(
     LibraryCacheLease lease,
@@ -275,6 +303,18 @@ extension LibraryCollections on LibraryCrudMixin {
     final sendName = rename && latest?.name != normalized;
     final sendPrivacy = changePrivacy && latest?.isPrivate != isPrivate;
     if (!sendName && !sendPrivacy) {
+      if (latest != null) {
+        final release = pauseSyncForReconciliation(lease);
+        try {
+          await owned.upsertConfirmedList(
+            lease,
+            latest,
+            beforeCommit: () => checkLease(lease),
+          );
+        } finally {
+          release();
+        }
+      }
       collectionsRevision.value++;
       return CollectionWriteOutcome.saved;
     }
@@ -315,6 +355,16 @@ extension LibraryCollections on LibraryCrudMixin {
           (sendPrivacy && saved.isPrivate != isPrivate)) {
         throw const FormatException('Unexpected list write response');
       }
+      try {
+        await owned.upsertConfirmedList(
+          lease,
+          saved,
+          beforeCommit: () => checkLease(lease),
+        );
+      } on Exception {
+        checkLease(lease);
+        return CollectionWriteOutcome.refreshPending;
+      }
       return CollectionWriteOutcome.saved;
     } on Exception catch (error) {
       checkLease(lease);
@@ -337,12 +387,15 @@ extension LibraryCollections on LibraryCrudMixin {
     if (latest == null ||
         latest.name != confirmed.name ||
         latest.isPrivate != confirmed.isPrivate ||
-        latest.seriesCount != confirmed.seriesCount ||
-        latest.createdAt != confirmed.createdAt) {
+        (confirmed.seriesCount != null &&
+            latest.seriesCount != confirmed.seriesCount) ||
+        (confirmed.createdAt != null &&
+            latest.createdAt?.isAtSameMomentAs(confirmed.createdAt!) != true)) {
       throw _metadataConflict();
     }
     final resume = pauseSyncForReconciliation(lease);
     try {
+      var acknowledged = true;
       try {
         final response = await _send(
           lease,
@@ -356,6 +409,7 @@ extension LibraryCollections on LibraryCrudMixin {
       } on Exception catch (error) {
         checkLease(lease);
         if (!_ambiguousCollectionWrite(error)) rethrow;
+        acknowledged = false;
         final lists = await _readAfterUncertainWrite(lease);
         if (lists == null || lists.any((item) => item.id == listId)) {
           return CollectionWriteOutcome.uncertain;
@@ -366,13 +420,18 @@ extension LibraryCollections on LibraryCrudMixin {
           lease,
           listId,
           add: false,
+          removeList: true,
           beforeCommit: () => checkLease(lease),
         );
       } on Exception {
         checkLease(lease);
-        return CollectionWriteOutcome.refreshPending;
+        return acknowledged
+            ? CollectionWriteOutcome.refreshPending
+            : CollectionWriteOutcome.uncertain;
       }
-      return CollectionWriteOutcome.saved;
+      return acknowledged
+          ? CollectionWriteOutcome.saved
+          : CollectionWriteOutcome.uncertain;
     } finally {
       resume();
       if (identical(currentLease, lease)) collectionsRevision.value++;

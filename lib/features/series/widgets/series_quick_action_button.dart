@@ -12,7 +12,7 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 class SeriesQuickActionButton extends StatefulWidget {
   final Series series;
   final LibraryEntry? entry;
-  final ValueChanged<int?>? onOptimisticProgressChanged;
+  final ValueChanged<num?>? onOptimisticProgressChanged;
   final bool Function()? isTrackingSessionCurrent;
 
   const SeriesQuickActionButton({
@@ -29,7 +29,7 @@ class SeriesQuickActionButton extends StatefulWidget {
 }
 
 class _SeriesQuickActionButtonState extends State<SeriesQuickActionButton> {
-  int? _optimisticProgress;
+  num? _optimisticProgress;
 
   @override
   void didUpdateWidget(covariant SeriesQuickActionButton oldWidget) {

@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -8,8 +9,6 @@ import 'package:mangabaka_app/core/database/database.dart'
     show LibraryCacheLease;
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/route_dismiss_guard.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
@@ -296,13 +295,10 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   String _value(_Field field, String text) =>
       field == _Field.note ? text : text.trim();
 
-  num? _number(_Field field, String text) {
-    if (field == _Field.priority) {
-      // iOS decimal keyboards can use a comma as the decimal separator.
-      if (!RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(text)) return null;
-      return num.tryParse(text.replaceAll(',', '.'));
-    }
-    return RegExp(r'^\d+$').hasMatch(text) ? int.tryParse(text) : null;
+  num? _number(String text) {
+    // iOS decimal keyboards can use a comma as the decimal separator.
+    if (!RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(text)) return null;
+    return num.tryParse(text.replaceAll(',', '.'));
   }
 
   String? _validate(_Field field, String raw) {
@@ -314,14 +310,12 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     final min = field.min;
     if (min != null) {
       final max = field.max!;
-      final number = _number(field, text);
+      final number = _number(text);
       if (number != null && number.isFinite && number >= min && number <= max) {
         return null;
       }
       return _t(
-        field == _Field.priority
-            ? 'library_editor_number_range'
-            : 'library_editor_integer_range',
+        'library_editor_number_range',
       ).replaceAll('{min}', '$min').replaceAll('{max}', '$max');
     }
     if (field == _Field.readLink) {
@@ -359,7 +353,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     final raw = _controllers[field]!.text.trim();
     final initial = _initial(field) as T?;
     if (raw == (initial?.toString() ?? '')) return const EntryField.omitted();
-    return _changed(initial, _number(field, raw) as T?);
+    return _changed(initial, _number(raw) as T?);
   }
 
   LibraryEntryDraft _draft() => LibraryEntryDraft(
@@ -369,16 +363,16 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     priority: _numericField<num>(_Field.priority),
     startDate: _textField(_Field.startDate),
     finishDate: _textField(_Field.finishDate),
-    progressChapter: _numericField<int>(_Field.chapter),
-    progressVolume: _numericField<int>(_Field.volume),
-    numberOfRereads: _numericField<int>(_Field.rereads),
+    progressChapter: _numericField<num>(_Field.chapter),
+    progressVolume: _numericField<num>(_Field.volume),
+    numberOfRereads: _numericField<num>(_Field.rereads),
     readLink: _textField(_Field.readLink),
     isPrivate: _changed(_original?.isPrivate ?? false, _private),
     lists: _listsEditable && !setEquals(_originalLists, _selectedLists)
         ? EntryField.set(_selectedLists.toList())
         : const EntryField.omitted(),
     originalListIds: _original == null ? null : _originalLists,
-    rating: _numericField<int>(_Field.rating),
+    rating: _numericField<num>(_Field.rating),
     note: _textField(_Field.note),
   );
 
@@ -754,9 +748,9 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              _labeledField(
-                _t('status'),
-                LibraryStatusDropdown(
+              DetailedEditorField(
+                label: _t('status'),
+                child: LibraryStatusDropdown(
                   value: _state,
                   onChanged: enabled
                       ? (value) => setState(() => _state = value)
@@ -795,7 +789,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
               ),
               LibraryNotesEditor(
                 controller: _controllers[_Field.note]!,
-                decoration: _decoration(),
+                decoration: detailedEditorDecoration(context),
                 validator: (value) => _validate(_Field.note, value ?? ''),
                 enabled: enabled,
               ),
@@ -834,97 +828,30 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
 
   Widget _input(_Field field, {String? hint, String? helper, Widget? suffix}) {
     final label = _t(field.label);
-    return _labeledField(
-      label,
-      Semantics(
-        label: label,
-        child: TextFormField(
-          key: ValueKey(field.label),
-          controller: _controllers[field],
-          enabled: _editable,
-          keyboardType: switch (field) {
-            _Field.readLink => TextInputType.url,
-            _Field.startDate || _Field.finishDate => TextInputType.datetime,
-            _ => TextInputType.numberWithOptions(
-              decimal: field == _Field.priority,
-            ),
-          },
-          textInputAction: TextInputAction.next,
-          enableIMEPersonalizedLearning: false,
-          autocorrect: false,
-          style: TextStyle(color: context.colors.text),
-          textAlignVertical: TextAlignVertical.center,
-          decoration: _decoration().copyWith(
-            hintText: hint,
-            helperText: helper,
-            helperMaxLines: 3,
-            suffixIcon: suffix,
-          ),
-          validator: (value) => _validate(field, value ?? ''),
+    return DetailedEditorField(
+      label: label,
+      child: TextFormField(
+        key: ValueKey(field.label),
+        controller: _controllers[field],
+        enabled: _editable,
+        keyboardType: switch (field) {
+          _Field.readLink => TextInputType.url,
+          _Field.startDate || _Field.finishDate => TextInputType.datetime,
+          _ => TextInputType.numberWithOptions(decimal: true),
+        },
+        textInputAction: TextInputAction.next,
+        enableIMEPersonalizedLearning: false,
+        autocorrect: false,
+        style: TextStyle(color: context.colors.text),
+        textAlignVertical: TextAlignVertical.center,
+        decoration: detailedEditorDecoration(context).copyWith(
+          hintText: hint,
+          helperText: helper,
+          helperMaxLines: 3,
+          suffixIcon: suffix,
         ),
+        validator: (value) => _validate(field, value ?? ''),
       ),
-    );
-  }
-
-  Widget _labeledField(String label, Widget control) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 6,
-    children: [
-      Padding(
-        padding: const EdgeInsetsDirectional.only(start: 12, end: 12),
-        child: ExcludeSemantics(
-          child: Text(
-            label,
-            style: AppTypography.sans(
-              color: MbPalette.ensureContrast(
-                context.colors.textMuted,
-                context.colors.surface,
-                minimum: 4.5,
-              ),
-              fontSize: 14,
-            ),
-          ),
-        ),
-      ),
-      control,
-    ],
-  );
-
-  InputDecoration _decoration() {
-    final colors = context.colors;
-    final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-      gapPadding: 0,
-    );
-    return InputDecoration(
-      border: outline,
-      enabledBorder: outline,
-      disabledBorder: outline,
-      focusedBorder: outline.copyWith(
-        borderSide: BorderSide(
-          color: colors.usesCanonicalYellow
-              ? colors.accentOn(colors.surfaceRaised, minimum: 3)
-              : colors.accent,
-        ),
-      ),
-      errorBorder: outline.copyWith(
-        borderSide: BorderSide(color: colors.error),
-      ),
-      focusedErrorBorder: outline.copyWith(
-        borderSide: BorderSide(color: colors.error, width: 2),
-      ),
-      fillColor: colors.surfaceRaised,
-      filled: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      helperStyle: TextStyle(
-        color: MbPalette.ensureContrast(
-          colors.textMuted,
-          colors.surface,
-          minimum: 4.5,
-        ),
-      ),
-      errorMaxLines: 4,
     );
   }
 

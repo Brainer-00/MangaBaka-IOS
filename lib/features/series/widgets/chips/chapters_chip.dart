@@ -3,7 +3,7 @@ import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
 
 class ChaptersChip extends StatelessWidget {
   final String chapters;
-  final int? progress;
+  final num? progress;
   final bool inLibrary;
   final VoidCallback? onTap;
 
@@ -21,9 +21,6 @@ class ChaptersChip extends StatelessWidget {
 
     if (inLibrary) return const SizedBox.shrink();
 
-    return MiniBadge(
-      text: '$chapters Ch.',
-      icon: Icons.format_list_bulleted,
-    );
+    return MiniBadge(text: '$chapters Ch.', icon: Icons.format_list_bulleted);
   }
 }

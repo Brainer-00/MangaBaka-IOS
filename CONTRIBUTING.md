@@ -149,15 +149,25 @@ flutter test
 
 when your change affects code covered by the Flutter test suite.
 
-### Stacks and Library editor layout
+### Detailed editor layout
 
-Give the editor body one leading inset shared by its heading, fields, Markdown
-toolbar, search results, and list rows. Use zero additional row padding inside
-that body and check both floating labels and entered text. Keep the drag handle
-centered, account for the bottom safe area and keyboard, and use the shared
-guarded sheet for dismissal. Prefer content-sized sheets for short forms and a
-bounded, scrollable body for long forms. Check a compact phone, a tablet, and
-large text with the keyboard visible before accepting layout changes.
+Use Edit Library Entry as the layout reference for Library, My Lists, Stacks,
+bulk forms, and future Browse and Profile editors. Give the body one 20-point
+horizontal inset. Use `DetailedEditorField` for labels above controls, with a
+6-point label gap. Leave 12 points between fields and use the shared
+`detailedEditorDecoration` for text insets, field corners, and focus and error
+states. Align labels, entered and placeholder text, helpers, and counters to the
+same text inset.
+
+Use `LibraryNotesEditor` for Markdown and pass the field's actual label for
+descriptions and entry notes. Align its Write and Preview controls, toolbar,
+text, and counter. Keep visibility and rating labels explicit, and let paired
+fields and actions wrap or stack when space or large text requires it.
+
+Keep short forms content-sized and long forms bounded and scrollable. Center the
+handle, account for the safe area and keyboard, and use the shared guarded sheet
+for dismissal. Check a compact phone, a tablet, and large text with the keyboard
+visible before accepting layout changes.
 
 ## Pull requests
 

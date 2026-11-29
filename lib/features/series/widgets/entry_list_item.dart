@@ -43,7 +43,7 @@ class EntryListItem extends StatefulWidget {
 }
 
 class _EntryListItemState extends State<EntryListItem> {
-  int? _optimisticProgress;
+  num? _optimisticProgress;
 
   // The DB watch stream is created once and cached. Creating it inline in
   // build() would tear down and re-register a drift watch query on every
@@ -105,6 +105,12 @@ class _EntryListItemState extends State<EntryListItem> {
         (widget.isLibrary
             ? settings.resolvedLibraryListStyle
             : settings.resolvedBrowseListStyle);
+    if (widget.series.isCatalogueReference) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(l10n.translate('library_catalogue_unavailable')),
+      );
+    }
 
     if (widget.previewEntry != null) {
       return _buildStack(

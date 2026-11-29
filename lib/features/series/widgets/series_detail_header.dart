@@ -18,8 +18,8 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 
 class SeriesDetailHeader extends StatelessWidget {
   final Series series;
-  final int? progressChapter;
-  final int? progressVolume;
+  final num? progressChapter;
+  final num? progressVolume;
   final bool inLibrary;
 
   const SeriesDetailHeader({

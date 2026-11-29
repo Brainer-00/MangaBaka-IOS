@@ -9,6 +9,9 @@ import 'package:drift/drift.dart' as drift;
 
 class _Auth extends ProfileAuthService {
   @override
+  bool get canReadLibrary => libraryLease != null;
+
+  @override
   LibraryCacheLease? libraryLease;
 }
 

@@ -6,6 +6,9 @@ class LibrarySyncStatus {
   final bool initialImportIncomplete;
   final bool pageLimitReached;
 
+  /// Remains set until this account completes a successful sync.
+  final bool refreshFailed;
+
   const LibrarySyncStatus({
     this.isSyncing = false,
     this.currentEntries = 0,
@@ -13,6 +16,7 @@ class LibrarySyncStatus {
     this.isServerDown = false,
     this.initialImportIncomplete = false,
     this.pageLimitReached = false,
+    this.refreshFailed = false,
   });
 
   LibrarySyncStatus copyWith({
@@ -22,6 +26,7 @@ class LibrarySyncStatus {
     bool? isServerDown,
     bool? initialImportIncomplete,
     bool? pageLimitReached,
+    bool? refreshFailed,
     bool clearError = false,
     // Kept for backwards compatibility — no-op.
     String? infoMessage,
@@ -35,6 +40,7 @@ class LibrarySyncStatus {
       initialImportIncomplete:
           initialImportIncomplete ?? this.initialImportIncomplete,
       pageLimitReached: pageLimitReached ?? this.pageLimitReached,
+      refreshFailed: refreshFailed ?? this.refreshFailed,
     );
   }
 

@@ -13,6 +13,9 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 
 class _FakeAuth extends ProfileAuthService {
   @override
+  bool get canReadLibrary => libraryLease != null;
+
+  @override
   LibraryCacheLease? libraryLease;
 }
 
@@ -99,18 +102,21 @@ void main() {
 
   // ─── LibrarySyncMixin ──────────────────────────────────────────────────────
 
-  test('owned initialization ignores legacy sync preferences', () async {
-    SharedPreferences.setMockInitialValues({
-      AppConstants.lastSyncKey: '2026-01-01T00:00:00Z',
-    });
-    expect(await service.isLibraryIncomplete(), isTrue);
-    await db.ownedLibraryDao.finishFullImport(
-      service.currentLease!,
-      completeSeriesIds: {},
-      watermark: null,
-    );
-    expect(await service.isLibraryIncomplete(), isFalse);
-  });
+  test(
+    'legacy preference and owned watermark do not establish a feed cursor',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        AppConstants.lastSyncKey: '2026-01-01T00:00:00Z',
+      });
+      expect(await service.isLibraryIncomplete(), isTrue);
+      await db.ownedLibraryDao.finishFullImport(
+        service.currentLease!,
+        completeSeriesIds: {},
+        watermark: null,
+      );
+      expect(await service.isLibraryIncomplete(), isTrue);
+    },
+  );
 
   group('LibraryService.saveEntries', () {
     test(

@@ -4,10 +4,10 @@ class LibraryEntry {
   final String id;
   final String state;
   final String? note;
-  final int? progressChapter;
-  final int? progressVolume;
-  final int? numberOfRereads;
-  final int? rating;
+  final num? progressChapter;
+  final num? progressVolume;
+  final num? numberOfRereads;
+  final num? rating;
   final double? priority;
   final String? startDate;
   final String? finishDate;
@@ -61,10 +61,10 @@ class LibraryEntry {
       id: json['id']?.toString() ?? '',
       state: json['state']?.toString() ?? '',
       note: json['note']?.toString(),
-      progressChapter: (json['progress_chapter'] as num?)?.toInt(),
-      progressVolume: (json['progress_volume'] as num?)?.toInt(),
-      numberOfRereads: (json['number_of_rereads'] as num?)?.toInt(),
-      rating: (json['rating'] as num?)?.toInt(),
+      progressChapter: json['progress_chapter'] as num?,
+      progressVolume: json['progress_volume'] as num?,
+      numberOfRereads: json['number_of_rereads'] as num?,
+      rating: json['rating'] as num?,
       priority: (json['priority'] as num?)?.toDouble(),
       startDate: json['start_date'] as String?,
       finishDate: json['finish_date'] as String?,

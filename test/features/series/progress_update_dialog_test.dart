@@ -28,7 +28,7 @@ void main() {
 
   Future<void> openDialog(
     WidgetTester tester,
-    Future<void> Function(int) onUpdate,
+    Future<void> Function(num) onUpdate,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -96,7 +96,7 @@ void main() {
   testWidgets('manual progress input accepts digits but not a minus sign', (
     tester,
   ) async {
-    int? submitted;
+    num? submitted;
     await openDialog(tester, (value) async => submitted = value);
 
     await tester.enterText(find.byType(TextField), '-3');
@@ -485,7 +485,7 @@ void main() {
       addTearDown(tester.view.reset);
       final scale = ValueNotifier(1.0);
       addTearDown(scale.dispose);
-      final submitted = <int>[];
+      final submitted = <num>[];
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(platform: TargetPlatform.iOS),

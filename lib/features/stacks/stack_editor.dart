@@ -552,10 +552,13 @@ class _StackEditorState extends State<_StackEditor>
             style: Theme.of(context).textTheme.titleLarge,
           ),
           if (draft != null && _adding) ..._catalogue(draft, enabled),
-          TextField(
-            controller: _titleField,
-            enabled: enabled,
-            decoration: _stackField('stack_title'),
+          DetailedEditorField(
+            label: _t('stack_title'),
+            child: TextField(
+              controller: _titleField,
+              enabled: enabled,
+              decoration: detailedEditorDecoration(context),
+            ),
           ),
           if (draft == null) Text(_t('stack_create_help')),
           if (draft != null) ..._fields(draft, enabled),
@@ -671,12 +674,17 @@ class _StackEditorState extends State<_StackEditor>
   );
 
   List<Widget> _catalogue(StackDraft draft, bool enabled) => [
-    TextField(
-      controller: _query,
-      enabled: enabled,
-      textInputAction: TextInputAction.search,
-      onChanged: (_) => _search(),
-      decoration: _stackField('stack_search_catalogue', icon: Icons.search),
+    DetailedEditorField(
+      label: _t('stack_search_catalogue'),
+      child: TextField(
+        controller: _query,
+        enabled: enabled,
+        textInputAction: TextInputAction.search,
+        onChanged: (_) => _search(),
+        decoration: detailedEditorDecoration(
+          context,
+        ).copyWith(suffixIcon: const Icon(Icons.search)),
+      ),
     ),
     Wrap(
       spacing: 12,
@@ -808,41 +816,51 @@ class _StackEditorState extends State<_StackEditor>
     LibraryNotesEditor(
       controller: _description,
       enabled: enabled,
-      decoration: _stackField('stack_description'),
+      label: _t('stack_description'),
+      decoration: detailedEditorDecoration(context),
       validator: (value) => (value?.runes.length ?? 0) > 10000
           ? _t('stack_markdown_limit')
           : null,
     ),
-    DropdownButtonFormField<StackVisibility>(
-      initialValue: draft.visibility,
-      isExpanded: true,
-      decoration: _stackField('stack_visibility'),
-      onChanged: enabled
-          ? (value) => _change(() => draft.visibility = value!)
-          : null,
-      items: [
-        for (final value in StackVisibility.values)
-          DropdownMenuItem(
-            value: value,
-            child: Text(_t('stack_${value.name}')),
-          ),
-      ],
+    DetailedEditorField(
+      label: _t('stack_visibility'),
+      child: DropdownButtonFormField<StackVisibility>(
+        initialValue: draft.visibility,
+        isExpanded: true,
+        decoration: detailedEditorDecoration(context),
+        onChanged: enabled
+            ? (value) => _change(() => draft.visibility = value!)
+            : null,
+        items: [
+          for (final value in StackVisibility.values)
+            DropdownMenuItem(
+              value: value,
+              child: Text(_t('stack_${value.name}')),
+            ),
+        ],
+      ),
     ),
-    Text(_t('stack_${draft.visibility.name}_help')),
-    DropdownButtonFormField<StackRating>(
-      initialValue: draft.rating,
-      isExpanded: true,
-      decoration: _stackField('stack_rating'),
-      onChanged: enabled
-          ? (value) => _change(() => draft.rating = value!)
-          : null,
-      items: [
-        for (final value in StackRating.values)
-          DropdownMenuItem(
-            value: value,
-            child: Text(_t('stack_rating_${value.name}')),
-          ),
-      ],
+    Padding(
+      padding: detailedEditorFieldInset,
+      child: Text(_t('stack_${draft.visibility.name}_help')),
+    ),
+    DetailedEditorField(
+      label: _t('stack_rating'),
+      child: DropdownButtonFormField<StackRating>(
+        initialValue: draft.rating,
+        isExpanded: true,
+        decoration: detailedEditorDecoration(context),
+        onChanged: enabled
+            ? (value) => _change(() => draft.rating = value!)
+            : null,
+        items: [
+          for (final value in StackRating.values)
+            DropdownMenuItem(
+              value: value,
+              child: Text(_t('stack_rating_${value.name}')),
+            ),
+        ],
+      ),
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
@@ -999,7 +1017,8 @@ class _StackEntryNoteState extends State<_StackEntryNote>
                     LibraryNotesEditor(
                       controller: _text,
                       enabled: true,
-                      decoration: _stackField('stack_entry_note'),
+                      label: _t('stack_entry_note'),
+                      decoration: detailedEditorDecoration(context),
                       validator: (value) => (value?.runes.length ?? 0) > 5000
                           ? _t('stack_markdown_limit')
                           : null,

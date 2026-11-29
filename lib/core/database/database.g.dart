@@ -2473,6 +2473,69 @@ class $LibraryCacheStatesTable extends LibraryCacheStates
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _feedCursorMeta = const VerificationMeta(
+    'feedCursor',
+  );
+  @override
+  late final GeneratedColumn<String> feedCursor = GeneratedColumn<String>(
+    'feed_cursor',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _feedNeedsCatchUpMeta = const VerificationMeta(
+    'feedNeedsCatchUp',
+  );
+  @override
+  late final GeneratedColumn<bool> feedNeedsCatchUp = GeneratedColumn<bool>(
+    'feed_needs_catch_up',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("feed_needs_catch_up" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _bootstrapGenerationMeta =
+      const VerificationMeta('bootstrapGeneration');
+  @override
+  late final GeneratedColumn<int> bootstrapGeneration = GeneratedColumn<int>(
+    'bootstrap_generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _bootstrapPendingMeta = const VerificationMeta(
+    'bootstrapPending',
+  );
+  @override
+  late final GeneratedColumn<bool> bootstrapPending = GeneratedColumn<bool>(
+    'bootstrap_pending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("bootstrap_pending" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _bootstrapCursorMeta = const VerificationMeta(
+    'bootstrapCursor',
+  );
+  @override
+  late final GeneratedColumn<String> bootstrapCursor = GeneratedColumn<String>(
+    'bootstrap_cursor',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     ownerId,
@@ -2480,6 +2543,11 @@ class $LibraryCacheStatesTable extends LibraryCacheStates
     watermark,
     generation,
     active,
+    feedCursor,
+    feedNeedsCatchUp,
+    bootstrapGeneration,
+    bootstrapPending,
+    bootstrapCursor,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2528,6 +2596,48 @@ class $LibraryCacheStatesTable extends LibraryCacheStates
         active.isAcceptableOrUnknown(data['active']!, _activeMeta),
       );
     }
+    if (data.containsKey('feed_cursor')) {
+      context.handle(
+        _feedCursorMeta,
+        feedCursor.isAcceptableOrUnknown(data['feed_cursor']!, _feedCursorMeta),
+      );
+    }
+    if (data.containsKey('feed_needs_catch_up')) {
+      context.handle(
+        _feedNeedsCatchUpMeta,
+        feedNeedsCatchUp.isAcceptableOrUnknown(
+          data['feed_needs_catch_up']!,
+          _feedNeedsCatchUpMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bootstrap_generation')) {
+      context.handle(
+        _bootstrapGenerationMeta,
+        bootstrapGeneration.isAcceptableOrUnknown(
+          data['bootstrap_generation']!,
+          _bootstrapGenerationMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bootstrap_pending')) {
+      context.handle(
+        _bootstrapPendingMeta,
+        bootstrapPending.isAcceptableOrUnknown(
+          data['bootstrap_pending']!,
+          _bootstrapPendingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bootstrap_cursor')) {
+      context.handle(
+        _bootstrapCursorMeta,
+        bootstrapCursor.isAcceptableOrUnknown(
+          data['bootstrap_cursor']!,
+          _bootstrapCursorMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2557,6 +2667,26 @@ class $LibraryCacheStatesTable extends LibraryCacheStates
         DriftSqlType.bool,
         data['${effectivePrefix}active'],
       )!,
+      feedCursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_cursor'],
+      ),
+      feedNeedsCatchUp: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}feed_needs_catch_up'],
+      )!,
+      bootstrapGeneration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bootstrap_generation'],
+      )!,
+      bootstrapPending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}bootstrap_pending'],
+      )!,
+      bootstrapCursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bootstrap_cursor'],
+      ),
     );
   }
 
@@ -2573,12 +2703,22 @@ class LibraryCacheState extends DataClass
   final String? watermark;
   final int generation;
   final bool active;
+  final String? feedCursor;
+  final bool feedNeedsCatchUp;
+  final int bootstrapGeneration;
+  final bool bootstrapPending;
+  final String? bootstrapCursor;
   const LibraryCacheState({
     required this.ownerId,
     required this.initialized,
     this.watermark,
     required this.generation,
     required this.active,
+    this.feedCursor,
+    required this.feedNeedsCatchUp,
+    required this.bootstrapGeneration,
+    required this.bootstrapPending,
+    this.bootstrapCursor,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2590,6 +2730,15 @@ class LibraryCacheState extends DataClass
     }
     map['generation'] = Variable<int>(generation);
     map['active'] = Variable<bool>(active);
+    if (!nullToAbsent || feedCursor != null) {
+      map['feed_cursor'] = Variable<String>(feedCursor);
+    }
+    map['feed_needs_catch_up'] = Variable<bool>(feedNeedsCatchUp);
+    map['bootstrap_generation'] = Variable<int>(bootstrapGeneration);
+    map['bootstrap_pending'] = Variable<bool>(bootstrapPending);
+    if (!nullToAbsent || bootstrapCursor != null) {
+      map['bootstrap_cursor'] = Variable<String>(bootstrapCursor);
+    }
     return map;
   }
 
@@ -2602,6 +2751,15 @@ class LibraryCacheState extends DataClass
           : Value(watermark),
       generation: Value(generation),
       active: Value(active),
+      feedCursor: feedCursor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedCursor),
+      feedNeedsCatchUp: Value(feedNeedsCatchUp),
+      bootstrapGeneration: Value(bootstrapGeneration),
+      bootstrapPending: Value(bootstrapPending),
+      bootstrapCursor: bootstrapCursor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bootstrapCursor),
     );
   }
 
@@ -2616,6 +2774,13 @@ class LibraryCacheState extends DataClass
       watermark: serializer.fromJson<String?>(json['watermark']),
       generation: serializer.fromJson<int>(json['generation']),
       active: serializer.fromJson<bool>(json['active']),
+      feedCursor: serializer.fromJson<String?>(json['feedCursor']),
+      feedNeedsCatchUp: serializer.fromJson<bool>(json['feedNeedsCatchUp']),
+      bootstrapGeneration: serializer.fromJson<int>(
+        json['bootstrapGeneration'],
+      ),
+      bootstrapPending: serializer.fromJson<bool>(json['bootstrapPending']),
+      bootstrapCursor: serializer.fromJson<String?>(json['bootstrapCursor']),
     );
   }
   @override
@@ -2627,6 +2792,11 @@ class LibraryCacheState extends DataClass
       'watermark': serializer.toJson<String?>(watermark),
       'generation': serializer.toJson<int>(generation),
       'active': serializer.toJson<bool>(active),
+      'feedCursor': serializer.toJson<String?>(feedCursor),
+      'feedNeedsCatchUp': serializer.toJson<bool>(feedNeedsCatchUp),
+      'bootstrapGeneration': serializer.toJson<int>(bootstrapGeneration),
+      'bootstrapPending': serializer.toJson<bool>(bootstrapPending),
+      'bootstrapCursor': serializer.toJson<String?>(bootstrapCursor),
     };
   }
 
@@ -2636,12 +2806,24 @@ class LibraryCacheState extends DataClass
     Value<String?> watermark = const Value.absent(),
     int? generation,
     bool? active,
+    Value<String?> feedCursor = const Value.absent(),
+    bool? feedNeedsCatchUp,
+    int? bootstrapGeneration,
+    bool? bootstrapPending,
+    Value<String?> bootstrapCursor = const Value.absent(),
   }) => LibraryCacheState(
     ownerId: ownerId ?? this.ownerId,
     initialized: initialized ?? this.initialized,
     watermark: watermark.present ? watermark.value : this.watermark,
     generation: generation ?? this.generation,
     active: active ?? this.active,
+    feedCursor: feedCursor.present ? feedCursor.value : this.feedCursor,
+    feedNeedsCatchUp: feedNeedsCatchUp ?? this.feedNeedsCatchUp,
+    bootstrapGeneration: bootstrapGeneration ?? this.bootstrapGeneration,
+    bootstrapPending: bootstrapPending ?? this.bootstrapPending,
+    bootstrapCursor: bootstrapCursor.present
+        ? bootstrapCursor.value
+        : this.bootstrapCursor,
   );
   LibraryCacheState copyWithCompanion(LibraryCacheStatesCompanion data) {
     return LibraryCacheState(
@@ -2654,6 +2836,21 @@ class LibraryCacheState extends DataClass
           ? data.generation.value
           : this.generation,
       active: data.active.present ? data.active.value : this.active,
+      feedCursor: data.feedCursor.present
+          ? data.feedCursor.value
+          : this.feedCursor,
+      feedNeedsCatchUp: data.feedNeedsCatchUp.present
+          ? data.feedNeedsCatchUp.value
+          : this.feedNeedsCatchUp,
+      bootstrapGeneration: data.bootstrapGeneration.present
+          ? data.bootstrapGeneration.value
+          : this.bootstrapGeneration,
+      bootstrapPending: data.bootstrapPending.present
+          ? data.bootstrapPending.value
+          : this.bootstrapPending,
+      bootstrapCursor: data.bootstrapCursor.present
+          ? data.bootstrapCursor.value
+          : this.bootstrapCursor,
     );
   }
 
@@ -2664,14 +2861,29 @@ class LibraryCacheState extends DataClass
           ..write('initialized: $initialized, ')
           ..write('watermark: $watermark, ')
           ..write('generation: $generation, ')
-          ..write('active: $active')
+          ..write('active: $active, ')
+          ..write('feedCursor: $feedCursor, ')
+          ..write('feedNeedsCatchUp: $feedNeedsCatchUp, ')
+          ..write('bootstrapGeneration: $bootstrapGeneration, ')
+          ..write('bootstrapPending: $bootstrapPending, ')
+          ..write('bootstrapCursor: $bootstrapCursor')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(ownerId, initialized, watermark, generation, active);
+  int get hashCode => Object.hash(
+    ownerId,
+    initialized,
+    watermark,
+    generation,
+    active,
+    feedCursor,
+    feedNeedsCatchUp,
+    bootstrapGeneration,
+    bootstrapPending,
+    bootstrapCursor,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2680,7 +2892,12 @@ class LibraryCacheState extends DataClass
           other.initialized == this.initialized &&
           other.watermark == this.watermark &&
           other.generation == this.generation &&
-          other.active == this.active);
+          other.active == this.active &&
+          other.feedCursor == this.feedCursor &&
+          other.feedNeedsCatchUp == this.feedNeedsCatchUp &&
+          other.bootstrapGeneration == this.bootstrapGeneration &&
+          other.bootstrapPending == this.bootstrapPending &&
+          other.bootstrapCursor == this.bootstrapCursor);
 }
 
 class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
@@ -2689,6 +2906,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
   final Value<String?> watermark;
   final Value<int> generation;
   final Value<bool> active;
+  final Value<String?> feedCursor;
+  final Value<bool> feedNeedsCatchUp;
+  final Value<int> bootstrapGeneration;
+  final Value<bool> bootstrapPending;
+  final Value<String?> bootstrapCursor;
   final Value<int> rowid;
   const LibraryCacheStatesCompanion({
     this.ownerId = const Value.absent(),
@@ -2696,6 +2918,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
     this.watermark = const Value.absent(),
     this.generation = const Value.absent(),
     this.active = const Value.absent(),
+    this.feedCursor = const Value.absent(),
+    this.feedNeedsCatchUp = const Value.absent(),
+    this.bootstrapGeneration = const Value.absent(),
+    this.bootstrapPending = const Value.absent(),
+    this.bootstrapCursor = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LibraryCacheStatesCompanion.insert({
@@ -2704,6 +2931,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
     this.watermark = const Value.absent(),
     this.generation = const Value.absent(),
     this.active = const Value.absent(),
+    this.feedCursor = const Value.absent(),
+    this.feedNeedsCatchUp = const Value.absent(),
+    this.bootstrapGeneration = const Value.absent(),
+    this.bootstrapPending = const Value.absent(),
+    this.bootstrapCursor = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : ownerId = Value(ownerId);
   static Insertable<LibraryCacheState> custom({
@@ -2712,6 +2944,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
     Expression<String>? watermark,
     Expression<int>? generation,
     Expression<bool>? active,
+    Expression<String>? feedCursor,
+    Expression<bool>? feedNeedsCatchUp,
+    Expression<int>? bootstrapGeneration,
+    Expression<bool>? bootstrapPending,
+    Expression<String>? bootstrapCursor,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2720,6 +2957,12 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
       if (watermark != null) 'watermark': watermark,
       if (generation != null) 'generation': generation,
       if (active != null) 'active': active,
+      if (feedCursor != null) 'feed_cursor': feedCursor,
+      if (feedNeedsCatchUp != null) 'feed_needs_catch_up': feedNeedsCatchUp,
+      if (bootstrapGeneration != null)
+        'bootstrap_generation': bootstrapGeneration,
+      if (bootstrapPending != null) 'bootstrap_pending': bootstrapPending,
+      if (bootstrapCursor != null) 'bootstrap_cursor': bootstrapCursor,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2730,6 +2973,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
     Value<String?>? watermark,
     Value<int>? generation,
     Value<bool>? active,
+    Value<String?>? feedCursor,
+    Value<bool>? feedNeedsCatchUp,
+    Value<int>? bootstrapGeneration,
+    Value<bool>? bootstrapPending,
+    Value<String?>? bootstrapCursor,
     Value<int>? rowid,
   }) {
     return LibraryCacheStatesCompanion(
@@ -2738,6 +2986,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
       watermark: watermark ?? this.watermark,
       generation: generation ?? this.generation,
       active: active ?? this.active,
+      feedCursor: feedCursor ?? this.feedCursor,
+      feedNeedsCatchUp: feedNeedsCatchUp ?? this.feedNeedsCatchUp,
+      bootstrapGeneration: bootstrapGeneration ?? this.bootstrapGeneration,
+      bootstrapPending: bootstrapPending ?? this.bootstrapPending,
+      bootstrapCursor: bootstrapCursor ?? this.bootstrapCursor,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2760,6 +3013,21 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
     if (active.present) {
       map['active'] = Variable<bool>(active.value);
     }
+    if (feedCursor.present) {
+      map['feed_cursor'] = Variable<String>(feedCursor.value);
+    }
+    if (feedNeedsCatchUp.present) {
+      map['feed_needs_catch_up'] = Variable<bool>(feedNeedsCatchUp.value);
+    }
+    if (bootstrapGeneration.present) {
+      map['bootstrap_generation'] = Variable<int>(bootstrapGeneration.value);
+    }
+    if (bootstrapPending.present) {
+      map['bootstrap_pending'] = Variable<bool>(bootstrapPending.value);
+    }
+    if (bootstrapCursor.present) {
+      map['bootstrap_cursor'] = Variable<String>(bootstrapCursor.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2774,6 +3042,11 @@ class LibraryCacheStatesCompanion extends UpdateCompanion<LibraryCacheState> {
           ..write('watermark: $watermark, ')
           ..write('generation: $generation, ')
           ..write('active: $active, ')
+          ..write('feedCursor: $feedCursor, ')
+          ..write('feedNeedsCatchUp: $feedNeedsCatchUp, ')
+          ..write('bootstrapGeneration: $bootstrapGeneration, ')
+          ..write('bootstrapPending: $bootstrapPending, ')
+          ..write('bootstrapCursor: $bootstrapCursor, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2786,6 +3059,31 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $OwnedLibraryEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES library_cache_states (owner_id)',
+    ),
+  );
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
   late final GeneratedColumn<String> id = GeneratedColumn<String>(
@@ -2817,42 +3115,42 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
     'progressChapter',
   );
   @override
-  late final GeneratedColumn<int> progressChapter = GeneratedColumn<int>(
+  late final GeneratedColumn<double> progressChapter = GeneratedColumn<double>(
     'progress_chapter',
     aliasedName,
     true,
-    type: DriftSqlType.int,
+    type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _progressVolumeMeta = const VerificationMeta(
     'progressVolume',
   );
   @override
-  late final GeneratedColumn<int> progressVolume = GeneratedColumn<int>(
+  late final GeneratedColumn<double> progressVolume = GeneratedColumn<double>(
     'progress_volume',
     aliasedName,
     true,
-    type: DriftSqlType.int,
+    type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _numberOfRereadsMeta = const VerificationMeta(
     'numberOfRereads',
   );
   @override
-  late final GeneratedColumn<int> numberOfRereads = GeneratedColumn<int>(
+  late final GeneratedColumn<double> numberOfRereads = GeneratedColumn<double>(
     'number_of_rereads',
     aliasedName,
     true,
-    type: DriftSqlType.int,
+    type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _ratingMeta = const VerificationMeta('rating');
   @override
-  late final GeneratedColumn<int> rating = GeneratedColumn<int>(
+  late final GeneratedColumn<double> rating = GeneratedColumn<double>(
     'rating',
     aliasedName,
     true,
-    type: DriftSqlType.int,
+    type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
   static const VerificationMeta _priorityMeta = const VerificationMeta(
@@ -2924,36 +3222,32 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
-    'ownerId',
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
   );
   @override
-  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
-    'owner_id',
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_cache_states (owner_id)',
-    ),
+    requiredDuringInsert: false,
   );
-  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
-    'seriesId',
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
   );
   @override
-  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
-    'series_id',
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES series_table (id)',
-    ),
+    requiredDuringInsert: false,
   );
   @override
   List<GeneratedColumn> get $columns => [
+    ownerId,
+    seriesId,
     id,
     state,
     note,
@@ -2967,8 +3261,8 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
     readLink,
     isPrivate,
     listIdsJson,
-    ownerId,
-    seriesId,
+    createdAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2982,6 +3276,22 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seriesIdMeta);
+    }
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
@@ -3073,21 +3383,17 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
         ),
       );
     }
-    if (data.containsKey('owner_id')) {
+    if (data.containsKey('created_at')) {
       context.handle(
-        _ownerIdMeta,
-        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
-    } else if (isInserting) {
-      context.missing(_ownerIdMeta);
     }
-    if (data.containsKey('series_id')) {
+    if (data.containsKey('updated_at')) {
       context.handle(
-        _seriesIdMeta,
-        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
-    } else if (isInserting) {
-      context.missing(_seriesIdMeta);
     }
     return context;
   }
@@ -3102,6 +3408,14 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
   OwnedLibraryEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return OwnedLibraryEntry(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      )!,
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -3115,19 +3429,19 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
         data['${effectivePrefix}note'],
       ),
       progressChapter: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.double,
         data['${effectivePrefix}progress_chapter'],
       ),
       progressVolume: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.double,
         data['${effectivePrefix}progress_volume'],
       ),
       numberOfRereads: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.double,
         data['${effectivePrefix}number_of_rereads'],
       ),
       rating: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.double,
         data['${effectivePrefix}rating'],
       ),
       priority: attachedDatabase.typeMapping.read(
@@ -3154,14 +3468,14 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
         DriftSqlType.string,
         data['${effectivePrefix}list_ids_json'],
       ),
-      ownerId: attachedDatabase.typeMapping.read(
+      createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}owner_id'],
-      )!,
-      seriesId: attachedDatabase.typeMapping.read(
+        data['${effectivePrefix}created_at'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}series_id'],
-      )!,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -3173,25 +3487,26 @@ class $OwnedLibraryEntriesTable extends OwnedLibraryEntries
 
 class OwnedLibraryEntry extends DataClass
     implements Insertable<OwnedLibraryEntry> {
+  final String ownerId;
+  final String seriesId;
   final String id;
   final String state;
   final String? note;
-  final int? progressChapter;
-  final int? progressVolume;
-  final int? numberOfRereads;
-  final int? rating;
+  final double? progressChapter;
+  final double? progressVolume;
+  final double? numberOfRereads;
+  final double? rating;
   final double? priority;
   final String? startDate;
   final String? finishDate;
   final String? readLink;
   final bool? isPrivate;
-
-  /// Account-specific list IDs encoded as JSON. SQL NULL means unknown; '[]'
-  /// means the server confirmed that the entry belongs to no lists.
   final String? listIdsJson;
-  final String ownerId;
-  final String seriesId;
+  final String? createdAt;
+  final String? updatedAt;
   const OwnedLibraryEntry({
+    required this.ownerId,
+    required this.seriesId,
     required this.id,
     required this.state,
     this.note,
@@ -3205,28 +3520,30 @@ class OwnedLibraryEntry extends DataClass
     this.readLink,
     this.isPrivate,
     this.listIdsJson,
-    required this.ownerId,
-    required this.seriesId,
+    this.createdAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    map['series_id'] = Variable<String>(seriesId);
     map['id'] = Variable<String>(id);
     map['state'] = Variable<String>(state);
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
     if (!nullToAbsent || progressChapter != null) {
-      map['progress_chapter'] = Variable<int>(progressChapter);
+      map['progress_chapter'] = Variable<double>(progressChapter);
     }
     if (!nullToAbsent || progressVolume != null) {
-      map['progress_volume'] = Variable<int>(progressVolume);
+      map['progress_volume'] = Variable<double>(progressVolume);
     }
     if (!nullToAbsent || numberOfRereads != null) {
-      map['number_of_rereads'] = Variable<int>(numberOfRereads);
+      map['number_of_rereads'] = Variable<double>(numberOfRereads);
     }
     if (!nullToAbsent || rating != null) {
-      map['rating'] = Variable<int>(rating);
+      map['rating'] = Variable<double>(rating);
     }
     if (!nullToAbsent || priority != null) {
       map['priority'] = Variable<double>(priority);
@@ -3246,13 +3563,19 @@ class OwnedLibraryEntry extends DataClass
     if (!nullToAbsent || listIdsJson != null) {
       map['list_ids_json'] = Variable<String>(listIdsJson);
     }
-    map['owner_id'] = Variable<String>(ownerId);
-    map['series_id'] = Variable<String>(seriesId);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<String>(createdAt);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<String>(updatedAt);
+    }
     return map;
   }
 
   OwnedLibraryEntriesCompanion toCompanion(bool nullToAbsent) {
     return OwnedLibraryEntriesCompanion(
+      ownerId: Value(ownerId),
+      seriesId: Value(seriesId),
       id: Value(id),
       state: Value(state),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
@@ -3286,8 +3609,12 @@ class OwnedLibraryEntry extends DataClass
       listIdsJson: listIdsJson == null && nullToAbsent
           ? const Value.absent()
           : Value(listIdsJson),
-      ownerId: Value(ownerId),
-      seriesId: Value(seriesId),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -3297,62 +3624,70 @@ class OwnedLibraryEntry extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return OwnedLibraryEntry(
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      seriesId: serializer.fromJson<String>(json['seriesId']),
       id: serializer.fromJson<String>(json['id']),
       state: serializer.fromJson<String>(json['state']),
       note: serializer.fromJson<String?>(json['note']),
-      progressChapter: serializer.fromJson<int?>(json['progressChapter']),
-      progressVolume: serializer.fromJson<int?>(json['progressVolume']),
-      numberOfRereads: serializer.fromJson<int?>(json['numberOfRereads']),
-      rating: serializer.fromJson<int?>(json['rating']),
+      progressChapter: serializer.fromJson<double?>(json['progressChapter']),
+      progressVolume: serializer.fromJson<double?>(json['progressVolume']),
+      numberOfRereads: serializer.fromJson<double?>(json['numberOfRereads']),
+      rating: serializer.fromJson<double?>(json['rating']),
       priority: serializer.fromJson<double?>(json['priority']),
       startDate: serializer.fromJson<String?>(json['startDate']),
       finishDate: serializer.fromJson<String?>(json['finishDate']),
       readLink: serializer.fromJson<String?>(json['readLink']),
       isPrivate: serializer.fromJson<bool?>(json['isPrivate']),
       listIdsJson: serializer.fromJson<String?>(json['listIdsJson']),
-      ownerId: serializer.fromJson<String>(json['ownerId']),
-      seriesId: serializer.fromJson<String>(json['seriesId']),
+      createdAt: serializer.fromJson<String?>(json['createdAt']),
+      updatedAt: serializer.fromJson<String?>(json['updatedAt']),
     );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'ownerId': serializer.toJson<String>(ownerId),
+      'seriesId': serializer.toJson<String>(seriesId),
       'id': serializer.toJson<String>(id),
       'state': serializer.toJson<String>(state),
       'note': serializer.toJson<String?>(note),
-      'progressChapter': serializer.toJson<int?>(progressChapter),
-      'progressVolume': serializer.toJson<int?>(progressVolume),
-      'numberOfRereads': serializer.toJson<int?>(numberOfRereads),
-      'rating': serializer.toJson<int?>(rating),
+      'progressChapter': serializer.toJson<double?>(progressChapter),
+      'progressVolume': serializer.toJson<double?>(progressVolume),
+      'numberOfRereads': serializer.toJson<double?>(numberOfRereads),
+      'rating': serializer.toJson<double?>(rating),
       'priority': serializer.toJson<double?>(priority),
       'startDate': serializer.toJson<String?>(startDate),
       'finishDate': serializer.toJson<String?>(finishDate),
       'readLink': serializer.toJson<String?>(readLink),
       'isPrivate': serializer.toJson<bool?>(isPrivate),
       'listIdsJson': serializer.toJson<String?>(listIdsJson),
-      'ownerId': serializer.toJson<String>(ownerId),
-      'seriesId': serializer.toJson<String>(seriesId),
+      'createdAt': serializer.toJson<String?>(createdAt),
+      'updatedAt': serializer.toJson<String?>(updatedAt),
     };
   }
 
   OwnedLibraryEntry copyWith({
+    String? ownerId,
+    String? seriesId,
     String? id,
     String? state,
     Value<String?> note = const Value.absent(),
-    Value<int?> progressChapter = const Value.absent(),
-    Value<int?> progressVolume = const Value.absent(),
-    Value<int?> numberOfRereads = const Value.absent(),
-    Value<int?> rating = const Value.absent(),
+    Value<double?> progressChapter = const Value.absent(),
+    Value<double?> progressVolume = const Value.absent(),
+    Value<double?> numberOfRereads = const Value.absent(),
+    Value<double?> rating = const Value.absent(),
     Value<double?> priority = const Value.absent(),
     Value<String?> startDate = const Value.absent(),
     Value<String?> finishDate = const Value.absent(),
     Value<String?> readLink = const Value.absent(),
     Value<bool?> isPrivate = const Value.absent(),
     Value<String?> listIdsJson = const Value.absent(),
-    String? ownerId,
-    String? seriesId,
+    Value<String?> createdAt = const Value.absent(),
+    Value<String?> updatedAt = const Value.absent(),
   }) => OwnedLibraryEntry(
+    ownerId: ownerId ?? this.ownerId,
+    seriesId: seriesId ?? this.seriesId,
     id: id ?? this.id,
     state: state ?? this.state,
     note: note.present ? note.value : this.note,
@@ -3372,11 +3707,13 @@ class OwnedLibraryEntry extends DataClass
     readLink: readLink.present ? readLink.value : this.readLink,
     isPrivate: isPrivate.present ? isPrivate.value : this.isPrivate,
     listIdsJson: listIdsJson.present ? listIdsJson.value : this.listIdsJson,
-    ownerId: ownerId ?? this.ownerId,
-    seriesId: seriesId ?? this.seriesId,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   OwnedLibraryEntry copyWithCompanion(OwnedLibraryEntriesCompanion data) {
     return OwnedLibraryEntry(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
       id: data.id.present ? data.id.value : this.id,
       state: data.state.present ? data.state.value : this.state,
       note: data.note.present ? data.note.value : this.note,
@@ -3400,14 +3737,16 @@ class OwnedLibraryEntry extends DataClass
       listIdsJson: data.listIdsJson.present
           ? data.listIdsJson.value
           : this.listIdsJson,
-      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
-      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
   @override
   String toString() {
     return (StringBuffer('OwnedLibraryEntry(')
+          ..write('ownerId: $ownerId, ')
+          ..write('seriesId: $seriesId, ')
           ..write('id: $id, ')
           ..write('state: $state, ')
           ..write('note: $note, ')
@@ -3421,14 +3760,16 @@ class OwnedLibraryEntry extends DataClass
           ..write('readLink: $readLink, ')
           ..write('isPrivate: $isPrivate, ')
           ..write('listIdsJson: $listIdsJson, ')
-          ..write('ownerId: $ownerId, ')
-          ..write('seriesId: $seriesId')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode => Object.hash(
+    ownerId,
+    seriesId,
     id,
     state,
     note,
@@ -3442,13 +3783,15 @@ class OwnedLibraryEntry extends DataClass
     readLink,
     isPrivate,
     listIdsJson,
-    ownerId,
-    seriesId,
+    createdAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is OwnedLibraryEntry &&
+          other.ownerId == this.ownerId &&
+          other.seriesId == this.seriesId &&
           other.id == this.id &&
           other.state == this.state &&
           other.note == this.note &&
@@ -3462,28 +3805,32 @@ class OwnedLibraryEntry extends DataClass
           other.readLink == this.readLink &&
           other.isPrivate == this.isPrivate &&
           other.listIdsJson == this.listIdsJson &&
-          other.ownerId == this.ownerId &&
-          other.seriesId == this.seriesId);
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
+  final Value<String> ownerId;
+  final Value<String> seriesId;
   final Value<String> id;
   final Value<String> state;
   final Value<String?> note;
-  final Value<int?> progressChapter;
-  final Value<int?> progressVolume;
-  final Value<int?> numberOfRereads;
-  final Value<int?> rating;
+  final Value<double?> progressChapter;
+  final Value<double?> progressVolume;
+  final Value<double?> numberOfRereads;
+  final Value<double?> rating;
   final Value<double?> priority;
   final Value<String?> startDate;
   final Value<String?> finishDate;
   final Value<String?> readLink;
   final Value<bool?> isPrivate;
   final Value<String?> listIdsJson;
-  final Value<String> ownerId;
-  final Value<String> seriesId;
+  final Value<String?> createdAt;
+  final Value<String?> updatedAt;
   final Value<int> rowid;
   const OwnedLibraryEntriesCompanion({
+    this.ownerId = const Value.absent(),
+    this.seriesId = const Value.absent(),
     this.id = const Value.absent(),
     this.state = const Value.absent(),
     this.note = const Value.absent(),
@@ -3497,11 +3844,13 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
     this.readLink = const Value.absent(),
     this.isPrivate = const Value.absent(),
     this.listIdsJson = const Value.absent(),
-    this.ownerId = const Value.absent(),
-    this.seriesId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OwnedLibraryEntriesCompanion.insert({
+    required String ownerId,
+    required String seriesId,
     required String id,
     required String state,
     this.note = const Value.absent(),
@@ -3515,32 +3864,36 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
     this.readLink = const Value.absent(),
     this.isPrivate = const Value.absent(),
     this.listIdsJson = const Value.absent(),
-    required String ownerId,
-    required String seriesId,
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
-  }) : id = Value(id),
-       state = Value(state),
-       ownerId = Value(ownerId),
-       seriesId = Value(seriesId);
+  }) : ownerId = Value(ownerId),
+       seriesId = Value(seriesId),
+       id = Value(id),
+       state = Value(state);
   static Insertable<OwnedLibraryEntry> custom({
+    Expression<String>? ownerId,
+    Expression<String>? seriesId,
     Expression<String>? id,
     Expression<String>? state,
     Expression<String>? note,
-    Expression<int>? progressChapter,
-    Expression<int>? progressVolume,
-    Expression<int>? numberOfRereads,
-    Expression<int>? rating,
+    Expression<double>? progressChapter,
+    Expression<double>? progressVolume,
+    Expression<double>? numberOfRereads,
+    Expression<double>? rating,
     Expression<double>? priority,
     Expression<String>? startDate,
     Expression<String>? finishDate,
     Expression<String>? readLink,
     Expression<bool>? isPrivate,
     Expression<String>? listIdsJson,
-    Expression<String>? ownerId,
-    Expression<String>? seriesId,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (seriesId != null) 'series_id': seriesId,
       if (id != null) 'id': id,
       if (state != null) 'state': state,
       if (note != null) 'note': note,
@@ -3554,31 +3907,35 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
       if (readLink != null) 'read_link': readLink,
       if (isPrivate != null) 'is_private': isPrivate,
       if (listIdsJson != null) 'list_ids_json': listIdsJson,
-      if (ownerId != null) 'owner_id': ownerId,
-      if (seriesId != null) 'series_id': seriesId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
 
   OwnedLibraryEntriesCompanion copyWith({
+    Value<String>? ownerId,
+    Value<String>? seriesId,
     Value<String>? id,
     Value<String>? state,
     Value<String?>? note,
-    Value<int?>? progressChapter,
-    Value<int?>? progressVolume,
-    Value<int?>? numberOfRereads,
-    Value<int?>? rating,
+    Value<double?>? progressChapter,
+    Value<double?>? progressVolume,
+    Value<double?>? numberOfRereads,
+    Value<double?>? rating,
     Value<double?>? priority,
     Value<String?>? startDate,
     Value<String?>? finishDate,
     Value<String?>? readLink,
     Value<bool?>? isPrivate,
     Value<String?>? listIdsJson,
-    Value<String>? ownerId,
-    Value<String>? seriesId,
+    Value<String?>? createdAt,
+    Value<String?>? updatedAt,
     Value<int>? rowid,
   }) {
     return OwnedLibraryEntriesCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      seriesId: seriesId ?? this.seriesId,
       id: id ?? this.id,
       state: state ?? this.state,
       note: note ?? this.note,
@@ -3592,8 +3949,8 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
       readLink: readLink ?? this.readLink,
       isPrivate: isPrivate ?? this.isPrivate,
       listIdsJson: listIdsJson ?? this.listIdsJson,
-      ownerId: ownerId ?? this.ownerId,
-      seriesId: seriesId ?? this.seriesId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3601,6 +3958,12 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
     if (id.present) {
       map['id'] = Variable<String>(id.value);
     }
@@ -3611,16 +3974,16 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
       map['note'] = Variable<String>(note.value);
     }
     if (progressChapter.present) {
-      map['progress_chapter'] = Variable<int>(progressChapter.value);
+      map['progress_chapter'] = Variable<double>(progressChapter.value);
     }
     if (progressVolume.present) {
-      map['progress_volume'] = Variable<int>(progressVolume.value);
+      map['progress_volume'] = Variable<double>(progressVolume.value);
     }
     if (numberOfRereads.present) {
-      map['number_of_rereads'] = Variable<int>(numberOfRereads.value);
+      map['number_of_rereads'] = Variable<double>(numberOfRereads.value);
     }
     if (rating.present) {
-      map['rating'] = Variable<int>(rating.value);
+      map['rating'] = Variable<double>(rating.value);
     }
     if (priority.present) {
       map['priority'] = Variable<double>(priority.value);
@@ -3640,11 +4003,11 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
     if (listIdsJson.present) {
       map['list_ids_json'] = Variable<String>(listIdsJson.value);
     }
-    if (ownerId.present) {
-      map['owner_id'] = Variable<String>(ownerId.value);
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
     }
-    if (seriesId.present) {
-      map['series_id'] = Variable<String>(seriesId.value);
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -3655,6 +4018,8 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
   @override
   String toString() {
     return (StringBuffer('OwnedLibraryEntriesCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('seriesId: $seriesId, ')
           ..write('id: $id, ')
           ..write('state: $state, ')
           ..write('note: $note, ')
@@ -3668,8 +4033,1033 @@ class OwnedLibraryEntriesCompanion extends UpdateCompanion<OwnedLibraryEntry> {
           ..write('readLink: $readLink, ')
           ..write('isPrivate: $isPrivate, ')
           ..write('listIdsJson: $listIdsJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OwnedLibraryListsTable extends OwnedLibraryLists
+    with TableInfo<$OwnedLibraryListsTable, OwnedLibraryList> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OwnedLibraryListsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES library_cache_states (owner_id)',
+    ),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isPrivateMeta = const VerificationMeta(
+    'isPrivate',
+  );
+  @override
+  late final GeneratedColumn<bool> isPrivate = GeneratedColumn<bool>(
+    'is_private',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_private" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerId,
+    id,
+    name,
+    isPrivate,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'owned_library_lists';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OwnedLibraryList> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('is_private')) {
+      context.handle(
+        _isPrivateMeta,
+        isPrivate.isAcceptableOrUnknown(data['is_private']!, _isPrivateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isPrivateMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerId, id};
+  @override
+  OwnedLibraryList map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OwnedLibraryList(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      isPrivate: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_private'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      ),
+    );
+  }
+
+  @override
+  $OwnedLibraryListsTable createAlias(String alias) {
+    return $OwnedLibraryListsTable(attachedDatabase, alias);
+  }
+}
+
+class OwnedLibraryList extends DataClass
+    implements Insertable<OwnedLibraryList> {
+  final String ownerId;
+  final int id;
+  final String name;
+  final bool isPrivate;
+  final String? createdAt;
+  const OwnedLibraryList({
+    required this.ownerId,
+    required this.id,
+    required this.name,
+    required this.isPrivate,
+    this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['is_private'] = Variable<bool>(isPrivate);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<String>(createdAt);
+    }
+    return map;
+  }
+
+  OwnedLibraryListsCompanion toCompanion(bool nullToAbsent) {
+    return OwnedLibraryListsCompanion(
+      ownerId: Value(ownerId),
+      id: Value(id),
+      name: Value(name),
+      isPrivate: Value(isPrivate),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
+    );
+  }
+
+  factory OwnedLibraryList.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OwnedLibraryList(
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      isPrivate: serializer.fromJson<bool>(json['isPrivate']),
+      createdAt: serializer.fromJson<String?>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerId': serializer.toJson<String>(ownerId),
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'isPrivate': serializer.toJson<bool>(isPrivate),
+      'createdAt': serializer.toJson<String?>(createdAt),
+    };
+  }
+
+  OwnedLibraryList copyWith({
+    String? ownerId,
+    int? id,
+    String? name,
+    bool? isPrivate,
+    Value<String?> createdAt = const Value.absent(),
+  }) => OwnedLibraryList(
+    ownerId: ownerId ?? this.ownerId,
+    id: id ?? this.id,
+    name: name ?? this.name,
+    isPrivate: isPrivate ?? this.isPrivate,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
+  );
+  OwnedLibraryList copyWithCompanion(OwnedLibraryListsCompanion data) {
+    return OwnedLibraryList(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      isPrivate: data.isPrivate.present ? data.isPrivate.value : this.isPrivate,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OwnedLibraryList(')
           ..write('ownerId: $ownerId, ')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('isPrivate: $isPrivate, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(ownerId, id, name, isPrivate, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OwnedLibraryList &&
+          other.ownerId == this.ownerId &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.isPrivate == this.isPrivate &&
+          other.createdAt == this.createdAt);
+}
+
+class OwnedLibraryListsCompanion extends UpdateCompanion<OwnedLibraryList> {
+  final Value<String> ownerId;
+  final Value<int> id;
+  final Value<String> name;
+  final Value<bool> isPrivate;
+  final Value<String?> createdAt;
+  final Value<int> rowid;
+  const OwnedLibraryListsCompanion({
+    this.ownerId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.isPrivate = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OwnedLibraryListsCompanion.insert({
+    required String ownerId,
+    required int id,
+    required String name,
+    required bool isPrivate,
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : ownerId = Value(ownerId),
+       id = Value(id),
+       name = Value(name),
+       isPrivate = Value(isPrivate);
+  static Insertable<OwnedLibraryList> custom({
+    Expression<String>? ownerId,
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<bool>? isPrivate,
+    Expression<String>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (isPrivate != null) 'is_private': isPrivate,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OwnedLibraryListsCompanion copyWith({
+    Value<String>? ownerId,
+    Value<int>? id,
+    Value<String>? name,
+    Value<bool>? isPrivate,
+    Value<String?>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return OwnedLibraryListsCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      id: id ?? this.id,
+      name: name ?? this.name,
+      isPrivate: isPrivate ?? this.isPrivate,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (isPrivate.present) {
+      map['is_private'] = Variable<bool>(isPrivate.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OwnedLibraryListsCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('isPrivate: $isPrivate, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LibraryBootstrapRecordsTable extends LibraryBootstrapRecords
+    with TableInfo<$LibraryBootstrapRecordsTable, LibraryBootstrapRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LibraryBootstrapRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES library_cache_states (owner_id)',
+    ),
+  );
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<int> generation = GeneratedColumn<int>(
+    'generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isListMeta = const VerificationMeta('isList');
+  @override
+  late final GeneratedColumn<bool> isList = GeneratedColumn<bool>(
+    'is_list',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_list" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _recordKeyMeta = const VerificationMeta(
+    'recordKey',
+  );
+  @override
+  late final GeneratedColumn<int> recordKey = GeneratedColumn<int>(
+    'record_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerId,
+    generation,
+    isList,
+    recordKey,
+    payload,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'library_bootstrap_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LibraryBootstrapRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_generationMeta);
+    }
+    if (data.containsKey('is_list')) {
+      context.handle(
+        _isListMeta,
+        isList.isAcceptableOrUnknown(data['is_list']!, _isListMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isListMeta);
+    }
+    if (data.containsKey('record_key')) {
+      context.handle(
+        _recordKeyMeta,
+        recordKey.isAcceptableOrUnknown(data['record_key']!, _recordKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordKeyMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {
+    ownerId,
+    generation,
+    isList,
+    recordKey,
+  };
+  @override
+  LibraryBootstrapRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LibraryBootstrapRecord(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generation'],
+      )!,
+      isList: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_list'],
+      )!,
+      recordKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}record_key'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+    );
+  }
+
+  @override
+  $LibraryBootstrapRecordsTable createAlias(String alias) {
+    return $LibraryBootstrapRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class LibraryBootstrapRecord extends DataClass
+    implements Insertable<LibraryBootstrapRecord> {
+  final String ownerId;
+  final int generation;
+  final bool isList;
+  final int recordKey;
+  final String payload;
+  const LibraryBootstrapRecord({
+    required this.ownerId,
+    required this.generation,
+    required this.isList,
+    required this.recordKey,
+    required this.payload,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    map['generation'] = Variable<int>(generation);
+    map['is_list'] = Variable<bool>(isList);
+    map['record_key'] = Variable<int>(recordKey);
+    map['payload'] = Variable<String>(payload);
+    return map;
+  }
+
+  LibraryBootstrapRecordsCompanion toCompanion(bool nullToAbsent) {
+    return LibraryBootstrapRecordsCompanion(
+      ownerId: Value(ownerId),
+      generation: Value(generation),
+      isList: Value(isList),
+      recordKey: Value(recordKey),
+      payload: Value(payload),
+    );
+  }
+
+  factory LibraryBootstrapRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LibraryBootstrapRecord(
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      generation: serializer.fromJson<int>(json['generation']),
+      isList: serializer.fromJson<bool>(json['isList']),
+      recordKey: serializer.fromJson<int>(json['recordKey']),
+      payload: serializer.fromJson<String>(json['payload']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerId': serializer.toJson<String>(ownerId),
+      'generation': serializer.toJson<int>(generation),
+      'isList': serializer.toJson<bool>(isList),
+      'recordKey': serializer.toJson<int>(recordKey),
+      'payload': serializer.toJson<String>(payload),
+    };
+  }
+
+  LibraryBootstrapRecord copyWith({
+    String? ownerId,
+    int? generation,
+    bool? isList,
+    int? recordKey,
+    String? payload,
+  }) => LibraryBootstrapRecord(
+    ownerId: ownerId ?? this.ownerId,
+    generation: generation ?? this.generation,
+    isList: isList ?? this.isList,
+    recordKey: recordKey ?? this.recordKey,
+    payload: payload ?? this.payload,
+  );
+  LibraryBootstrapRecord copyWithCompanion(
+    LibraryBootstrapRecordsCompanion data,
+  ) {
+    return LibraryBootstrapRecord(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
+      isList: data.isList.present ? data.isList.value : this.isList,
+      recordKey: data.recordKey.present ? data.recordKey.value : this.recordKey,
+      payload: data.payload.present ? data.payload.value : this.payload,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryBootstrapRecord(')
+          ..write('ownerId: $ownerId, ')
+          ..write('generation: $generation, ')
+          ..write('isList: $isList, ')
+          ..write('recordKey: $recordKey, ')
+          ..write('payload: $payload')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(ownerId, generation, isList, recordKey, payload);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LibraryBootstrapRecord &&
+          other.ownerId == this.ownerId &&
+          other.generation == this.generation &&
+          other.isList == this.isList &&
+          other.recordKey == this.recordKey &&
+          other.payload == this.payload);
+}
+
+class LibraryBootstrapRecordsCompanion
+    extends UpdateCompanion<LibraryBootstrapRecord> {
+  final Value<String> ownerId;
+  final Value<int> generation;
+  final Value<bool> isList;
+  final Value<int> recordKey;
+  final Value<String> payload;
+  final Value<int> rowid;
+  const LibraryBootstrapRecordsCompanion({
+    this.ownerId = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.isList = const Value.absent(),
+    this.recordKey = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LibraryBootstrapRecordsCompanion.insert({
+    required String ownerId,
+    required int generation,
+    required bool isList,
+    required int recordKey,
+    required String payload,
+    this.rowid = const Value.absent(),
+  }) : ownerId = Value(ownerId),
+       generation = Value(generation),
+       isList = Value(isList),
+       recordKey = Value(recordKey),
+       payload = Value(payload);
+  static Insertable<LibraryBootstrapRecord> custom({
+    Expression<String>? ownerId,
+    Expression<int>? generation,
+    Expression<bool>? isList,
+    Expression<int>? recordKey,
+    Expression<String>? payload,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (generation != null) 'generation': generation,
+      if (isList != null) 'is_list': isList,
+      if (recordKey != null) 'record_key': recordKey,
+      if (payload != null) 'payload': payload,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LibraryBootstrapRecordsCompanion copyWith({
+    Value<String>? ownerId,
+    Value<int>? generation,
+    Value<bool>? isList,
+    Value<int>? recordKey,
+    Value<String>? payload,
+    Value<int>? rowid,
+  }) {
+    return LibraryBootstrapRecordsCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      generation: generation ?? this.generation,
+      isList: isList ?? this.isList,
+      recordKey: recordKey ?? this.recordKey,
+      payload: payload ?? this.payload,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (generation.present) {
+      map['generation'] = Variable<int>(generation.value);
+    }
+    if (isList.present) {
+      map['is_list'] = Variable<bool>(isList.value);
+    }
+    if (recordKey.present) {
+      map['record_key'] = Variable<int>(recordKey.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryBootstrapRecordsCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('generation: $generation, ')
+          ..write('isList: $isList, ')
+          ..write('recordKey: $recordKey, ')
+          ..write('payload: $payload, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LibraryCatalogueChecksTable extends LibraryCatalogueChecks
+    with TableInfo<$LibraryCatalogueChecksTable, LibraryCatalogueCheck> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LibraryCatalogueChecksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _activeMeta = const VerificationMeta('active');
+  @override
+  late final GeneratedColumn<bool> active = GeneratedColumn<bool>(
+    'active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("active" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [seriesId, active, checkedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'library_catalogue_checks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LibraryCatalogueCheck> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seriesIdMeta);
+    }
+    if (data.containsKey('active')) {
+      context.handle(
+        _activeMeta,
+        active.isAcceptableOrUnknown(data['active']!, _activeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_activeMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {seriesId};
+  @override
+  LibraryCatalogueCheck map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LibraryCatalogueCheck(
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      )!,
+      active: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}active'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LibraryCatalogueChecksTable createAlias(String alias) {
+    return $LibraryCatalogueChecksTable(attachedDatabase, alias);
+  }
+}
+
+class LibraryCatalogueCheck extends DataClass
+    implements Insertable<LibraryCatalogueCheck> {
+  final String seriesId;
+  final bool active;
+  final DateTime checkedAt;
+  const LibraryCatalogueCheck({
+    required this.seriesId,
+    required this.active,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['series_id'] = Variable<String>(seriesId);
+    map['active'] = Variable<bool>(active);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  LibraryCatalogueChecksCompanion toCompanion(bool nullToAbsent) {
+    return LibraryCatalogueChecksCompanion(
+      seriesId: Value(seriesId),
+      active: Value(active),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory LibraryCatalogueCheck.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LibraryCatalogueCheck(
+      seriesId: serializer.fromJson<String>(json['seriesId']),
+      active: serializer.fromJson<bool>(json['active']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'seriesId': serializer.toJson<String>(seriesId),
+      'active': serializer.toJson<bool>(active),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  LibraryCatalogueCheck copyWith({
+    String? seriesId,
+    bool? active,
+    DateTime? checkedAt,
+  }) => LibraryCatalogueCheck(
+    seriesId: seriesId ?? this.seriesId,
+    active: active ?? this.active,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  LibraryCatalogueCheck copyWithCompanion(
+    LibraryCatalogueChecksCompanion data,
+  ) {
+    return LibraryCatalogueCheck(
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      active: data.active.present ? data.active.value : this.active,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryCatalogueCheck(')
           ..write('seriesId: $seriesId, ')
+          ..write('active: $active, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(seriesId, active, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LibraryCatalogueCheck &&
+          other.seriesId == this.seriesId &&
+          other.active == this.active &&
+          other.checkedAt == this.checkedAt);
+}
+
+class LibraryCatalogueChecksCompanion
+    extends UpdateCompanion<LibraryCatalogueCheck> {
+  final Value<String> seriesId;
+  final Value<bool> active;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const LibraryCatalogueChecksCompanion({
+    this.seriesId = const Value.absent(),
+    this.active = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LibraryCatalogueChecksCompanion.insert({
+    required String seriesId,
+    required bool active,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : seriesId = Value(seriesId),
+       active = Value(active),
+       checkedAt = Value(checkedAt);
+  static Insertable<LibraryCatalogueCheck> custom({
+    Expression<String>? seriesId,
+    Expression<bool>? active,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (seriesId != null) 'series_id': seriesId,
+      if (active != null) 'active': active,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LibraryCatalogueChecksCompanion copyWith({
+    Value<String>? seriesId,
+    Value<bool>? active,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return LibraryCatalogueChecksCompanion(
+      seriesId: seriesId ?? this.seriesId,
+      active: active ?? this.active,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
+    if (active.present) {
+      map['active'] = Variable<bool>(active.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryCatalogueChecksCompanion(')
+          ..write('seriesId: $seriesId, ')
+          ..write('active: $active, ')
+          ..write('checkedAt: $checkedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3686,6 +5076,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LibraryCacheStatesTable(this);
   late final $OwnedLibraryEntriesTable ownedLibraryEntries =
       $OwnedLibraryEntriesTable(this);
+  late final $OwnedLibraryListsTable ownedLibraryLists =
+      $OwnedLibraryListsTable(this);
+  late final $LibraryBootstrapRecordsTable libraryBootstrapRecords =
+      $LibraryBootstrapRecordsTable(this);
+  late final $LibraryCatalogueChecksTable libraryCatalogueChecks =
+      $LibraryCatalogueChecksTable(this);
   late final SeriesDao seriesDao = SeriesDao(this as AppDatabase);
   late final LibraryEntriesDao libraryEntriesDao = LibraryEntriesDao(
     this as AppDatabase,
@@ -3702,6 +5098,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     libraryEntriesTable,
     libraryCacheStates,
     ownedLibraryEntries,
+    ownedLibraryLists,
+    libraryBootstrapRecords,
+    libraryCatalogueChecks,
   ];
 }
 
@@ -3794,27 +5193,6 @@ final class $$SeriesTableTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _libraryEntriesTableRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$OwnedLibraryEntriesTable, List<OwnedLibraryEntry>>
-  _ownedLibraryEntriesRefsTable(_$AppDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.ownedLibraryEntries,
-        aliasName: 'series_table__id__owned_library_entries__series_id',
-      );
-
-  $$OwnedLibraryEntriesTableProcessedTableManager get ownedLibraryEntriesRefs {
-    final manager = $$OwnedLibraryEntriesTableTableManager(
-      $_db,
-      $_db.ownedLibraryEntries,
-    ).filter((f) => f.seriesId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _ownedLibraryEntriesRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -3992,31 +5370,6 @@ class $$SeriesTableTableFilterComposer
           }) => $$LibraryEntriesTableTableFilterComposer(
             $db: $db,
             $table: $db.libraryEntriesTable,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> ownedLibraryEntriesRefs(
-    Expression<bool> Function($$OwnedLibraryEntriesTableFilterComposer f) f,
-  ) {
-    final $$OwnedLibraryEntriesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.ownedLibraryEntries,
-      getReferencedColumn: (t) => t.seriesId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$OwnedLibraryEntriesTableFilterComposer(
-            $db: $db,
-            $table: $db.ownedLibraryEntries,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4327,32 +5680,6 @@ class $$SeriesTableTableAnnotationComposer
         );
     return f(composer);
   }
-
-  Expression<T> ownedLibraryEntriesRefs<T extends Object>(
-    Expression<T> Function($$OwnedLibraryEntriesTableAnnotationComposer a) f,
-  ) {
-    final $$OwnedLibraryEntriesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.ownedLibraryEntries,
-          getReferencedColumn: (t) => t.seriesId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$OwnedLibraryEntriesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.ownedLibraryEntries,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
 }
 
 class $$SeriesTableTableTableManager
@@ -4368,10 +5695,7 @@ class $$SeriesTableTableTableManager
           $$SeriesTableTableUpdateCompanionBuilder,
           (SeriesTableData, $$SeriesTableTableReferences),
           SeriesTableData,
-          PrefetchHooks Function({
-            bool libraryEntriesTableRefs,
-            bool ownedLibraryEntriesRefs,
-          })
+          PrefetchHooks Function({bool libraryEntriesTableRefs})
         > {
   $$SeriesTableTableTableManager(_$AppDatabase db, $SeriesTableTable table)
     : super(
@@ -4520,66 +5844,38 @@ class $$SeriesTableTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback:
-              ({
-                libraryEntriesTableRefs = false,
-                ownedLibraryEntriesRefs = false,
-              }) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (libraryEntriesTableRefs) db.libraryEntriesTable,
-                    if (ownedLibraryEntriesRefs) db.ownedLibraryEntries,
-                  ],
-                  addJoins: null,
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (libraryEntriesTableRefs)
-                        await $_getPrefetchedData<
-                          SeriesTableData,
-                          $SeriesTableTable,
-                          LibraryEntriesTableData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$SeriesTableTableReferences
-                              ._libraryEntriesTableRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$SeriesTableTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).libraryEntriesTableRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.seriesId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (ownedLibraryEntriesRefs)
-                        await $_getPrefetchedData<
-                          SeriesTableData,
-                          $SeriesTableTable,
-                          OwnedLibraryEntry
-                        >(
-                          currentTable: table,
-                          referencedTable: $$SeriesTableTableReferences
-                              ._ownedLibraryEntriesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$SeriesTableTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).ownedLibraryEntriesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.seriesId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
+          prefetchHooksCallback: ({libraryEntriesTableRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (libraryEntriesTableRefs) db.libraryEntriesTable,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (libraryEntriesTableRefs)
+                    await $_getPrefetchedData<
+                      SeriesTableData,
+                      $SeriesTableTable,
+                      LibraryEntriesTableData
+                    >(
+                      currentTable: table,
+                      referencedTable: $$SeriesTableTableReferences
+                          ._libraryEntriesTableRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$SeriesTableTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).libraryEntriesTableRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.seriesId == item.id),
+                      typedResults: items,
+                    ),
+                ];
               },
+            );
+          },
         ),
       );
 }
@@ -4596,10 +5892,7 @@ typedef $$SeriesTableTableProcessedTableManager =
       $$SeriesTableTableUpdateCompanionBuilder,
       (SeriesTableData, $$SeriesTableTableReferences),
       SeriesTableData,
-      PrefetchHooks Function({
-        bool libraryEntriesTableRefs,
-        bool ownedLibraryEntriesRefs,
-      })
+      PrefetchHooks Function({bool libraryEntriesTableRefs})
     >;
 typedef $$LibraryEntriesTableTableCreateCompanionBuilder =
     LibraryEntriesTableCompanion Function({
@@ -5128,6 +6421,11 @@ typedef $$LibraryCacheStatesTableCreateCompanionBuilder =
       Value<String?> watermark,
       Value<int> generation,
       Value<bool> active,
+      Value<String?> feedCursor,
+      Value<bool> feedNeedsCatchUp,
+      Value<int> bootstrapGeneration,
+      Value<bool> bootstrapPending,
+      Value<String?> bootstrapCursor,
       Value<int> rowid,
     });
 typedef $$LibraryCacheStatesTableUpdateCompanionBuilder =
@@ -5137,6 +6435,11 @@ typedef $$LibraryCacheStatesTableUpdateCompanionBuilder =
       Value<String?> watermark,
       Value<int> generation,
       Value<bool> active,
+      Value<String?> feedCursor,
+      Value<bool> feedNeedsCatchUp,
+      Value<int> bootstrapGeneration,
+      Value<bool> bootstrapPending,
+      Value<String?> bootstrapCursor,
       Value<int> rowid,
     });
 
@@ -5172,6 +6475,61 @@ final class $$LibraryCacheStatesTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _ownedLibraryEntriesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$OwnedLibraryListsTable, List<OwnedLibraryList>>
+  _ownedLibraryListsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.ownedLibraryLists,
+        aliasName:
+            'library_cache_states__owner_id__owned_library_lists__owner_id',
+      );
+
+  $$OwnedLibraryListsTableProcessedTableManager get ownedLibraryListsRefs {
+    final manager =
+        $$OwnedLibraryListsTableTableManager(
+          $_db,
+          $_db.ownedLibraryLists,
+        ).filter(
+          (f) => f.ownerId.ownerId.sqlEquals($_itemColumn<String>('owner_id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _ownedLibraryListsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $LibraryBootstrapRecordsTable,
+    List<LibraryBootstrapRecord>
+  >
+  _libraryBootstrapRecordsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.libraryBootstrapRecords,
+    aliasName:
+        'library_cache_states__owner_id__library_bootstrap_records__owner_id',
+  );
+
+  $$LibraryBootstrapRecordsTableProcessedTableManager
+  get libraryBootstrapRecordsRefs {
+    final manager =
+        $$LibraryBootstrapRecordsTableTableManager(
+          $_db,
+          $_db.libraryBootstrapRecords,
+        ).filter(
+          (f) => f.ownerId.ownerId.sqlEquals($_itemColumn<String>('owner_id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _libraryBootstrapRecordsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -5213,6 +6571,31 @@ class $$LibraryCacheStatesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get feedCursor => $composableBuilder(
+    column: $table.feedCursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get feedNeedsCatchUp => $composableBuilder(
+    column: $table.feedNeedsCatchUp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bootstrapGeneration => $composableBuilder(
+    column: $table.bootstrapGeneration,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get bootstrapPending => $composableBuilder(
+    column: $table.bootstrapPending,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bootstrapCursor => $composableBuilder(
+    column: $table.bootstrapCursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> ownedLibraryEntriesRefs(
     Expression<bool> Function($$OwnedLibraryEntriesTableFilterComposer f) f,
   ) {
@@ -5235,6 +6618,57 @@ class $$LibraryCacheStatesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> ownedLibraryListsRefs(
+    Expression<bool> Function($$OwnedLibraryListsTableFilterComposer f) f,
+  ) {
+    final $$OwnedLibraryListsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.ownedLibraryLists,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OwnedLibraryListsTableFilterComposer(
+            $db: $db,
+            $table: $db.ownedLibraryLists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> libraryBootstrapRecordsRefs(
+    Expression<bool> Function($$LibraryBootstrapRecordsTableFilterComposer f) f,
+  ) {
+    final $$LibraryBootstrapRecordsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.ownerId,
+          referencedTable: $db.libraryBootstrapRecords,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LibraryBootstrapRecordsTableFilterComposer(
+                $db: $db,
+                $table: $db.libraryBootstrapRecords,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -5272,6 +6706,31 @@ class $$LibraryCacheStatesTableOrderingComposer
     column: $table.active,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get feedCursor => $composableBuilder(
+    column: $table.feedCursor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get feedNeedsCatchUp => $composableBuilder(
+    column: $table.feedNeedsCatchUp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bootstrapGeneration => $composableBuilder(
+    column: $table.bootstrapGeneration,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get bootstrapPending => $composableBuilder(
+    column: $table.bootstrapPending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bootstrapCursor => $composableBuilder(
+    column: $table.bootstrapCursor,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LibraryCacheStatesTableAnnotationComposer
@@ -5302,6 +6761,31 @@ class $$LibraryCacheStatesTableAnnotationComposer
   GeneratedColumn<bool> get active =>
       $composableBuilder(column: $table.active, builder: (column) => column);
 
+  GeneratedColumn<String> get feedCursor => $composableBuilder(
+    column: $table.feedCursor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get feedNeedsCatchUp => $composableBuilder(
+    column: $table.feedNeedsCatchUp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bootstrapGeneration => $composableBuilder(
+    column: $table.bootstrapGeneration,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get bootstrapPending => $composableBuilder(
+    column: $table.bootstrapPending,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get bootstrapCursor => $composableBuilder(
+    column: $table.bootstrapCursor,
+    builder: (column) => column,
+  );
+
   Expression<T> ownedLibraryEntriesRefs<T extends Object>(
     Expression<T> Function($$OwnedLibraryEntriesTableAnnotationComposer a) f,
   ) {
@@ -5327,6 +6811,59 @@ class $$LibraryCacheStatesTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> ownedLibraryListsRefs<T extends Object>(
+    Expression<T> Function($$OwnedLibraryListsTableAnnotationComposer a) f,
+  ) {
+    final $$OwnedLibraryListsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.ownerId,
+          referencedTable: $db.ownedLibraryLists,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$OwnedLibraryListsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.ownedLibraryLists,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> libraryBootstrapRecordsRefs<T extends Object>(
+    Expression<T> Function($$LibraryBootstrapRecordsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$LibraryBootstrapRecordsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.ownerId,
+          referencedTable: $db.libraryBootstrapRecords,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LibraryBootstrapRecordsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.libraryBootstrapRecords,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$LibraryCacheStatesTableTableManager
@@ -5342,7 +6879,11 @@ class $$LibraryCacheStatesTableTableManager
           $$LibraryCacheStatesTableUpdateCompanionBuilder,
           (LibraryCacheState, $$LibraryCacheStatesTableReferences),
           LibraryCacheState,
-          PrefetchHooks Function({bool ownedLibraryEntriesRefs})
+          PrefetchHooks Function({
+            bool ownedLibraryEntriesRefs,
+            bool ownedLibraryListsRefs,
+            bool libraryBootstrapRecordsRefs,
+          })
         > {
   $$LibraryCacheStatesTableTableManager(
     _$AppDatabase db,
@@ -5367,6 +6908,11 @@ class $$LibraryCacheStatesTableTableManager
                 Value<String?> watermark = const Value.absent(),
                 Value<int> generation = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> feedCursor = const Value.absent(),
+                Value<bool> feedNeedsCatchUp = const Value.absent(),
+                Value<int> bootstrapGeneration = const Value.absent(),
+                Value<bool> bootstrapPending = const Value.absent(),
+                Value<String?> bootstrapCursor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LibraryCacheStatesCompanion(
                 ownerId: ownerId,
@@ -5374,6 +6920,11 @@ class $$LibraryCacheStatesTableTableManager
                 watermark: watermark,
                 generation: generation,
                 active: active,
+                feedCursor: feedCursor,
+                feedNeedsCatchUp: feedNeedsCatchUp,
+                bootstrapGeneration: bootstrapGeneration,
+                bootstrapPending: bootstrapPending,
+                bootstrapCursor: bootstrapCursor,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5383,6 +6934,11 @@ class $$LibraryCacheStatesTableTableManager
                 Value<String?> watermark = const Value.absent(),
                 Value<int> generation = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> feedCursor = const Value.absent(),
+                Value<bool> feedNeedsCatchUp = const Value.absent(),
+                Value<int> bootstrapGeneration = const Value.absent(),
+                Value<bool> bootstrapPending = const Value.absent(),
+                Value<String?> bootstrapCursor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LibraryCacheStatesCompanion.insert(
                 ownerId: ownerId,
@@ -5390,6 +6946,11 @@ class $$LibraryCacheStatesTableTableManager
                 watermark: watermark,
                 generation: generation,
                 active: active,
+                feedCursor: feedCursor,
+                feedNeedsCatchUp: feedNeedsCatchUp,
+                bootstrapGeneration: bootstrapGeneration,
+                bootstrapPending: bootstrapPending,
+                bootstrapCursor: bootstrapCursor,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5402,40 +6963,89 @@ class $$LibraryCacheStatesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({ownedLibraryEntriesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (ownedLibraryEntriesRefs) db.ownedLibraryEntries,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (ownedLibraryEntriesRefs)
-                    await $_getPrefetchedData<
-                      LibraryCacheState,
-                      $LibraryCacheStatesTable,
-                      OwnedLibraryEntry
-                    >(
-                      currentTable: table,
-                      referencedTable: $$LibraryCacheStatesTableReferences
-                          ._ownedLibraryEntriesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$LibraryCacheStatesTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).ownedLibraryEntriesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where(
-                            (e) => e.ownerId == item.ownerId,
-                          ),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                ownedLibraryEntriesRefs = false,
+                ownedLibraryListsRefs = false,
+                libraryBootstrapRecordsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (ownedLibraryEntriesRefs) db.ownedLibraryEntries,
+                    if (ownedLibraryListsRefs) db.ownedLibraryLists,
+                    if (libraryBootstrapRecordsRefs) db.libraryBootstrapRecords,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (ownedLibraryEntriesRefs)
+                        await $_getPrefetchedData<
+                          LibraryCacheState,
+                          $LibraryCacheStatesTable,
+                          OwnedLibraryEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$LibraryCacheStatesTableReferences
+                              ._ownedLibraryEntriesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LibraryCacheStatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).ownedLibraryEntriesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.ownerId == item.ownerId,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (ownedLibraryListsRefs)
+                        await $_getPrefetchedData<
+                          LibraryCacheState,
+                          $LibraryCacheStatesTable,
+                          OwnedLibraryList
+                        >(
+                          currentTable: table,
+                          referencedTable: $$LibraryCacheStatesTableReferences
+                              ._ownedLibraryListsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LibraryCacheStatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).ownedLibraryListsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.ownerId == item.ownerId,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (libraryBootstrapRecordsRefs)
+                        await $_getPrefetchedData<
+                          LibraryCacheState,
+                          $LibraryCacheStatesTable,
+                          LibraryBootstrapRecord
+                        >(
+                          currentTable: table,
+                          referencedTable: $$LibraryCacheStatesTableReferences
+                              ._libraryBootstrapRecordsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LibraryCacheStatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).libraryBootstrapRecordsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.ownerId == item.ownerId,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -5452,44 +7062,52 @@ typedef $$LibraryCacheStatesTableProcessedTableManager =
       $$LibraryCacheStatesTableUpdateCompanionBuilder,
       (LibraryCacheState, $$LibraryCacheStatesTableReferences),
       LibraryCacheState,
-      PrefetchHooks Function({bool ownedLibraryEntriesRefs})
+      PrefetchHooks Function({
+        bool ownedLibraryEntriesRefs,
+        bool ownedLibraryListsRefs,
+        bool libraryBootstrapRecordsRefs,
+      })
     >;
 typedef $$OwnedLibraryEntriesTableCreateCompanionBuilder =
     OwnedLibraryEntriesCompanion Function({
+      required String ownerId,
+      required String seriesId,
       required String id,
       required String state,
       Value<String?> note,
-      Value<int?> progressChapter,
-      Value<int?> progressVolume,
-      Value<int?> numberOfRereads,
-      Value<int?> rating,
+      Value<double?> progressChapter,
+      Value<double?> progressVolume,
+      Value<double?> numberOfRereads,
+      Value<double?> rating,
       Value<double?> priority,
       Value<String?> startDate,
       Value<String?> finishDate,
       Value<String?> readLink,
       Value<bool?> isPrivate,
       Value<String?> listIdsJson,
-      required String ownerId,
-      required String seriesId,
+      Value<String?> createdAt,
+      Value<String?> updatedAt,
       Value<int> rowid,
     });
 typedef $$OwnedLibraryEntriesTableUpdateCompanionBuilder =
     OwnedLibraryEntriesCompanion Function({
+      Value<String> ownerId,
+      Value<String> seriesId,
       Value<String> id,
       Value<String> state,
       Value<String?> note,
-      Value<int?> progressChapter,
-      Value<int?> progressVolume,
-      Value<int?> numberOfRereads,
-      Value<int?> rating,
+      Value<double?> progressChapter,
+      Value<double?> progressVolume,
+      Value<double?> numberOfRereads,
+      Value<double?> rating,
       Value<double?> priority,
       Value<String?> startDate,
       Value<String?> finishDate,
       Value<String?> readLink,
       Value<bool?> isPrivate,
       Value<String?> listIdsJson,
-      Value<String> ownerId,
-      Value<String> seriesId,
+      Value<String?> createdAt,
+      Value<String?> updatedAt,
       Value<int> rowid,
     });
 
@@ -5524,23 +7142,6 @@ final class $$OwnedLibraryEntriesTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
-
-  static $SeriesTableTable _seriesIdTable(_$AppDatabase db) => db.seriesTable
-      .createAlias('owned_library_entries__series_id__series_table__id');
-
-  $$SeriesTableTableProcessedTableManager get seriesId {
-    final $_column = $_itemColumn<String>('series_id')!;
-
-    final manager = $$SeriesTableTableTableManager(
-      $_db,
-      $_db.seriesTable,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_seriesIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
 }
 
 class $$OwnedLibraryEntriesTableFilterComposer
@@ -5552,6 +7153,11 @@ class $$OwnedLibraryEntriesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnFilters(column),
@@ -5567,22 +7173,22 @@ class $$OwnedLibraryEntriesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get progressChapter => $composableBuilder(
+  ColumnFilters<double> get progressChapter => $composableBuilder(
     column: $table.progressChapter,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get progressVolume => $composableBuilder(
+  ColumnFilters<double> get progressVolume => $composableBuilder(
     column: $table.progressVolume,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get numberOfRereads => $composableBuilder(
+  ColumnFilters<double> get numberOfRereads => $composableBuilder(
     column: $table.numberOfRereads,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get rating => $composableBuilder(
+  ColumnFilters<double> get rating => $composableBuilder(
     column: $table.rating,
     builder: (column) => ColumnFilters(column),
   );
@@ -5617,6 +7223,16 @@ class $$OwnedLibraryEntriesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$LibraryCacheStatesTableFilterComposer get ownerId {
     final $$LibraryCacheStatesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5639,29 +7255,6 @@ class $$OwnedLibraryEntriesTableFilterComposer
     );
     return composer;
   }
-
-  $$SeriesTableTableFilterComposer get seriesId {
-    final $$SeriesTableTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.seriesId,
-      referencedTable: $db.seriesTable,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SeriesTableTableFilterComposer(
-            $db: $db,
-            $table: $db.seriesTable,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OwnedLibraryEntriesTableOrderingComposer
@@ -5673,6 +7266,11 @@ class $$OwnedLibraryEntriesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnOrderings(column),
@@ -5688,22 +7286,22 @@ class $$OwnedLibraryEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get progressChapter => $composableBuilder(
+  ColumnOrderings<double> get progressChapter => $composableBuilder(
     column: $table.progressChapter,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get progressVolume => $composableBuilder(
+  ColumnOrderings<double> get progressVolume => $composableBuilder(
     column: $table.progressVolume,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get numberOfRereads => $composableBuilder(
+  ColumnOrderings<double> get numberOfRereads => $composableBuilder(
     column: $table.numberOfRereads,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get rating => $composableBuilder(
+  ColumnOrderings<double> get rating => $composableBuilder(
     column: $table.rating,
     builder: (column) => ColumnOrderings(column),
   );
@@ -5738,6 +7336,16 @@ class $$OwnedLibraryEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$LibraryCacheStatesTableOrderingComposer get ownerId {
     final $$LibraryCacheStatesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5760,29 +7368,6 @@ class $$OwnedLibraryEntriesTableOrderingComposer
     );
     return composer;
   }
-
-  $$SeriesTableTableOrderingComposer get seriesId {
-    final $$SeriesTableTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.seriesId,
-      referencedTable: $db.seriesTable,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SeriesTableTableOrderingComposer(
-            $db: $db,
-            $table: $db.seriesTable,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OwnedLibraryEntriesTableAnnotationComposer
@@ -5794,6 +7379,9 @@ class $$OwnedLibraryEntriesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
@@ -5803,22 +7391,22 @@ class $$OwnedLibraryEntriesTableAnnotationComposer
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
 
-  GeneratedColumn<int> get progressChapter => $composableBuilder(
+  GeneratedColumn<double> get progressChapter => $composableBuilder(
     column: $table.progressChapter,
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get progressVolume => $composableBuilder(
+  GeneratedColumn<double> get progressVolume => $composableBuilder(
     column: $table.progressVolume,
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get numberOfRereads => $composableBuilder(
+  GeneratedColumn<double> get numberOfRereads => $composableBuilder(
     column: $table.numberOfRereads,
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get rating =>
+  GeneratedColumn<double> get rating =>
       $composableBuilder(column: $table.rating, builder: (column) => column);
 
   GeneratedColumn<double> get priority =>
@@ -5843,6 +7431,12 @@ class $$OwnedLibraryEntriesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
   $$LibraryCacheStatesTableAnnotationComposer get ownerId {
     final $$LibraryCacheStatesTableAnnotationComposer composer =
         $composerBuilder(
@@ -5866,29 +7460,6 @@ class $$OwnedLibraryEntriesTableAnnotationComposer
         );
     return composer;
   }
-
-  $$SeriesTableTableAnnotationComposer get seriesId {
-    final $$SeriesTableTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.seriesId,
-      referencedTable: $db.seriesTable,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SeriesTableTableAnnotationComposer(
-            $db: $db,
-            $table: $db.seriesTable,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OwnedLibraryEntriesTableTableManager
@@ -5904,7 +7475,7 @@ class $$OwnedLibraryEntriesTableTableManager
           $$OwnedLibraryEntriesTableUpdateCompanionBuilder,
           (OwnedLibraryEntry, $$OwnedLibraryEntriesTableReferences),
           OwnedLibraryEntry,
-          PrefetchHooks Function({bool ownerId, bool seriesId})
+          PrefetchHooks Function({bool ownerId})
         > {
   $$OwnedLibraryEntriesTableTableManager(
     _$AppDatabase db,
@@ -5927,23 +7498,27 @@ class $$OwnedLibraryEntriesTableTableManager
               ),
           updateCompanionCallback:
               ({
+                Value<String> ownerId = const Value.absent(),
+                Value<String> seriesId = const Value.absent(),
                 Value<String> id = const Value.absent(),
                 Value<String> state = const Value.absent(),
                 Value<String?> note = const Value.absent(),
-                Value<int?> progressChapter = const Value.absent(),
-                Value<int?> progressVolume = const Value.absent(),
-                Value<int?> numberOfRereads = const Value.absent(),
-                Value<int?> rating = const Value.absent(),
+                Value<double?> progressChapter = const Value.absent(),
+                Value<double?> progressVolume = const Value.absent(),
+                Value<double?> numberOfRereads = const Value.absent(),
+                Value<double?> rating = const Value.absent(),
                 Value<double?> priority = const Value.absent(),
                 Value<String?> startDate = const Value.absent(),
                 Value<String?> finishDate = const Value.absent(),
                 Value<String?> readLink = const Value.absent(),
                 Value<bool?> isPrivate = const Value.absent(),
                 Value<String?> listIdsJson = const Value.absent(),
-                Value<String> ownerId = const Value.absent(),
-                Value<String> seriesId = const Value.absent(),
+                Value<String?> createdAt = const Value.absent(),
+                Value<String?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OwnedLibraryEntriesCompanion(
+                ownerId: ownerId,
+                seriesId: seriesId,
                 id: id,
                 state: state,
                 note: note,
@@ -5957,29 +7532,33 @@ class $$OwnedLibraryEntriesTableTableManager
                 readLink: readLink,
                 isPrivate: isPrivate,
                 listIdsJson: listIdsJson,
-                ownerId: ownerId,
-                seriesId: seriesId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
+                required String ownerId,
+                required String seriesId,
                 required String id,
                 required String state,
                 Value<String?> note = const Value.absent(),
-                Value<int?> progressChapter = const Value.absent(),
-                Value<int?> progressVolume = const Value.absent(),
-                Value<int?> numberOfRereads = const Value.absent(),
-                Value<int?> rating = const Value.absent(),
+                Value<double?> progressChapter = const Value.absent(),
+                Value<double?> progressVolume = const Value.absent(),
+                Value<double?> numberOfRereads = const Value.absent(),
+                Value<double?> rating = const Value.absent(),
                 Value<double?> priority = const Value.absent(),
                 Value<String?> startDate = const Value.absent(),
                 Value<String?> finishDate = const Value.absent(),
                 Value<String?> readLink = const Value.absent(),
                 Value<bool?> isPrivate = const Value.absent(),
                 Value<String?> listIdsJson = const Value.absent(),
-                required String ownerId,
-                required String seriesId,
+                Value<String?> createdAt = const Value.absent(),
+                Value<String?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OwnedLibraryEntriesCompanion.insert(
+                ownerId: ownerId,
+                seriesId: seriesId,
                 id: id,
                 state: state,
                 note: note,
@@ -5993,8 +7572,8 @@ class $$OwnedLibraryEntriesTableTableManager
                 readLink: readLink,
                 isPrivate: isPrivate,
                 listIdsJson: listIdsJson,
-                ownerId: ownerId,
-                seriesId: seriesId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6007,7 +7586,7 @@ class $$OwnedLibraryEntriesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({ownerId = false, seriesId = false}) {
+          prefetchHooksCallback: ({ownerId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -6042,21 +7621,6 @@ class $$OwnedLibraryEntriesTableTableManager
                               )
                               as T;
                     }
-                    if (seriesId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.seriesId,
-                                referencedTable:
-                                    $$OwnedLibraryEntriesTableReferences
-                                        ._seriesIdTable(db),
-                                referencedColumn:
-                                    $$OwnedLibraryEntriesTableReferences
-                                        ._seriesIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
 
                     return state;
                   },
@@ -6081,7 +7645,883 @@ typedef $$OwnedLibraryEntriesTableProcessedTableManager =
       $$OwnedLibraryEntriesTableUpdateCompanionBuilder,
       (OwnedLibraryEntry, $$OwnedLibraryEntriesTableReferences),
       OwnedLibraryEntry,
-      PrefetchHooks Function({bool ownerId, bool seriesId})
+      PrefetchHooks Function({bool ownerId})
+    >;
+typedef $$OwnedLibraryListsTableCreateCompanionBuilder =
+    OwnedLibraryListsCompanion Function({
+      required String ownerId,
+      required int id,
+      required String name,
+      required bool isPrivate,
+      Value<String?> createdAt,
+      Value<int> rowid,
+    });
+typedef $$OwnedLibraryListsTableUpdateCompanionBuilder =
+    OwnedLibraryListsCompanion Function({
+      Value<String> ownerId,
+      Value<int> id,
+      Value<String> name,
+      Value<bool> isPrivate,
+      Value<String?> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$OwnedLibraryListsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $OwnedLibraryListsTable,
+          OwnedLibraryList
+        > {
+  $$OwnedLibraryListsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $LibraryCacheStatesTable _ownerIdTable(_$AppDatabase db) =>
+      db.libraryCacheStates.createAlias(
+        'owned_library_lists__owner_id__library_cache_states__owner_id',
+      );
+
+  $$LibraryCacheStatesTableProcessedTableManager get ownerId {
+    final $_column = $_itemColumn<String>('owner_id')!;
+
+    final manager = $$LibraryCacheStatesTableTableManager(
+      $_db,
+      $_db.libraryCacheStates,
+    ).filter((f) => f.ownerId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_ownerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$OwnedLibraryListsTableFilterComposer
+    extends Composer<_$AppDatabase, $OwnedLibraryListsTable> {
+  $$OwnedLibraryListsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isPrivate => $composableBuilder(
+    column: $table.isPrivate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$LibraryCacheStatesTableFilterComposer get ownerId {
+    final $$LibraryCacheStatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.libraryCacheStates,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LibraryCacheStatesTableFilterComposer(
+            $db: $db,
+            $table: $db.libraryCacheStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OwnedLibraryListsTableOrderingComposer
+    extends Composer<_$AppDatabase, $OwnedLibraryListsTable> {
+  $$OwnedLibraryListsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isPrivate => $composableBuilder(
+    column: $table.isPrivate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$LibraryCacheStatesTableOrderingComposer get ownerId {
+    final $$LibraryCacheStatesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.libraryCacheStates,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LibraryCacheStatesTableOrderingComposer(
+            $db: $db,
+            $table: $db.libraryCacheStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OwnedLibraryListsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OwnedLibraryListsTable> {
+  $$OwnedLibraryListsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<bool> get isPrivate =>
+      $composableBuilder(column: $table.isPrivate, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$LibraryCacheStatesTableAnnotationComposer get ownerId {
+    final $$LibraryCacheStatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.ownerId,
+          referencedTable: $db.libraryCacheStates,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LibraryCacheStatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.libraryCacheStates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$OwnedLibraryListsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $OwnedLibraryListsTable,
+          OwnedLibraryList,
+          $$OwnedLibraryListsTableFilterComposer,
+          $$OwnedLibraryListsTableOrderingComposer,
+          $$OwnedLibraryListsTableAnnotationComposer,
+          $$OwnedLibraryListsTableCreateCompanionBuilder,
+          $$OwnedLibraryListsTableUpdateCompanionBuilder,
+          (OwnedLibraryList, $$OwnedLibraryListsTableReferences),
+          OwnedLibraryList,
+          PrefetchHooks Function({bool ownerId})
+        > {
+  $$OwnedLibraryListsTableTableManager(
+    _$AppDatabase db,
+    $OwnedLibraryListsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OwnedLibraryListsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OwnedLibraryListsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OwnedLibraryListsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerId = const Value.absent(),
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<bool> isPrivate = const Value.absent(),
+                Value<String?> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OwnedLibraryListsCompanion(
+                ownerId: ownerId,
+                id: id,
+                name: name,
+                isPrivate: isPrivate,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerId,
+                required int id,
+                required String name,
+                required bool isPrivate,
+                Value<String?> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OwnedLibraryListsCompanion.insert(
+                ownerId: ownerId,
+                id: id,
+                name: name,
+                isPrivate: isPrivate,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OwnedLibraryListsTable, OwnedLibraryList>(table),
+                  $$OwnedLibraryListsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({ownerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (ownerId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.ownerId,
+                                referencedTable:
+                                    $$OwnedLibraryListsTableReferences
+                                        ._ownerIdTable(db),
+                                referencedColumn:
+                                    $$OwnedLibraryListsTableReferences
+                                        ._ownerIdTable(db)
+                                        .ownerId,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$OwnedLibraryListsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $OwnedLibraryListsTable,
+      OwnedLibraryList,
+      $$OwnedLibraryListsTableFilterComposer,
+      $$OwnedLibraryListsTableOrderingComposer,
+      $$OwnedLibraryListsTableAnnotationComposer,
+      $$OwnedLibraryListsTableCreateCompanionBuilder,
+      $$OwnedLibraryListsTableUpdateCompanionBuilder,
+      (OwnedLibraryList, $$OwnedLibraryListsTableReferences),
+      OwnedLibraryList,
+      PrefetchHooks Function({bool ownerId})
+    >;
+typedef $$LibraryBootstrapRecordsTableCreateCompanionBuilder =
+    LibraryBootstrapRecordsCompanion Function({
+      required String ownerId,
+      required int generation,
+      required bool isList,
+      required int recordKey,
+      required String payload,
+      Value<int> rowid,
+    });
+typedef $$LibraryBootstrapRecordsTableUpdateCompanionBuilder =
+    LibraryBootstrapRecordsCompanion Function({
+      Value<String> ownerId,
+      Value<int> generation,
+      Value<bool> isList,
+      Value<int> recordKey,
+      Value<String> payload,
+      Value<int> rowid,
+    });
+
+final class $$LibraryBootstrapRecordsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $LibraryBootstrapRecordsTable,
+          LibraryBootstrapRecord
+        > {
+  $$LibraryBootstrapRecordsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $LibraryCacheStatesTable _ownerIdTable(_$AppDatabase db) =>
+      db.libraryCacheStates.createAlias(
+        'library_bootstrap_records__owner_id__library_cache_states__owner_id',
+      );
+
+  $$LibraryCacheStatesTableProcessedTableManager get ownerId {
+    final $_column = $_itemColumn<String>('owner_id')!;
+
+    final manager = $$LibraryCacheStatesTableTableManager(
+      $_db,
+      $_db.libraryCacheStates,
+    ).filter((f) => f.ownerId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_ownerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$LibraryBootstrapRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $LibraryBootstrapRecordsTable> {
+  $$LibraryBootstrapRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isList => $composableBuilder(
+    column: $table.isList,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordKey => $composableBuilder(
+    column: $table.recordKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$LibraryCacheStatesTableFilterComposer get ownerId {
+    final $$LibraryCacheStatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.libraryCacheStates,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LibraryCacheStatesTableFilterComposer(
+            $db: $db,
+            $table: $db.libraryCacheStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LibraryBootstrapRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LibraryBootstrapRecordsTable> {
+  $$LibraryBootstrapRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isList => $composableBuilder(
+    column: $table.isList,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recordKey => $composableBuilder(
+    column: $table.recordKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$LibraryCacheStatesTableOrderingComposer get ownerId {
+    final $$LibraryCacheStatesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.libraryCacheStates,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LibraryCacheStatesTableOrderingComposer(
+            $db: $db,
+            $table: $db.libraryCacheStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LibraryBootstrapRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LibraryBootstrapRecordsTable> {
+  $$LibraryBootstrapRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isList =>
+      $composableBuilder(column: $table.isList, builder: (column) => column);
+
+  GeneratedColumn<int> get recordKey =>
+      $composableBuilder(column: $table.recordKey, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  $$LibraryCacheStatesTableAnnotationComposer get ownerId {
+    final $$LibraryCacheStatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.ownerId,
+          referencedTable: $db.libraryCacheStates,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LibraryCacheStatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.libraryCacheStates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$LibraryBootstrapRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LibraryBootstrapRecordsTable,
+          LibraryBootstrapRecord,
+          $$LibraryBootstrapRecordsTableFilterComposer,
+          $$LibraryBootstrapRecordsTableOrderingComposer,
+          $$LibraryBootstrapRecordsTableAnnotationComposer,
+          $$LibraryBootstrapRecordsTableCreateCompanionBuilder,
+          $$LibraryBootstrapRecordsTableUpdateCompanionBuilder,
+          (LibraryBootstrapRecord, $$LibraryBootstrapRecordsTableReferences),
+          LibraryBootstrapRecord,
+          PrefetchHooks Function({bool ownerId})
+        > {
+  $$LibraryBootstrapRecordsTableTableManager(
+    _$AppDatabase db,
+    $LibraryBootstrapRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LibraryBootstrapRecordsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LibraryBootstrapRecordsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LibraryBootstrapRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerId = const Value.absent(),
+                Value<int> generation = const Value.absent(),
+                Value<bool> isList = const Value.absent(),
+                Value<int> recordKey = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryBootstrapRecordsCompanion(
+                ownerId: ownerId,
+                generation: generation,
+                isList: isList,
+                recordKey: recordKey,
+                payload: payload,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerId,
+                required int generation,
+                required bool isList,
+                required int recordKey,
+                required String payload,
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryBootstrapRecordsCompanion.insert(
+                ownerId: ownerId,
+                generation: generation,
+                isList: isList,
+                recordKey: recordKey,
+                payload: payload,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LibraryBootstrapRecordsTable,
+                    LibraryBootstrapRecord
+                  >(table),
+                  $$LibraryBootstrapRecordsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({ownerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (ownerId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.ownerId,
+                                referencedTable:
+                                    $$LibraryBootstrapRecordsTableReferences
+                                        ._ownerIdTable(db),
+                                referencedColumn:
+                                    $$LibraryBootstrapRecordsTableReferences
+                                        ._ownerIdTable(db)
+                                        .ownerId,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$LibraryBootstrapRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LibraryBootstrapRecordsTable,
+      LibraryBootstrapRecord,
+      $$LibraryBootstrapRecordsTableFilterComposer,
+      $$LibraryBootstrapRecordsTableOrderingComposer,
+      $$LibraryBootstrapRecordsTableAnnotationComposer,
+      $$LibraryBootstrapRecordsTableCreateCompanionBuilder,
+      $$LibraryBootstrapRecordsTableUpdateCompanionBuilder,
+      (LibraryBootstrapRecord, $$LibraryBootstrapRecordsTableReferences),
+      LibraryBootstrapRecord,
+      PrefetchHooks Function({bool ownerId})
+    >;
+typedef $$LibraryCatalogueChecksTableCreateCompanionBuilder =
+    LibraryCatalogueChecksCompanion Function({
+      required String seriesId,
+      required bool active,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$LibraryCatalogueChecksTableUpdateCompanionBuilder =
+    LibraryCatalogueChecksCompanion Function({
+      Value<String> seriesId,
+      Value<bool> active,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$LibraryCatalogueChecksTableFilterComposer
+    extends Composer<_$AppDatabase, $LibraryCatalogueChecksTable> {
+  $$LibraryCatalogueChecksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LibraryCatalogueChecksTableOrderingComposer
+    extends Composer<_$AppDatabase, $LibraryCatalogueChecksTable> {
+  $$LibraryCatalogueChecksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LibraryCatalogueChecksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LibraryCatalogueChecksTable> {
+  $$LibraryCatalogueChecksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
+  GeneratedColumn<bool> get active =>
+      $composableBuilder(column: $table.active, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$LibraryCatalogueChecksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LibraryCatalogueChecksTable,
+          LibraryCatalogueCheck,
+          $$LibraryCatalogueChecksTableFilterComposer,
+          $$LibraryCatalogueChecksTableOrderingComposer,
+          $$LibraryCatalogueChecksTableAnnotationComposer,
+          $$LibraryCatalogueChecksTableCreateCompanionBuilder,
+          $$LibraryCatalogueChecksTableUpdateCompanionBuilder,
+          (
+            LibraryCatalogueCheck,
+            BaseReferences<
+              _$AppDatabase,
+              $LibraryCatalogueChecksTable,
+              LibraryCatalogueCheck
+            >,
+          ),
+          LibraryCatalogueCheck,
+          PrefetchHooks Function()
+        > {
+  $$LibraryCatalogueChecksTableTableManager(
+    _$AppDatabase db,
+    $LibraryCatalogueChecksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LibraryCatalogueChecksTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LibraryCatalogueChecksTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LibraryCatalogueChecksTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> seriesId = const Value.absent(),
+                Value<bool> active = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryCatalogueChecksCompanion(
+                seriesId: seriesId,
+                active: active,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String seriesId,
+                required bool active,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryCatalogueChecksCompanion.insert(
+                seriesId: seriesId,
+                active: active,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LibraryCatalogueChecksTable,
+                    LibraryCatalogueCheck
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LibraryCatalogueChecksTable,
+                    LibraryCatalogueCheck
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LibraryCatalogueChecksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LibraryCatalogueChecksTable,
+      LibraryCatalogueCheck,
+      $$LibraryCatalogueChecksTableFilterComposer,
+      $$LibraryCatalogueChecksTableOrderingComposer,
+      $$LibraryCatalogueChecksTableAnnotationComposer,
+      $$LibraryCatalogueChecksTableCreateCompanionBuilder,
+      $$LibraryCatalogueChecksTableUpdateCompanionBuilder,
+      (
+        LibraryCatalogueCheck,
+        BaseReferences<
+          _$AppDatabase,
+          $LibraryCatalogueChecksTable,
+          LibraryCatalogueCheck
+        >,
+      ),
+      LibraryCatalogueCheck,
+      PrefetchHooks Function()
     >;
 
 class $AppDatabaseManager {
@@ -6095,6 +8535,18 @@ class $AppDatabaseManager {
       $$LibraryCacheStatesTableTableManager(_db, _db.libraryCacheStates);
   $$OwnedLibraryEntriesTableTableManager get ownedLibraryEntries =>
       $$OwnedLibraryEntriesTableTableManager(_db, _db.ownedLibraryEntries);
+  $$OwnedLibraryListsTableTableManager get ownedLibraryLists =>
+      $$OwnedLibraryListsTableTableManager(_db, _db.ownedLibraryLists);
+  $$LibraryBootstrapRecordsTableTableManager get libraryBootstrapRecords =>
+      $$LibraryBootstrapRecordsTableTableManager(
+        _db,
+        _db.libraryBootstrapRecords,
+      );
+  $$LibraryCatalogueChecksTableTableManager get libraryCatalogueChecks =>
+      $$LibraryCatalogueChecksTableTableManager(
+        _db,
+        _db.libraryCatalogueChecks,
+      );
 }
 
 mixin _$SeriesDaoMixin on DatabaseAccessor<AppDatabase> {
@@ -6131,9 +8583,9 @@ class LibraryEntriesDaoManager {
 mixin _$OwnedLibraryDaoMixin on DatabaseAccessor<AppDatabase> {
   $LibraryCacheStatesTable get libraryCacheStates =>
       attachedDatabase.libraryCacheStates;
-  $SeriesTableTable get seriesTable => attachedDatabase.seriesTable;
   $OwnedLibraryEntriesTable get ownedLibraryEntries =>
       attachedDatabase.ownedLibraryEntries;
+  $SeriesTableTable get seriesTable => attachedDatabase.seriesTable;
   OwnedLibraryDaoManager get managers => OwnedLibraryDaoManager(this);
 }
 
@@ -6145,11 +8597,11 @@ class OwnedLibraryDaoManager {
         _db.attachedDatabase,
         _db.libraryCacheStates,
       );
-  $$SeriesTableTableTableManager get seriesTable =>
-      $$SeriesTableTableTableManager(_db.attachedDatabase, _db.seriesTable);
   $$OwnedLibraryEntriesTableTableManager get ownedLibraryEntries =>
       $$OwnedLibraryEntriesTableTableManager(
         _db.attachedDatabase,
         _db.ownedLibraryEntries,
       );
+  $$SeriesTableTableTableManager get seriesTable =>
+      $$SeriesTableTableTableManager(_db.attachedDatabase, _db.seriesTable);
 }

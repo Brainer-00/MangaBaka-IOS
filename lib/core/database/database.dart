@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:mangabaka_app/features/library/models/library_entry.dart'
     as api;
+import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
+import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/series/models/series.dart' as api;
 
 import 'tables/series_table.dart';
@@ -18,6 +20,7 @@ part 'database.g.dart';
 part 'daos/series_dao.dart';
 part 'daos/library_entries_dao.dart';
 part 'daos/owned_library_dao.dart';
+part 'daos/library_feed_store.dart';
 
 class LibraryEntryWithSeries {
   final LibraryEntriesTableData libraryEntry;
@@ -32,6 +35,9 @@ class LibraryEntryWithSeries {
     LibraryEntriesTable,
     LibraryCacheStates,
     OwnedLibraryEntries,
+    OwnedLibraryLists,
+    LibraryBootstrapRecords,
+    LibraryCatalogueChecks,
   ],
   daos: [SeriesDao, LibraryEntriesDao, OwnedLibraryDao],
 )
@@ -39,7 +45,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration {
@@ -305,6 +311,35 @@ class AppDatabase extends _$AppDatabase {
             libraryEntriesTable.listIdsJson,
           ]) {
             await addIfMissing(column, libraryEntriesTable, libraryColumnNames);
+          }
+          if (from < 6) {
+            await transaction(() async {
+              if (tableNames.contains('library_cache_states')) {
+                for (final column in [
+                  libraryCacheStates.feedCursor,
+                  libraryCacheStates.feedNeedsCatchUp,
+                  libraryCacheStates.bootstrapGeneration,
+                  libraryCacheStates.bootstrapPending,
+                  libraryCacheStates.bootstrapCursor,
+                ]) {
+                  await m.addColumn(libraryCacheStates, column);
+                }
+              }
+              if (tableNames.contains('owned_library_entries')) {
+                await m.alterTable(
+                  TableMigration(
+                    ownedLibraryEntries,
+                    newColumns: [
+                      ownedLibraryEntries.createdAt,
+                      ownedLibraryEntries.updatedAt,
+                    ],
+                  ),
+                );
+              }
+              await m.createTable(ownedLibraryLists);
+              await m.createTable(libraryBootstrapRecords);
+              await m.createTable(libraryCatalogueChecks);
+            });
           }
         } catch (e) {
           LoggingService.logger.severe(

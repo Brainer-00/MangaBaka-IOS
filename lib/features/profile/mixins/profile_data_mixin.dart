@@ -19,8 +19,8 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
   MbProfile? profile;
 
   int totalSeries = 0;
-  int chaptersRead = 0;
-  int volumesRead = 0;
+  num chaptersRead = 0;
+  num volumesRead = 0;
   double meanScore = 0.0;
 
   final List<LibraryEntry> recentlyChanged = [];
@@ -68,8 +68,8 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
     if (!mounted || session != auth.sessionGeneration) return;
     setState(() {
       totalSeries = results[0] as int;
-      chaptersRead = results[1] as int;
-      volumesRead = results[2] as int;
+      chaptersRead = results[1];
+      volumesRead = results[2];
       meanScore = results[3] as double;
     });
   }

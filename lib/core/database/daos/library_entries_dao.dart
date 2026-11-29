@@ -129,6 +129,17 @@ class LibraryEntriesDao extends DatabaseAccessor<AppDatabase>
                 : const Value.absent();
           }
 
+          int? legacyInteger(num? value) {
+            if (value == null) return null;
+            final integer = value.toInt();
+            if (integer != value) {
+              throw const FormatException(
+                'Legacy cache requires whole tracking numbers',
+              );
+            }
+            return integer;
+          }
+
           final listIds = entry.listIds;
           final changes = LibraryEntriesTableCompanion(
             id: Value(entry.id),
@@ -136,10 +147,19 @@ class LibraryEntriesDao extends DatabaseAccessor<AppDatabase>
                 ? const Value.absent()
                 : Value(entry.state),
             note: field('note', entry.note),
-            progressChapter: field('progress_chapter', entry.progressChapter),
-            progressVolume: field('progress_volume', entry.progressVolume),
-            numberOfRereads: field('number_of_rereads', entry.numberOfRereads),
-            rating: field('rating', entry.rating),
+            progressChapter: field(
+              'progress_chapter',
+              legacyInteger(entry.progressChapter),
+            ),
+            progressVolume: field(
+              'progress_volume',
+              legacyInteger(entry.progressVolume),
+            ),
+            numberOfRereads: field(
+              'number_of_rereads',
+              legacyInteger(entry.numberOfRereads),
+            ),
+            rating: field('rating', legacyInteger(entry.rating)),
             priority: field('priority', entry.priority),
             startDate: field('start_date', entry.startDate),
             finishDate: field('finish_date', entry.finishDate),

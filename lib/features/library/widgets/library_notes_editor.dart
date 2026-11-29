@@ -9,6 +9,8 @@ import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+
 class LibraryNotesEditor extends StatefulWidget {
   const LibraryNotesEditor({
     super.key,
@@ -16,12 +18,14 @@ class LibraryNotesEditor extends StatefulWidget {
     required this.enabled,
     required this.decoration,
     required this.validator,
+    this.label,
   });
 
   final TextEditingController controller;
   final bool enabled;
   final InputDecoration decoration;
   final FormFieldValidator<String> validator;
+  final String? label;
 
   @override
   State<LibraryNotesEditor> createState() => _LibraryNotesEditorState();
@@ -93,54 +97,55 @@ class _LibraryNotesEditorState extends State<LibraryNotesEditor> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final text = AppTypography.sans(color: colors.text, fontSize: 14);
+    final label = widget.label ?? _t('library_editor_notes');
     return FormField<String>(
       validator: (_) => widget.validator(widget.controller.text),
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
         children: [
-          Semantics(
-            header: true,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 12),
-              child: Text(_t('library_editor_notes'), style: text),
-            ),
-          ),
+          Semantics(header: true, child: DetailedEditorLabel(label)),
           Semantics(
             role: SemanticsRole.tabBar,
             explicitChildNodes: true,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [_tab(false), _tab(true)],
+            child: Padding(
+              padding: detailedEditorFieldInset,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [_tab(false), _tab(true)],
+              ),
             ),
           ),
           if (!_preview)
             TextFieldTapRegion(
               child: FocusTraversalGroup(
-                child: Wrap(
-                  children: [
-                    for (final format in _Format.values.take(9))
-                      IconButton(
-                        tooltip: _t(format.label),
-                        onPressed: widget.enabled
-                            ? () => _format(format)
-                            : null,
-                        icon: Icon(format.icon, size: 20),
+                child: Padding(
+                  padding: detailedEditorFieldInset,
+                  child: Wrap(
+                    children: [
+                      for (final format in _Format.values.take(9))
+                        IconButton(
+                          tooltip: _t(format.label),
+                          onPressed: widget.enabled
+                              ? () => _format(format)
+                              : null,
+                          icon: Icon(format.icon, size: 20),
+                        ),
+                      PopupMenuButton<_Format>(
+                        tooltip: _t('notes_more'),
+                        enabled: widget.enabled,
+                        onSelected: _format,
+                        itemBuilder: (context) => [
+                          for (final format in _Format.values.skip(9))
+                            PopupMenuItem(
+                              value: format,
+                              child: Text(_t(format.label)),
+                            ),
+                        ],
                       ),
-                    PopupMenuButton<_Format>(
-                      tooltip: _t('notes_more'),
-                      enabled: widget.enabled,
-                      onSelected: _format,
-                      itemBuilder: (context) => [
-                        for (final format in _Format.values.skip(9))
-                          PopupMenuItem(
-                            value: format,
-                            child: Text(_t(format.label)),
-                          ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -149,7 +154,7 @@ class _LibraryNotesEditorState extends State<LibraryNotesEditor> {
             child: ExcludeFocus(
               excluding: _preview,
               child: Semantics(
-                label: _t('library_editor_notes'),
+                label: label,
                 child: TextField(
                   key: const ValueKey('library_editor_notes'),
                   controller: widget.controller,
@@ -197,7 +202,7 @@ class _LibraryNotesEditorState extends State<LibraryNotesEditor> {
           ValueListenableBuilder(
             valueListenable: widget.controller,
             builder: (context, value, _) => Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 12),
+              padding: detailedEditorFieldInset,
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 spacing: 8,

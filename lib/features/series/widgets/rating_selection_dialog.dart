@@ -13,7 +13,7 @@ import 'package:mangabaka_app/core/widgets/route_dismiss_guard.dart';
 
 class RatingSelectionDialog extends StatefulWidget {
   final bool mobileSheet;
-  final int? initialRating;
+  final num? initialRating;
   final Future<LibrarySaveOutcome> Function(int) onRatingChanged;
   final Future<bool?> Function(int)? onCheckEntry;
 
@@ -39,7 +39,7 @@ class _RatingSelectionDialogState extends State<RatingSelectionDialog>
   @override
   bool get hasPendingEdits =>
       _outcome == null && _rating != (widget.initialRating ?? 0);
-  late int _rating = widget.initialRating ?? 0;
+  late num _rating = widget.initialRating ?? 0;
   bool _busy = false;
   LibrarySaveOutcome? _outcome;
   String? _feedback;
@@ -56,7 +56,7 @@ class _RatingSelectionDialogState extends State<RatingSelectionDialog>
       _feedback = null;
     });
     try {
-      final outcome = await widget.onRatingChanged(_rating);
+      final outcome = await widget.onRatingChanged(_rating.toInt());
       if (!mounted) return;
       if (outcome == LibrarySaveOutcome.saved) {
         Navigator.of(context).pop();
@@ -91,7 +91,7 @@ class _RatingSelectionDialogState extends State<RatingSelectionDialog>
       _feedback = null;
     });
     try {
-      final matches = await widget.onCheckEntry!(_rating);
+      final matches = await widget.onCheckEntry!(_rating.toInt());
       if (!mounted) return;
       if (matches == true && _outcome == LibrarySaveOutcome.refreshPending) {
         Navigator.of(context).pop();

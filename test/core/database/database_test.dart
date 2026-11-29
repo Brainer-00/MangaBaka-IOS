@@ -22,9 +22,9 @@ void main() {
   });
 
   group('AppDatabase', () {
-    test('creates the complete v5 schema on a fresh database', () async {
+    test('creates the complete v6 schema on a fresh database', () async {
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       final columns = await db
           .customSelect('PRAGMA table_info(library_entries_table)')
           .get();
@@ -40,6 +40,97 @@ void main() {
         ]),
       );
     });
+
+    test(
+      'v5 migrates owned rows, cached dates and quarantine without a cursor',
+      () async {
+        final schema = await db
+            .customSelect(
+              "SELECT sql FROM sqlite_master WHERE name IN ('series_table', "
+              "'library_entries_table') ORDER BY name DESC",
+            )
+            .get();
+        final raw = sqlite3.openInMemory();
+        for (final table in schema) {
+          raw.execute(table.read<String>('sql'));
+        }
+        raw.execute('''
+        CREATE TABLE library_cache_states (
+          owner_id TEXT NOT NULL PRIMARY KEY, initialized INTEGER NOT NULL DEFAULT 0,
+          watermark TEXT, generation INTEGER NOT NULL DEFAULT 0,
+          active INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE owned_library_entries (
+          owner_id TEXT NOT NULL REFERENCES library_cache_states(owner_id),
+          series_id TEXT NOT NULL REFERENCES series_table(id),
+          id TEXT NOT NULL, state TEXT NOT NULL, note TEXT,
+          progress_chapter INTEGER, progress_volume INTEGER,
+          number_of_rereads INTEGER, rating INTEGER, priority REAL,
+          start_date TEXT, finish_date TEXT, read_link TEXT,
+          is_private INTEGER, list_ids_json TEXT,
+          PRIMARY KEY (owner_id, id), UNIQUE (owner_id, series_id)
+        );
+        INSERT INTO series_table (id, title, cover_url, description)
+          VALUES ('1', 'Cached public title', 'cover', 'description');
+        INSERT INTO library_entries_table (id, state, series_id)
+          VALUES ('legacy', 'paused', '1');
+        INSERT INTO library_cache_states VALUES
+          ('synthetic-a', 1, '2026-01-01T00:00:00Z', 2, 1),
+          ('synthetic-b', 0, NULL, 1, 0);
+        INSERT INTO owned_library_entries VALUES
+          ('synthetic-a', '1', '7', 'reading', 'synthetic note',
+            13, 4, 2, 87, 22.5, '2024-02-29', '2024-03-01',
+            'https://example.test/read', 1, '[8]'),
+          ('synthetic-b', '1', '7', 'completed', NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+        PRAGMA user_version = 5;
+      ''');
+        final upgraded = AppDatabase.forTesting(NativeDatabase.opened(raw));
+        addTearDown(upgraded.close);
+        final a = VerifiedLibraryOwner.fromVerifiedAccountId('synthetic-a');
+        final b = VerifiedLibraryOwner.fromVerifiedAccountId('synthetic-b');
+        final dao = upgraded.ownedLibraryDao;
+        final state = (await dao.readState(a))!;
+        expect(state.initialized, isTrue);
+        expect(state.watermark, '2026-01-01T00:00:00Z');
+        expect(state.feedCursor, isNull);
+        expect(state.bootstrapPending, isFalse);
+        expect(state.generation, 2);
+        final migrated = (await dao.findEntry(a, '1'))!;
+        expect(migrated.series?.title, 'Cached public title');
+        expect(migrated.entry.progressChapter, 13.0);
+        expect(migrated.entry.progressVolume, 4.0);
+        expect(migrated.entry.numberOfRereads, 2.0);
+        expect(migrated.entry.rating, 87.0);
+        expect(migrated.entry.priority, 22.5);
+        expect(migrated.entry.startDate, '2024-02-29');
+        expect(migrated.entry.finishDate, '2024-03-01');
+        expect(migrated.entry.readLink, 'https://example.test/read');
+        expect(migrated.entry.isPrivate, isTrue);
+        expect(migrated.entry.listIdsJson, '[8]');
+        expect(migrated.entry.note, 'synthetic note');
+        expect((await dao.findEntry(b, '1'))!.entry.state, 'completed');
+        expect(
+          (await upgraded.libraryEntriesDao.getEntryBySeriesId(
+            '1',
+          ))!.libraryEntry.id,
+          'legacy',
+        );
+        expect(
+          await upgraded.customSelect('PRAGMA foreign_key_check').get(),
+          isEmpty,
+        );
+        expect(
+          (await upgraded
+                  .customSelect(
+                    'PRAGMA foreign_key_list(owned_library_entries)',
+                  )
+                  .get())
+              .map((row) => row.read<String>('table')),
+          ['library_cache_states'],
+        );
+      },
+    );
 
     test('v4 migration keeps all legacy values outside owned queries', () async {
       final schema = await db
@@ -293,7 +384,7 @@ void main() {
         // Wrap it in Drift NativeDatabase
         final upgradeDb = AppDatabase.forTesting(NativeDatabase.opened(rawDb));
 
-        expect(upgradeDb.schemaVersion, 5);
+        expect(upgradeDb.schemaVersion, 6);
 
         // Let's verify our v1 data is still there!
         final retrievedSeries = await (upgradeDb.select(

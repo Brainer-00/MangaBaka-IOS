@@ -226,6 +226,7 @@ class LibraryFilterHelper {
         tab.key: <LibraryEntry>[],
     };
     for (final entry in filtered) {
+      if (entry.state.isEmpty) continue;
       var state = StateNormalizer.normalize(entry.state);
       if (!LibraryScreenConstants.knownStates.contains(state)) {
         state = 'reading';

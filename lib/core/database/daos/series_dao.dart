@@ -38,43 +38,7 @@ class SeriesDao extends DatabaseAccessor<AppDatabase> with _$SeriesDaoMixin {
       await db.batch((batch) {
         batch.insertAll(
           db.seriesTable,
-          series.map(
-            (s) => SeriesTableCompanion.insert(
-              id: s.id,
-              state: Value(s.state),
-              mergedWith: Value(s.mergedWith),
-              title: s.title,
-              nativeTitle: Value(s.nativeTitle),
-              romanizedTitle: Value(s.romanizedTitle),
-              secondaryTitles: Value(json.encode(s.secondaryTitles)),
-              coverUrl: s.coverUrl,
-              authors: Value(json.encode(s.authors)),
-              artists: Value(json.encode(s.artists)),
-              description: s.description,
-              year: Value(s.year),
-              published: Value(
-                s.published != null ? json.encode(s.published) : null,
-              ),
-              status: Value(s.status),
-              isLicensed: Value(s.isLicensed),
-              hasAnime: Value(s.hasAnime),
-              anime: Value(s.anime != null ? json.encode(s.anime) : null),
-              contentRating: Value(s.contentRating),
-              type: Value(s.type),
-              rating: Value(s.rating),
-              finalVolume: Value(s.finalVolume),
-              totalChapters: Value(s.totalChapters),
-              links: Value(json.encode(s.links)),
-              publishers: Value(json.encode(s.publishers)),
-              genres: Value(json.encode(s.genres)),
-              tags: Value(json.encode(s.tags)),
-              lastUpdated: Value(s.lastUpdated),
-              relationships: Value(
-                s.relationships != null ? json.encode(s.relationships) : null,
-              ),
-              source: Value(s.source != null ? json.encode(s.source) : null),
-            ),
-          ),
+          series.map(_seriesValues),
           onConflict: DoUpdate(
             (old) => SeriesTableCompanion.custom(
               state: const CustomExpression<String>('excluded.state'),
@@ -141,6 +105,113 @@ class SeriesDao extends DatabaseAccessor<AppDatabase> with _$SeriesDaoMixin {
       );
     }
   }
+
+  // Only fields represented in the batch may replace cached metadata.
+  // Stack inserts continue to use the existing preserveExisting behavior.
+  Future<void> reconcileLibraryCatalogue(
+    Map<api.Series, Set<String>> records,
+  ) async {
+    if (records.isEmpty) return;
+    final table = seriesTable;
+    final oldRatings = {
+      for (final row
+          in await (selectOnly(table)
+                ..addColumns([table.id, table.contentRating])
+                ..where(table.id.isIn(records.keys.map((series) => series.id))))
+              .get())
+        row.read(table.id)!: row.read(table.contentRating),
+    };
+    final columnsByField = <String, List<GeneratedColumn>>{
+      'state': [table.state],
+      'merged_with': [table.mergedWith],
+      'title': [table.title],
+      'titles': [
+        table.title,
+        table.nativeTitle,
+        table.romanizedTitle,
+        table.secondaryTitles,
+      ],
+      'cover': [table.coverUrl],
+      'authors': [table.authors],
+      'artists': [table.artists],
+      'description': [table.description],
+      'published': [table.published],
+      'status': [table.status],
+      'is_licensed': [table.isLicensed],
+      'anime': [table.hasAnime, table.anime],
+      'content_rating': [table.contentRating],
+      'type': [table.type],
+      'rating': [table.rating],
+      'final_volume': [table.finalVolume],
+      'total_chapters': [table.totalChapters],
+      'links': [table.links],
+      'publishers': [table.publishers],
+      'tags': [table.genres, table.tags],
+      'last_updated_at': [table.lastUpdated],
+      'relationships': [table.relationships],
+      'source': [table.source],
+    };
+    await db.batch((batch) {
+      for (final MapEntry(key: series, value: fields) in records.entries) {
+        final companion = _seriesValues(series);
+        final columns = companion.toColumns(false);
+        final verified = <String, Expression>{
+          for (final field in fields)
+            for (final column in columnsByField[field] ?? const [])
+              column.name: columns[column.name]!,
+        };
+        if (!fields.contains('cover') &&
+            oldRatings.containsKey(series.id) &&
+            oldRatings[series.id] != series.contentRating) {
+          // A cover verified under a different rating cannot inherit the new
+          // rating when the response supplies no current cover.
+          verified[seriesTable.coverUrl.name] = const Constant('');
+        }
+        batch.insert(
+          seriesTable,
+          companion,
+          onConflict: DoUpdate(
+            (_) => RawValuesInsertable<SeriesTableData>(verified),
+          ),
+        );
+      }
+    });
+  }
+
+  SeriesTableCompanion _seriesValues(api.Series s) =>
+      SeriesTableCompanion.insert(
+        id: s.id,
+        state: Value(s.state),
+        mergedWith: Value(s.mergedWith),
+        title: s.title,
+        nativeTitle: Value(s.nativeTitle),
+        romanizedTitle: Value(s.romanizedTitle),
+        secondaryTitles: Value(json.encode(s.secondaryTitles)),
+        coverUrl: s.coverUrl,
+        authors: Value(json.encode(s.authors)),
+        artists: Value(json.encode(s.artists)),
+        description: s.description,
+        year: Value(s.year),
+        published: Value(s.published != null ? json.encode(s.published) : null),
+        status: Value(s.status),
+        isLicensed: Value(s.isLicensed),
+        hasAnime: Value(s.hasAnime),
+        anime: Value(s.anime != null ? json.encode(s.anime) : null),
+        contentRating: Value(s.contentRating),
+        type: Value(s.type),
+        rating: Value(s.rating),
+        finalVolume: Value(s.finalVolume),
+        totalChapters: Value(s.totalChapters),
+        links: Value(json.encode(s.links)),
+        publishers: Value(json.encode(s.publishers)),
+        genres: Value(json.encode(s.genres)),
+        tags: Value(json.encode(s.tags)),
+        lastUpdated: Value(s.lastUpdated),
+        relationships: Value(
+          s.relationships != null ? json.encode(s.relationships) : null,
+        ),
+        source: Value(s.source != null ? json.encode(s.source) : null),
+      );
 
   Future<void> deleteStaleSeries() async {
     try {

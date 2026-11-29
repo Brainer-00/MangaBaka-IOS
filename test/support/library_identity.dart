@@ -40,6 +40,9 @@ mixin WidgetLibraryIdentity implements ProfileAuthService {
   int get stackAuthorizationGeneration => 0;
 
   @override
+  int get libraryAuthorizationGeneration => sessionGeneration;
+
+  @override
   Future<void> upgradeStackPermissions() async {
     throw UnimplementedError('This fixture does not grant Stack permissions');
   }

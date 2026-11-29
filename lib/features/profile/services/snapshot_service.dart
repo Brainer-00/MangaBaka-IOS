@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
@@ -10,14 +11,18 @@ import 'package:mangabaka_app/core/network/backend_health_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/features/library/constants/library_constants.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 
 class SnapshotService {
   final _logger = LoggingService.logger;
   final ProfileAuthService _auth;
+  final AppDatabase? _database;
 
-  SnapshotService({ProfileAuthService? auth})
-    : _auth = auth ?? getIt<ProfileAuthService>();
+  SnapshotService({ProfileAuthService? auth, AppDatabase? database})
+    : _auth = auth ?? getIt<ProfileAuthService>(),
+      _database = database;
 
   // Lock to prevent concurrent requests to the same endpoint.
   static Future<void>? _requestLock;
@@ -29,12 +34,35 @@ class SnapshotService {
   }) async {
     final lease = _auth.libraryLease;
     if (lease == null) return [];
+    final database = _database;
+    if (database != null && !_auth.canReadLibrary) return [];
+    final authorization = database == null
+        ? null
+        : _auth.libraryAuthorizationGeneration;
     void checkSession() {
-      if (!identical(lease, _auth.libraryLease)) {
+      if (!identical(lease, _auth.libraryLease) ||
+          (authorization != null &&
+              authorization != _auth.libraryAuthorizationGeneration)) {
         throw AuthException(
           message: 'Library session changed',
           code: 'SESSION_CHANGED',
         );
+      }
+    }
+
+    if (database != null &&
+        (sortBy == 'updated_at_desc' || sortBy == 'created_at_desc')) {
+      final preferences = SettingsManager().contentPreferences;
+      final rows = await database.ownedLibraryDao.readFeedHistory(
+        lease,
+        changesFirst: sortBy == 'updated_at_desc',
+        limit: limit,
+        offset: (page - 1) * limit,
+        ratings: preferences.isEmpty ? ContentRatingFilter.all : preferences,
+      );
+      checkSession();
+      if (rows != null) {
+        return rows.map(DbToApiMapper.ownedEntryFromDb).toList();
       }
     }
 

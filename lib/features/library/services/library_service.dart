@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:mangabaka_app/core/database/database.dart' as db;
 import 'package:mangabaka_app/features/library/models/library_entry.dart'
     as api;
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/library/constants/library_constants.dart';
 import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/services/mixins/library_crud_mixin.dart';
@@ -13,8 +11,7 @@ import 'package:mangabaka_app/features/library/services/mixins/library_sync_mixi
 
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
 import 'package:mangabaka_app/core/network/backend_health_service.dart';
@@ -29,6 +26,7 @@ export 'mixins/library_crud_mixin.dart'
     show LibraryBulkInsert, LibraryBulkInsertResult, LibraryBulkInsertOutcome;
 
 abstract class LibraryServiceBase {
+  static final libraryAuthorizationZoneKey = Object();
   db.AppDatabase get database;
   http.Client get httpClient;
   ProfileAuthService get auth;
@@ -38,7 +36,11 @@ abstract class LibraryServiceBase {
   RateLimitCoordinator get rateLimitCoordinator;
   BackendHealthService? get backendHealth;
 
-  db.LibraryCacheLease? get currentLease => auth.libraryLease;
+  db.LibraryCacheLease? get currentLease {
+    final lease = auth.libraryLease;
+    return lease != null && auth.canReadLibrary ? lease : null;
+  }
+
   db.OwnedLibraryDao get owned => database.ownedLibraryDao;
 
   db.LibraryCacheLease requireLease() {
@@ -53,7 +55,9 @@ abstract class LibraryServiceBase {
   }
 
   void checkLease(db.LibraryCacheLease lease) {
-    if (!identical(currentLease, lease)) {
+    final captured = Zone.current[libraryAuthorizationZoneKey];
+    if (!identical(currentLease, lease) ||
+        (captured != null && captured != auth.libraryAuthorizationGeneration)) {
       throw AuthException(
         message: 'Library session changed',
         code: 'SESSION_CHANGED',
@@ -75,19 +79,11 @@ abstract class LibraryServiceBase {
     return recovered;
   }
 
-  Future<void> syncFor(
-    db.LibraryCacheLease lease, {
-    String? state,
-    bool waitForExisting = true,
-  });
+  Future<void> syncFor(db.LibraryCacheLease lease);
   void cancelSync();
+  void scheduleMutationCatchUp(db.LibraryCacheLease lease);
   void Function() pauseSyncForReconciliation(db.LibraryCacheLease lease);
   Future<bool> confirmLibraryEntryExists(db.LibraryCacheLease lease, String id);
-  Future<FetchPageResult> fetchPage(
-    db.LibraryCacheLease lease,
-    int page, {
-    String? state,
-  });
 }
 
 class LibraryService extends LibraryServiceBase
@@ -125,12 +121,26 @@ class LibraryService extends LibraryServiceBase
 
   Future<void> saveEntries(List<api.LibraryEntry> entries) async {
     final lease = requireLease();
-    await owned.upsertEntries(
-      lease,
-      entries,
-      beforeCommit: () => checkLease(lease),
-    );
-    checkLease(lease);
+    final authorization = auth.libraryAuthorizationGeneration;
+    void checkWrite() {
+      checkLease(lease);
+      if (auth.libraryAuthorizationGeneration != authorization) {
+        throw AuthException(
+          message: 'Library session changed',
+          code: 'SESSION_CHANGED',
+        );
+      }
+    }
+
+    final release = pauseSyncForReconciliation(lease);
+    try {
+      await owned.invalidateFeedBootstrap(lease, beforeCommit: checkWrite);
+      checkWrite();
+      await owned.upsertEntries(lease, entries, beforeCommit: checkWrite);
+      checkWrite();
+    } finally {
+      release();
+    }
   }
 
   LibraryService({
@@ -138,6 +148,7 @@ class LibraryService extends LibraryServiceBase
     db.AppDatabase? database,
     http.Client? httpClient,
     RateLimitCoordinator? rateLimitCoordinator,
+    bool observeLifecycle = false,
     this.watchInstrumentation,
   }) : _auth = auth,
        _db = database ?? getIt<db.AppDatabase>(),
@@ -148,6 +159,12 @@ class LibraryService extends LibraryServiceBase
        rateLimitCoordinator =
            rateLimitCoordinator ?? RateLimitCoordinator.shared {
     _observedLease = currentLease;
+    if (_observedLease != null) {
+      _observedAuthorization = _auth.libraryAuthorizationGeneration;
+    }
+    if (observeLifecycle) {
+      _lifecycle = AppLifecycleListener(onResume: _automaticRefresh);
+    }
     _auth.addListener(_sessionChanged);
     backendHealth?.status.addListener(_onBackendHealthChanged);
   }
@@ -159,15 +176,35 @@ class LibraryService extends LibraryServiceBase
   }
 
   db.LibraryCacheLease? _observedLease;
+  int? _observedAuthorization;
+  AppLifecycleListener? _lifecycle;
+
+  void _automaticRefresh() {
+    unawaited(
+      performInitialSyncIfNeeded().catchError((Object error) {
+        _logger.warning('Automatic Library sync failed (${error.runtimeType})');
+      }),
+    );
+  }
 
   void _sessionChanged() {
     final lease = currentLease;
-    if (identical(lease, _observedLease)) return;
+    final authorization = lease == null
+        ? null
+        : _auth.libraryAuthorizationGeneration;
+    if (identical(lease, _observedLease) &&
+        authorization == _observedAuthorization) {
+      return;
+    }
     _observedLease = lease;
+    _observedAuthorization = authorization;
     resetSyncForAccount();
+    if (lease != null && _lifecycle != null) _automaticRefresh();
   }
 
   void dispose() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
     _auth.removeListener(_sessionChanged);
     backendHealth?.status.removeListener(_onBackendHealthChanged);
     resetSyncForAccount();
@@ -181,6 +218,7 @@ class LibraryService extends LibraryServiceBase
     Iterable<String> ids,
   ) async {
     checkLease(lease);
+    final authorization = auth.libraryAuthorizationGeneration;
     final state = await owned.readState(lease.owner);
     checkLease(lease);
     if (state?.initialized != true ||
@@ -193,6 +231,12 @@ class LibraryService extends LibraryServiceBase
     }
     final result = await owned.existingSeriesIds(lease.owner, ids);
     checkLease(lease);
+    if (auth.libraryAuthorizationGeneration != authorization) {
+      throw AuthException(
+        message: 'Library session changed',
+        code: 'SESSION_CHANGED',
+      );
+    }
     return result;
   }
 
@@ -230,6 +274,7 @@ class LibraryService extends LibraryServiceBase
       StreamSubscription<db.LibraryCacheState?>? stateSubscription;
       StreamSubscription<T>? rows;
       db.LibraryCacheLease? bound;
+      int? boundAuthorization;
       var started = false;
       void detach() {
         unawaited(stateSubscription?.cancel());
@@ -240,10 +285,18 @@ class LibraryService extends LibraryServiceBase
 
       void update() {
         final lease = currentLease;
-        if (started && identical(lease, bound)) return;
+        final authorization = lease == null
+            ? null
+            : _auth.libraryAuthorizationGeneration;
+        if (started &&
+            identical(lease, bound) &&
+            authorization == boundAuthorization) {
+          return;
+        }
         final changed = started;
         started = true;
         bound = lease;
+        boundAuthorization = authorization;
         detach();
         if (!followSession && (lease == null || !identical(lease, initial))) {
           out.closeSync();
@@ -252,7 +305,9 @@ class LibraryService extends LibraryServiceBase
         if (changed || lease == null) onInvalidated?.call(out);
         if (lease == null) return;
         bool live() =>
-            identical(currentLease, lease) && identical(bound, lease);
+            identical(currentLease, lease) &&
+            identical(bound, lease) &&
+            _auth.libraryAuthorizationGeneration == authorization;
         void error(Object error, StackTrace stack) {
           if (live()) out.addErrorSync(error, stack);
         }
@@ -286,129 +341,6 @@ class LibraryService extends LibraryServiceBase
       update();
     });
   }
-
-  @override
-  Future<FetchPageResult> fetchPage(
-    db.LibraryCacheLease lease,
-    int page, {
-    String? state,
-  }) async {
-    final token = await tokenFor(lease);
-    final queryParams = <String, String>{
-      'page': page.toString(),
-      'limit': LibraryConstants.pageLimit.toString(),
-    };
-    if (state != null) queryParams['state'] = state;
-    queryParams['sort_by'] = 'updated_at_desc';
-
-    final uri = Uri.parse(
-      LibraryConstants.baseUrl,
-    ).replace(queryParameters: queryParams);
-    _logger.info('Fetching library page $page');
-
-    try {
-      var currentToken = token;
-      var unauthorizedRecoveryAttempted = false;
-      var admissionRequired = false;
-      for (var retries = 0; ;) {
-        final waitedForCooldown = await rateLimitCoordinator.waitForCooldown();
-        if (waitedForCooldown || admissionRequired) {
-          await rateLimitCoordinator.waitForRetryAdmission();
-        }
-        admissionRequired = false;
-        checkLease(lease);
-        final response = await _httpClient
-            .get(
-              uri,
-              headers: {
-                'Authorization': 'Bearer $currentToken',
-                'User-Agent': LibraryConstants.userAgent,
-              },
-            )
-            .timeout(Duration(seconds: AppConstants.networkTimeoutSeconds));
-
-        _logger.fine(
-          'Library page $page fetch completed with status ${response.statusCode}',
-        );
-
-        checkLease(lease);
-        if (!isServerErrorStatus(response.statusCode)) {
-          backendHealth?.reportSuccess();
-        }
-        if (response.statusCode == 429) {
-          rateLimitCoordinator.updateFromRetryAfter(
-            RateLimitCoordinator.retryAfterHeader(response.headers),
-          );
-          if (retries >= AppConstants.maxRetries) {
-            _logger.severe(
-              'Rate limited while fetching library page $page after bounded retries',
-            );
-            throw ApiException(
-              message: 'Too many requests. Please try again later.',
-              statusCode: 429,
-              code: 'RATE_LIMITED',
-            );
-          }
-          retries++;
-          admissionRequired = true;
-          _logger.warning(
-            'Rate limited while fetching library page $page; retrying after cooldown',
-          );
-          continue;
-        }
-
-        if (response.statusCode == 401) {
-          _logger.severe('Unauthorized fetch request for library page $page');
-          if (!unauthorizedRecoveryAttempted) {
-            unauthorizedRecoveryAttempted = true;
-            currentToken = await recoverFor(lease, currentToken);
-            continue;
-          }
-          throw AuthException(message: 'Auth failed', code: 'AUTH_FAILED');
-        }
-        if (response.statusCode == 400) {
-          _logger.warning('Bad request for library page $page (HTTP 400)');
-          return FetchPageResult(entries: [], isError: true);
-        }
-        if (response.statusCode != 200) {
-          _logger.severe(
-            'Failed to fetch library page $page '
-            '(HTTP ${response.statusCode})',
-          );
-          throw ApiException(
-            message: 'Fetch failed',
-            statusCode: response.statusCode,
-          );
-        }
-
-        final result = await compute(_parseLibraryPage, response.body);
-        checkLease(lease);
-        final next = result.next;
-        if (next != null) {
-          final continuation = uri.resolve(next);
-          if (continuation.origin != uri.origin ||
-              continuation.path != uri.path ||
-              continuation.hasFragment ||
-              continuation.userInfo.isNotEmpty ||
-              (continuation.queryParameters.containsKey('state') &&
-                  continuation.queryParameters['state'] != state) ||
-              continuation.queryParameters['page'] != '${page + 1}') {
-            throw const FormatException('Unexpected Library pagination link');
-          }
-        }
-        _logger.info(
-          'Successfully parsed ${result.entries.length} entries for library page $page',
-        );
-        return result;
-      }
-    } catch (e) {
-      _logger.severe(
-        'Exception occurred while fetching library page $page '
-        '(${e.runtimeType})',
-      );
-      rethrow;
-    }
-  }
 }
 
 @visibleForTesting
@@ -439,44 +371,4 @@ class _SubscriptionCountingStream<T> extends Stream<T> {
       cancelOnError: cancelOnError,
     );
   }
-}
-
-class FetchPageResult {
-  final List<api.LibraryEntry> entries;
-  final bool isError;
-  final String? next;
-  final int? count;
-  FetchPageResult({
-    required this.entries,
-    this.isError = false,
-    this.next,
-    this.count,
-  });
-}
-
-FetchPageResult _parseLibraryPage(String responseBody) {
-  final body = jsonDecode(responseBody) as Map<String, dynamic>;
-  if (body.containsKey('status') && body['status'] != 200) {
-    throw const FormatException('Invalid Library page status');
-  }
-  final data = body['data'];
-  if (data is! List) throw const FormatException('Invalid Library page');
-  final pagination = body['pagination'];
-  if (pagination is! Map || !pagination.containsKey('next')) {
-    throw const FormatException('Library page has no pagination metadata');
-  }
-  final next = pagination['next'];
-  final count = pagination['count'];
-  if ((next != null && (next is! String || next.isEmpty)) ||
-      (count != null && (count is! int || count < 0))) {
-    throw const FormatException('Invalid Library pagination metadata');
-  }
-  final entries = data
-      .map((item) => api.LibraryEntry.fromJson(item as Map<String, dynamic>))
-      .toList();
-  return FetchPageResult(
-    entries: entries,
-    next: next as String?,
-    count: count as int?,
-  );
 }

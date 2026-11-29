@@ -53,6 +53,7 @@ class ProfileAuthService extends ChangeNotifier {
   LibraryCacheLease? _libraryLease;
   Set<String> _tokenScopes = const {};
   int _stackAuthorizationGeneration = 0;
+  int _libraryAuthorizationGeneration = 0;
   bool _loginInFlight = false;
   Future<void>? _stackUpgrade;
   Future<void> _storageTail = Future<void>.value();
@@ -64,8 +65,13 @@ class ProfileAuthService extends ChangeNotifier {
   bool get canReadLibrary => _tokenScopes.contains('library.read');
   bool get canWriteLibrary => _tokenScopes.contains('library.write');
   int get stackAuthorizationGeneration => _stackAuthorizationGeneration;
+  int get libraryAuthorizationGeneration => _libraryAuthorizationGeneration;
 
   void _setTokenScopes(Set<String> scopes, {bool replaceStackGrant = false}) {
+    if (canReadLibrary != scopes.contains('library.read') ||
+        canWriteLibrary != scopes.contains('library.write')) {
+      _libraryAuthorizationGeneration++;
+    }
     if (replaceStackGrant ||
         canReadStacks != scopes.contains('stack.read') ||
         canWriteStacks != scopes.contains('stack.write')) {

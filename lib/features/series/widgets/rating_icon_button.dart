@@ -7,7 +7,7 @@ import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
 
 class RatingIconButton extends StatelessWidget {
-  final int? currentRating;
+  final num? currentRating;
   final FutureOr<void> Function(int) onRatingChanged;
 
   const RatingIconButton({

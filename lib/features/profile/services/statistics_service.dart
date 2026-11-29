@@ -11,6 +11,15 @@ class StatisticsService {
   final ProfileAuthService _auth;
   StatisticsService(this._db, this._auth);
 
+  LibraryCacheLease? get _readableLease {
+    final lease = _auth.libraryLease;
+    return lease != null && _auth.canReadLibrary ? lease : null;
+  }
+
+  bool _isCurrent(LibraryCacheLease lease, int authorization) =>
+      identical(lease, _readableLease) &&
+      authorization == _auth.libraryAuthorizationGeneration;
+
   drift.Expression<bool> _scope(LibraryCacheLease lease) {
     final states = _db.libraryCacheStates;
     final verified = _db.selectOnly(states)
@@ -26,12 +35,13 @@ class StatisticsService {
   }
 
   Future<int> getTotalSeries({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return 0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final count = drift.countAll();
       final query = _db.selectOnly(_db.ownedLibraryEntries).join([
-        drift.innerJoin(
+        drift.leftOuterJoin(
           _db.seriesTable,
           _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
         ),
@@ -47,7 +57,7 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0;
+      if (!_isCurrent(lease, authorization)) return 0;
       final val = result.read(count) ?? 0;
       _logger.fine('Calculated total series count');
       return val;
@@ -61,13 +71,14 @@ class StatisticsService {
     }
   }
 
-  Future<int> getChaptersRead({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+  Future<num> getChaptersRead({List<String>? contentPreferences}) async {
+    final lease = _readableLease;
     if (lease == null) return 0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final sum = _db.ownedLibraryEntries.progressChapter.sum();
       final query = _db.selectOnly(_db.ownedLibraryEntries).join([
-        drift.innerJoin(
+        drift.leftOuterJoin(
           _db.seriesTable,
           _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
         ),
@@ -83,10 +94,10 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0;
+      if (!_isCurrent(lease, authorization)) return 0;
       final val = result.read(sum) ?? 0;
       _logger.fine('Calculated total chapters read');
-      return val;
+      return val == val.toInt() ? val.toInt() : val;
     } catch (e, st) {
       _logger.severe('Failed to get chapters read from DB (${e.runtimeType})');
       throw DatabaseException(
@@ -97,13 +108,14 @@ class StatisticsService {
     }
   }
 
-  Future<int> getVolumesRead({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+  Future<num> getVolumesRead({List<String>? contentPreferences}) async {
+    final lease = _readableLease;
     if (lease == null) return 0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final sum = _db.ownedLibraryEntries.progressVolume.sum();
       final query = _db.selectOnly(_db.ownedLibraryEntries).join([
-        drift.innerJoin(
+        drift.leftOuterJoin(
           _db.seriesTable,
           _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
         ),
@@ -119,10 +131,10 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0;
+      if (!_isCurrent(lease, authorization)) return 0;
       final val = result.read(sum) ?? 0;
       _logger.fine('Calculated total volumes read');
-      return val;
+      return val == val.toInt() ? val.toInt() : val;
     } catch (e, st) {
       _logger.severe('Failed to get volumes read from DB (${e.runtimeType})');
       throw DatabaseException(
@@ -134,8 +146,9 @@ class StatisticsService {
   }
 
   Future<double> getCompletionRate({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return 0.0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final totalCount = drift.countAll();
       final completedCount = drift.countAll(
@@ -143,7 +156,7 @@ class StatisticsService {
       );
 
       final query = _db.selectOnly(_db.ownedLibraryEntries).join([
-        drift.innerJoin(
+        drift.leftOuterJoin(
           _db.seriesTable,
           _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
         ),
@@ -159,7 +172,7 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0.0;
+      if (!_isCurrent(lease, authorization)) return 0.0;
       final total = result.read(totalCount) ?? 0;
       if (total == 0) return 0.0;
 
@@ -177,13 +190,14 @@ class StatisticsService {
     }
   }
 
-  Future<int> getTotalRereads({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+  Future<num> getTotalRereads({List<String>? contentPreferences}) async {
+    final lease = _readableLease;
     if (lease == null) return 0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final sum = _db.ownedLibraryEntries.numberOfRereads.sum();
       final query = _db.selectOnly(_db.ownedLibraryEntries).join([
-        drift.innerJoin(
+        drift.leftOuterJoin(
           _db.seriesTable,
           _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
         ),
@@ -199,10 +213,10 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0;
+      if (!_isCurrent(lease, authorization)) return 0;
       final val = result.read(sum) ?? 0;
       _logger.fine('Calculated total rereads');
-      return val;
+      return val == val.toInt() ? val.toInt() : val;
     } catch (e, st) {
       _logger.severe('Failed to get total rereads from DB (${e.runtimeType})');
       throw DatabaseException(
@@ -214,13 +228,14 @@ class StatisticsService {
   }
 
   Future<double> getMeanScore({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return 0.0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final avg = _db.ownedLibraryEntries.rating.avg();
       final query =
           _db.selectOnly(_db.ownedLibraryEntries).join([
-              drift.innerJoin(
+              drift.leftOuterJoin(
                 _db.seriesTable,
                 _db.seriesTable.id.equalsExp(_db.ownedLibraryEntries.seriesId),
               ),
@@ -238,7 +253,7 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0.0;
+      if (!_isCurrent(lease, authorization)) return 0.0;
       final val = result.read(avg) ?? 0.0;
       _logger.fine('Calculated mean score');
       return val;
@@ -253,8 +268,9 @@ class StatisticsService {
   }
 
   Future<double> getFinishRate({List<String>? contentPreferences}) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return 0.0;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final completedExpr = _db.ownedLibraryEntries.state.equals('completed');
       final droppedExpr = _db.ownedLibraryEntries.state.equals('dropped');
@@ -279,7 +295,7 @@ class StatisticsService {
       }
 
       final result = await query.getSingle();
-      if (!identical(lease, _auth.libraryLease)) return 0.0;
+      if (!_isCurrent(lease, authorization)) return 0.0;
       final completed = result.read(completedCount) ?? 0;
       final dropped = result.read(droppedCount) ?? 0;
 
@@ -302,8 +318,9 @@ class StatisticsService {
   Future<OwnedEntryWithSeries?> getHighestRatedSeries({
     List<String>? contentPreferences,
   }) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return null;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final query = _db.select(_db.ownedLibraryEntries).join([
         drift.innerJoin(
@@ -335,7 +352,7 @@ class StatisticsService {
         ..limit(1);
 
       final row = await query.getSingleOrNull();
-      if (row == null || !identical(lease, _auth.libraryLease)) {
+      if (row == null || !_isCurrent(lease, authorization)) {
         _logger.fine('No rated series found for highest rated check');
         return null;
       }
@@ -361,8 +378,9 @@ class StatisticsService {
   Future<OwnedEntryWithSeries?> getMostRereadSeries({
     List<String>? contentPreferences,
   }) async {
-    final lease = _auth.libraryLease;
+    final lease = _readableLease;
     if (lease == null) return null;
+    final authorization = _auth.libraryAuthorizationGeneration;
     try {
       final query =
           _db.select(_db.ownedLibraryEntries).join([
@@ -401,7 +419,7 @@ class StatisticsService {
         ..limit(1);
 
       final row = await query.getSingleOrNull();
-      if (row == null || !identical(lease, _auth.libraryLease)) {
+      if (row == null || !_isCurrent(lease, authorization)) {
         _logger.fine('No reread series found for most reread check');
         return null;
       }

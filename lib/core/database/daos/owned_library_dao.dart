@@ -23,7 +23,7 @@ final class LibraryCacheLease {
 
 typedef OwnedEntryWithSeries = ({
   OwnedLibraryEntry entry,
-  SeriesTableData series,
+  SeriesTableData? series,
 });
 
 @DriftAccessor(tables: [LibraryCacheStates, OwnedLibraryEntries, SeriesTable])
@@ -126,7 +126,11 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
   }) {
     final entries = ownedLibraryEntries;
     return select(entries).join([
-      innerJoin(seriesTable, seriesTable.id.equalsExp(entries.seriesId)),
+      leftOuterJoin(seriesTable, seriesTable.id.equalsExp(entries.seriesId)),
+      leftOuterJoin(
+        db.libraryCatalogueChecks,
+        db.libraryCatalogueChecks.seriesId.equalsExp(entries.seriesId),
+      ),
     ])..where(
       entries.ownerId.equals(owner.id) &
           (seriesId == null
@@ -137,7 +141,9 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
 
   OwnedEntryWithSeries _withSeries(TypedResult row) => (
     entry: row.readTable(ownedLibraryEntries),
-    series: row.readTable(seriesTable),
+    series: row.readTableOrNull(db.libraryCatalogueChecks)?.active == false
+        ? null
+        : row.readTableOrNull(seriesTable),
   );
 
   Future<OwnedEntryWithSeries?> findEntry(
@@ -173,7 +179,10 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
     bool preserveSeries = false,
   }) async {
     await db.seriesDao.upsertSeries(
-      entries.map((entry) => entry.series).toList(),
+      entries
+          .where((entry) => !entry.series.isCatalogueReference)
+          .map((entry) => entry.series)
+          .toList(),
       preserveExisting: preserveSeries,
     );
     final table = ownedLibraryEntries;
@@ -196,15 +205,26 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
       final changes = OwnedLibraryEntriesCompanion(
         state: entry.state.isEmpty ? const Value.absent() : Value(entry.state),
         note: field('note', entry.note),
-        progressChapter: field('progress_chapter', entry.progressChapter),
-        progressVolume: field('progress_volume', entry.progressVolume),
-        numberOfRereads: field('number_of_rereads', entry.numberOfRereads),
-        rating: field('rating', entry.rating),
+        progressChapter: field(
+          'progress_chapter',
+          entry.progressChapter?.toDouble(),
+        ),
+        progressVolume: field(
+          'progress_volume',
+          entry.progressVolume?.toDouble(),
+        ),
+        numberOfRereads: field(
+          'number_of_rereads',
+          entry.numberOfRereads?.toDouble(),
+        ),
+        rating: field('rating', entry.rating?.toDouble()),
         priority: field('priority', entry.priority),
         startDate: field('start_date', entry.startDate),
         finishDate: field('finish_date', entry.finishDate),
         readLink: field('read_link', entry.readLink),
         isPrivate: field('is_private', entry.isPrivate),
+        createdAt: field('created_at', entry.createdAt),
+        updatedAt: field('updated_at', entry.updatedAt),
         listIdsJson: entry.listIds == null
             ? const Value.absent()
             : Value(jsonEncode(entry.listIds)),
@@ -216,7 +236,7 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
             )..where((t) => t.ownerId.equals(owner.id) & t.id.equals(entry.id)))
             .write(changes);
       } else {
-        if (entry.state.isEmpty) {
+        if (entry.state.isEmpty && previous == null) {
           throw ArgumentError('New Library entry requires a state');
         }
         if (previous != null) {
@@ -242,9 +262,9 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
     LibraryCacheLease lease,
     String seriesId, {
     Value<String> state = const Value.absent(),
-    Value<int?> progressChapter = const Value.absent(),
-    Value<int?> progressVolume = const Value.absent(),
-    Value<int?> rating = const Value.absent(),
+    Value<num?> progressChapter = const Value.absent(),
+    Value<num?> progressVolume = const Value.absent(),
+    Value<num?> rating = const Value.absent(),
     void Function()? beforeCommit,
   }) => _write(
     lease,
@@ -257,13 +277,16 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
             .write(
               OwnedLibraryEntriesCompanion(
                 state: state,
-                progressChapter: progressChapter,
-                progressVolume: progressVolume,
-                rating: rating,
+                progressChapter: _real(progressChapter),
+                progressVolume: _real(progressVolume),
+                rating: _real(rating),
               ),
             ),
     beforeCommit: beforeCommit,
   );
+
+  Value<double?> _real(Value<num?> field) =>
+      field.present ? Value(field.value?.toDouble()) : const Value.absent();
 
   Future<int> deleteEntry(
     LibraryCacheLease lease,
@@ -287,9 +310,16 @@ class OwnedLibraryDao extends DatabaseAccessor<AppDatabase>
     LibraryCacheLease lease,
     int listId, {
     required bool add,
+    bool removeList = false,
     Set<String>? seriesIds,
     void Function()? beforeCommit,
   }) => _write(lease, () async {
+    if (removeList) {
+      await (delete(db.ownedLibraryLists)..where(
+            (row) => row.ownerId.equals(lease.owner.id) & row.id.equals(listId),
+          ))
+          .go();
+    }
     final table = ownedLibraryEntries;
     final query = select(table)
       ..where(

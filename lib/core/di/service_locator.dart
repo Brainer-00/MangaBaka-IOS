@@ -37,14 +37,17 @@ void setupServiceLocator() {
   getIt.registerSingleton<MetadataService>(MetadataService());
 
   getIt.registerSingleton<SnapshotService>(
-    SnapshotService(auth: getIt<ProfileAuthService>()),
+    SnapshotService(
+      auth: getIt<ProfileAuthService>(),
+      database: getIt<AppDatabase>(),
+    ),
   );
 
   getIt.registerLazySingleton<SeriesService>(() => SeriesService());
   getIt.registerLazySingleton<SeriesSearchService>(() => SeriesSearchService());
 
   getIt.registerSingleton<LibraryService>(
-    LibraryService(auth: getIt<ProfileAuthService>()),
+    LibraryService(auth: getIt<ProfileAuthService>(), observeLifecycle: true),
     dispose: (service) => service.dispose(),
   );
   getIt.registerLazySingleton<StackController>(

@@ -1004,7 +1004,7 @@ void main() {
       progressChapter: 2,
       series: series,
     );
-    final observed = <int?>[];
+    final observed = <num?>[];
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),

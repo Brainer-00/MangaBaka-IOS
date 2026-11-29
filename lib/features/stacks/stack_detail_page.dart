@@ -86,7 +86,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           ? _untracked
           : null);
 
-  (String, String, int?, int?)? _overlayFields(LibraryEntry? entry) =>
+  (String, String, num?, num?)? _overlayFields(LibraryEntry? entry) =>
       entry == null
       ? null
       : (entry.id, entry.state, entry.progressChapter, entry.progressVolume);
@@ -1504,12 +1504,14 @@ class _StackSortMenuState extends State<_StackSortMenu> {
                       trailingIcon: statusSelected
                           ? const Icon(Icons.check, size: 18)
                           : null,
-                      style: statusSelected
-                          ? TextButton.styleFrom(
-                              backgroundColor: colors.accent,
-                              foregroundColor: colors.onAccent,
-                            )
-                          : null,
+                      style: TextButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size(0, 44),
+                        backgroundColor: statusSelected ? colors.accent : null,
+                        foregroundColor: statusSelected
+                            ? colors.onAccent
+                            : null,
+                      ),
                       child: Text(_t('stack_sort_status')),
                     ),
                   ),

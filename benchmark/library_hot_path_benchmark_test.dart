@@ -23,6 +23,8 @@ class _BenchAuth extends ProfileAuthService {
   _BenchAuth(this.libraryLease);
   @override
   final LibraryCacheLease libraryLease;
+  @override
+  bool get canReadLibrary => true;
 }
 
 void main() {
@@ -53,7 +55,7 @@ void main() {
       mappingWatch.stop();
       final jsonDecodes = rows.fold<int>(
         0,
-        (count, row) => count + _jsonDecodeFieldCount(row.series),
+        (count, row) => count + _jsonDecodeFieldCount(row.series!),
       );
 
       final filterWatch = Stopwatch()..start();

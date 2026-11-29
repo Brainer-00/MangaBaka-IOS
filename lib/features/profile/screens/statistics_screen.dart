@@ -26,12 +26,13 @@ class _StatisticsScreenState extends State<StatisticsScreen>
   }
 
   void _openSeriesDetail(OwnedEntryWithSeries entry) {
+    final metadata = entry.series;
+    if (metadata == null) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SeriesDetailScreen(
-          series: DbToApiMapper.seriesFromDb(entry.series),
-        ),
+        builder: (_) =>
+            SeriesDetailScreen(series: DbToApiMapper.seriesFromDb(metadata)),
       ),
     );
   }
@@ -139,21 +140,21 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                           ),
                         ),
                         const SizedBox(height: 16),
-                        if (highestRated != null)
+                        if (highestRated?.series != null)
                           StandoutPickCard(
                             icon: Icons.star_rounded,
                             label: l10n.translate('highest_rated'),
-                            title: highestRated!.series.title,
+                            title: highestRated!.series!.title,
                             value:
                                 '${l10n.translate('score')}: ${highestRated!.entry.rating ?? 0}',
                             onTap: () => _openSeriesDetail(highestRated!),
                           ),
-                        if (mostReread != null) ...[
+                        if (mostReread?.series != null) ...[
                           const SizedBox(height: 16),
                           StandoutPickCard(
                             icon: Icons.replay_rounded,
                             label: l10n.translate('most_reread'),
-                            title: mostReread!.series.title,
+                            title: mostReread!.series!.title,
                             value:
                                 '${mostReread!.entry.numberOfRereads} ${l10n.translate('rereads')}',
                             onTap: () => _openSeriesDetail(mostReread!),

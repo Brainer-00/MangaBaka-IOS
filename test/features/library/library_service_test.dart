@@ -8,10 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/features/library/helpers/library_filter_helper.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/controllers/library_session.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -21,7 +18,40 @@ import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:drift/native.dart';
 
+http.Response feedPage(String cursor, {List<Object> changes = const []}) =>
+    http.Response(
+      jsonEncode({
+        'status': 200,
+        'pagination': {'cursor': cursor, 'more': false, 'limit': 250},
+        'data': changes,
+      }),
+      200,
+    );
+
+Map<String, Object?> feedEntry(
+  int id, {
+  required int chapter,
+  String owner = 'account-a',
+}) => {
+  'type': 'entry',
+  'action': 'upsert',
+  'revision': 1,
+  'current': {
+    'id': 33 + id,
+    'series_id': id,
+    'user_id': owner,
+    'state': 'reading',
+    'progress_chapter': chapter,
+    'created_at': null,
+    'updated_at': null,
+    'list_ids': [],
+  },
+};
+
 class MockProfileAuthService extends ProfileAuthService {
+  @override
+  bool get canReadLibrary => libraryLease != null;
+
   String accessToken = 'access-old';
   String recoveredToken = 'access-new';
   Object? recoveryError;
@@ -68,13 +98,6 @@ class _PauseOwnedInsert extends QueryInterceptor {
     }
     return result;
   }
-}
-
-class _CappedLibraryService extends LibraryService {
-  _CappedLibraryService({required super.auth, required super.httpClient});
-
-  @override
-  int get maxSyncPages => 1;
 }
 
 class _HeldReconciliationService extends LibraryService {
@@ -155,8 +178,8 @@ void main() {
             id: 'entry-1',
             seriesId: '1',
             state: state,
-            progressChapter: Value(chapter),
-            progressVolume: Value(volume),
+            progressChapter: Value(chapter.toDouble()),
+            progressVolume: Value(volume.toDouble()),
           ),
         );
   }
@@ -229,80 +252,6 @@ void main() {
       );
       addTearDown(service.dispose);
     }
-
-    test(
-      'validates filtered pages and refreshes external membership without timestamps',
-      () async {
-        bool changed = false;
-        final requests = <Uri>[];
-        handler((request) async {
-          requests.add(request.url);
-          if (request.url.path == listsPath) {
-            return page([list(5, count: 2), list(7)]);
-          }
-          expect(request.url.path, base);
-          expect(request.url.queryParameters['list'], '5');
-          final first = request.url.queryParameters['page'] == null;
-          return first
-              ? page(
-                  [member(changed ? 3 : 1)],
-                  count: 2,
-                  next: '?list=5&page=2',
-                )
-              : page([member(2)], count: 2);
-        });
-        final lease = mockAuth.libraryLease!;
-        final initial = await service.fetchCollections(lease);
-        expect(initial.map((item) => item.list.id), [5, 7]);
-        expect(initial.first.members!.map((entry) => entry.series.title), [
-          'Title 1',
-          'Title 2',
-        ]);
-        expect(initial.last.members, isEmpty);
-        changed = true;
-        final refreshed = await service.fetchCollections(lease);
-        expect(refreshed.first.members!.map((entry) => entry.series.id), [
-          '3',
-          '2',
-        ]);
-        expect(requests, hasLength(6));
-      },
-    );
-
-    test(
-      'isolates malformed membership and never follows untrusted links',
-      () async {
-        var wrong = 0;
-        var requests = 0;
-        handler((request) async {
-          requests++;
-          expect(request.url.host, 'api.mangabaka.org');
-          if (request.url.path == listsPath) {
-            return page([list(5, count: 2), list(7)]);
-          }
-          return switch (wrong) {
-            0 => page(
-              [member(1)],
-              count: 2,
-              next: 'https://invalid.example$base?list=5',
-            ),
-            1 => page([member(1)], count: 2, next: '?list=6&page=2'),
-            2 => page([member(1, owner: 'account-b'), member(2)]),
-            3 => page([member(1, listId: 7), member(2)]),
-            4 => page([member(1), member(1)]),
-            _ => page([member(1)], count: 2),
-          };
-        });
-        for (; wrong < 6; wrong++) {
-          final snapshot = await service.fetchCollections(
-            mockAuth.libraryLease!,
-          );
-          expect(snapshot.first.members, isNull, reason: 'invalid case $wrong');
-          expect(snapshot.last.members, isEmpty);
-        }
-        expect(requests, 12);
-      },
-    );
 
     test(
       'normalizes names, rejects duplicate names, and targets list CRUD only',
@@ -536,7 +485,7 @@ void main() {
         await seedEntry(chapter: 4);
         handler((_) async => throw http.ClientException('offline'));
         await expectLater(
-          service.fetchCollections(mockAuth.libraryLease!),
+          service.fetchAccountLibraryLists(mockAuth.libraryLease!),
           throwsA(isA<NetworkException>()),
         );
         expect((await storedEntry()).progressChapter, 4);
@@ -668,125 +617,6 @@ void main() {
     });
 
     test(
-      'explicit sync removes an entry from a complete empty snapshot',
-      () async {
-        await seedEntry(state: 'reading');
-        await runWithServiceClient(
-          () => service.reconcileLibrary(mockAuth.libraryLease!),
-          () => MockClient((request) async {
-            if (request.url.path.endsWith('/1')) {
-              return http.Response('{"status":404,"message":"Not Found"}', 404);
-            }
-            return http.Response(
-              '{"status":200,"data":[],"pagination":{"next":null,"count":0}}',
-              200,
-            );
-          }),
-        );
-        expect(
-          await getIt<AppDatabase>()
-              .select(getIt<AppDatabase>().ownedLibraryEntries)
-              .get(),
-          isEmpty,
-        );
-      },
-    );
-
-    test(
-      'startup and manual reconciliation share an equal-count replacement',
-      () async {
-        await seedEntry(state: 'reading');
-        final lease = mockAuth.libraryLease!;
-        final request = Completer<http.Response>();
-        final started = Completer<void>();
-        var calls = 0;
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) {
-            calls++;
-            if (!started.isCompleted) started.complete();
-            return request.future;
-          }),
-        );
-        final startup = service.performInitialSyncIfNeeded();
-        await started.future;
-        final manual = service.reconcileLibrary(lease);
-        final home = service.reconcileLibrary(lease);
-        expect(home, same(manual));
-        request.complete(
-          http.Response(
-            '{"status":200,"data":[{"id":2,"state":"paused","Series":{"id":2,"title":"Replacement"}}],'
-            '"pagination":{"next":null,"count":1}}',
-            200,
-          ),
-        );
-        await Future.wait([startup, manual, home]);
-        final entries = await getIt<AppDatabase>().ownedLibraryDao.listEntries(
-          lease.owner,
-        );
-        expect(entries.map((row) => row.entry.seriesId), ['2']);
-        expect(calls, 1);
-      },
-    );
-
-    for (final confirmedMissing in [false, true]) {
-      test(
-        'multi-page absence is confirmed before deleting ($confirmedMissing)',
-        () async {
-          await seedEntry(state: 'reading', chapter: 3);
-          final lease = mockAuth.libraryLease!;
-          final requests = <String>[];
-          await runWithServiceClient(
-            () async {
-              final refresh = service.reconcileLibrary(lease);
-              if (confirmedMissing) {
-                await refresh;
-              } else {
-                await expectLater(refresh, throwsA(isA<FormatException>()));
-              }
-            },
-            () => MockClient((request) async {
-              final page = request.url.queryParameters['page'];
-              requests.add(page ?? request.url.path);
-              if (page == null) {
-                return http.Response(
-                  confirmedMissing
-                      ? '{"status":404,"message":"Not Found"}'
-                      : '{}',
-                  404,
-                );
-              }
-              final seriesId = page == '1' ? 2 : 3;
-              return http.Response(
-                jsonEncode({
-                  'status': 200,
-                  'data': [
-                    {
-                      'id': seriesId,
-                      'state': 'reading',
-                      'Series': {'id': seriesId, 'title': 'Remote'},
-                    },
-                  ],
-                  'pagination': {
-                    'next': page == '1' ? '?page=2' : null,
-                    'count': 2,
-                  },
-                }),
-                200,
-              );
-            }),
-          );
-          final owned = getIt<AppDatabase>().ownedLibraryDao;
-          expect(
-            await owned.findEntry(lease.owner, '1'),
-            confirmedMissing ? isNull : isNotNull,
-          );
-          expect(requests, ['1', '2', '/v1/my/library/1']);
-        },
-      );
-    }
-
-    test(
       'rating rejection envelope preserves the cache and skips readback',
       () async {
         await seedEntry(state: 'reading', chapter: 21);
@@ -879,23 +709,30 @@ void main() {
     });
 
     group('complete entry editor API', () {
-      http.Response syncPage({int? chapter, String? timestamp}) =>
-          http.Response(
-            jsonEncode({
-              'pagination': {'next': null, 'count': chapter == null ? 0 : 1},
-              'data': [
-                if (chapter != null)
-                  {
-                    'id': 'entry-1',
-                    'state': 'reading',
-                    'progress_chapter': chapter,
-                    'updated_at': timestamp,
-                    'Series': {'id': '1', 'title': 'Series One'},
-                  },
-              ],
-            }),
-            200,
-          );
+      http.Response syncPage({int? chapter, String? timestamp}) => feedPage(
+        timestamp ?? 'fixture-feed',
+        changes: [
+          if (chapter != null)
+            feedEntry(
+              1,
+              chapter: chapter,
+              owner: mockAuth.libraryLease!.owner.id,
+            ),
+        ],
+      );
+
+      http.Response cataloguePage() => http.Response(
+        '{"status":200,"data":[{"id":1,"state":"active",'
+        '"content_rating":"safe","title":"One"}]}',
+        200,
+      );
+
+      Future<void> readyCursor(LibraryCacheLease lease) async {
+        await getIt<AppDatabase>().customStatement(
+          'UPDATE library_cache_states SET feed_cursor = ? WHERE owner_id = ?',
+          ['fixture-feed', lease.owner.id],
+        );
+      }
 
       test(
         'different-series editor writes keep refresh paused until both release',
@@ -906,6 +743,7 @@ void main() {
             "INSERT INTO series_table (id, title, cover_url, description) VALUES ('2', 'Two', '', '')",
           );
           final lease = mockAuth.libraryLease!;
+          await readyCursor(lease);
           final started = Completer<void>();
           final oldPage = Completer<http.Response>();
           final freshPageStarted = Completer<void>();
@@ -916,7 +754,7 @@ void main() {
             httpClient: MockClient((request) async {
               final id = int.tryParse(request.url.pathSegments.last);
               if (id == null) {
-                expect(request.url.queryParameters['state'], 'reading');
+                expect(request.url.queryParameters['cursor'], 'fixture-feed');
                 if (++pages == 1) {
                   started.complete();
                   return oldPage.future;
@@ -939,7 +777,7 @@ void main() {
               );
             }),
           );
-          final sync = editor.syncLibrary(state: 'reading');
+          final sync = editor.syncLibrary();
           await started.future;
           await Future.wait([
             editor.fetchAuthoritativeLibraryEntry('1'),
@@ -979,8 +817,8 @@ void main() {
             8,
           );
           expect(
-            (await db.ownedLibraryDao.readState(lease.owner))!.watermark,
-            isNull,
+            (await db.ownedLibraryDao.readState(lease.owner))!.feedCursor,
+            'fixture-feed',
           );
         },
       );
@@ -990,18 +828,22 @@ void main() {
         () async {
           await seedEntry(chapter: 3);
           final lease = mockAuth.libraryLease!;
+          await readyCursor(lease);
           final dao = getIt<AppDatabase>().ownedLibraryDao;
           await dao.finishFullImport(
             lease,
             completeSeriesIds: {'1'},
-            watermark: '2026-01-01T00:00:00.000Z',
+            watermark: null,
           );
           final starts = List.generate(3, (_) => Completer<void>());
           final pages = List.generate(3, (_) => Completer<http.Response>());
           var requests = 0;
           service = LibraryService(
             auth: mockAuth,
-            httpClient: MockClient((_) {
+            httpClient: MockClient((request) async {
+              if (request.url.path == '/v2/series/batch') {
+                return cataloguePage();
+              }
               final index = requests++;
               starts[index].complete();
               return pages[index].future;
@@ -1020,8 +862,8 @@ void main() {
             syncPage(chapter: 1, timestamp: '2026-01-09T00:00:00Z'),
           );
           expect(
-            (await dao.readState(lease.owner))!.watermark,
-            '2026-01-01T00:00:00.000Z',
+            (await dao.readState(lease.owner))!.feedCursor,
+            'fixture-feed',
           );
           expect(requests, 1);
           expect(finished.isCompleted, isFalse);
@@ -1042,8 +884,8 @@ void main() {
           expect(requests, 3);
           expect((await storedEntry()).progressChapter, 7);
           expect(
-            (await dao.readState(lease.owner))!.watermark,
-            '2026-01-02T00:00:00.000Z',
+            (await dao.readState(lease.owner))!.feedCursor,
+            '2026-01-02T00:00:00Z',
           );
         },
       );
@@ -1053,13 +895,17 @@ void main() {
         () async {
           await seedEntry(chapter: 3);
           final lease = mockAuth.libraryLease!;
+          await readyCursor(lease);
           final dao = getIt<AppDatabase>().ownedLibraryDao;
           final first = Completer<void>();
           final oldPage = Completer<http.Response>();
           var requests = 0;
           service = LibraryService(
             auth: mockAuth,
-            httpClient: MockClient((_) async {
+            httpClient: MockClient((request) async {
+              if (request.url.path == '/v2/series/batch') {
+                return cataloguePage();
+              }
               switch (++requests) {
                 case 1:
                   first.complete();
@@ -1085,16 +931,19 @@ void main() {
           release();
           await failures;
           expect((await storedEntry()).progressChapter, 3);
-          expect((await dao.readState(lease.owner))!.watermark, isNull);
+          expect(
+            (await dao.readState(lease.owner))!.feedCursor,
+            'fixture-feed',
+          );
           oldPage.complete(
             syncPage(chapter: 1, timestamp: '2026-01-09T00:00:00Z'),
           );
-          await service.performInitialSyncIfNeeded();
+          await service.reconcileLibrary(lease);
           expect(requests, 3);
           expect((await storedEntry()).progressChapter, 8);
           expect(
-            (await dao.readState(lease.owner))!.watermark,
-            '2026-01-03T00:00:00.000Z',
+            (await dao.readState(lease.owner))!.feedCursor,
+            '2026-01-03T00:00:00Z',
           );
         },
       );
@@ -1103,6 +952,7 @@ void main() {
         test('paused bootstrap settles on switch=$switchAccount', () async {
           await seedEntry(chapter: 3);
           final lease = mockAuth.libraryLease!;
+          await readyCursor(lease);
           final dao = getIt<AppDatabase>().ownedLibraryDao;
           final started = Completer<void>();
           final oldPage = Completer<http.Response>();
@@ -1116,15 +966,11 @@ void main() {
             }),
           );
           final bootstrap = service.performInitialSyncIfNeeded();
-          final settled = switchAccount
-              ? expectLater(bootstrap, throwsA(isA<AuthException>()))
-              : expectLater(bootstrap, completes);
+          final settled = expectLater(bootstrap, completes);
           await started.future;
           final release = service.pauseSyncForReconciliation(lease);
           final refresh = service.syncLibrary();
-          final refreshSettled = switchAccount
-              ? expectLater(refresh, throwsA(isA<AuthException>()))
-              : expectLater(refresh, completes);
+          final refreshSettled = expectLater(refresh, completes);
           if (switchAccount) {
             final next = await dao.activate(
               VerifiedLibraryOwner.fromVerifiedAccountId('paused-b'),
@@ -1136,10 +982,13 @@ void main() {
           await Future.wait([settled, refreshSettled]);
           release();
           oldPage.complete(
-            syncPage(chapter: 1, timestamp: '2026-01-09T00:00:00Z'),
+            feedPage('cancelled-page', changes: [feedEntry(1, chapter: 1)]),
           );
           expect((await storedEntry()).progressChapter, 3);
-          expect((await dao.readState(lease.owner))!.watermark, isNull);
+          expect(
+            (await dao.readState(lease.owner))!.feedCursor,
+            'fixture-feed',
+          );
           expect(requests, 1);
         });
       }
@@ -1147,6 +996,7 @@ void main() {
       test('stale page cannot resurrect validated remote absence', () async {
         await seedEntry(chapter: 3);
         final lease = mockAuth.libraryLease!;
+        await readyCursor(lease);
         final dao = getIt<AppDatabase>().ownedLibraryDao;
         final started = Completer<void>();
         final oldPage = Completer<http.Response>();
@@ -1172,7 +1022,7 @@ void main() {
         );
         await sync;
         expect(await dao.findEntry(lease.owner, '1'), isNull);
-        expect((await dao.readState(lease.owner))!.watermark, isNull);
+        expect((await dao.readState(lease.owner))!.feedCursor, 'fixture-feed');
         expect(await getIt<AppDatabase>().seriesDao.findSeries('1'), isNotNull);
         expect(pages, 2);
       });
@@ -1192,16 +1042,19 @@ void main() {
         service = LibraryService(
           auth: mockAuth,
           httpClient: MockClient((request) async {
-            if (request.url.path.endsWith('/my/library')) {
+            if (request.url.path.endsWith('/changes')) {
               pageCalls++;
               if (pageCalls == 1) {
                 firstStarted.complete();
                 return oldPage.future;
               }
+              if (request.url.queryParameters['cursor'] == 'activated') {
+                return feedPage('activated');
+              }
               resumed.complete();
-              return http.Response(
-                '{"pagination":{"next":null,"count":1},"data":[{"id":"34","state":"reading","progress_chapter":7,"Series":{"id":"1","title":"One"}}]}',
-                200,
+              return feedPage(
+                'activated',
+                changes: [feedEntry(1, chapter: 7, owner: lease.owner.id)],
               );
             }
             return http.Response(
@@ -1217,12 +1070,7 @@ void main() {
           7,
         );
         await resumed.future;
-        oldPage.complete(
-          http.Response(
-            '{"pagination":{"next":null,"count":0},"data":[]}',
-            200,
-          ),
-        );
+        oldPage.complete(feedPage('obsolete'));
         await old;
         await service.watchEntriesFromDb().first;
         expect(
@@ -1230,7 +1078,7 @@ void main() {
           7,
         );
         expect((await dao.readState(lease.owner))!.initialized, isTrue);
-        expect(pageCalls, 2);
+        expect(pageCalls, 3);
       });
       for (final status in [500, 502, 503, 504]) {
         test('HTTP $status write remains uncertain without replay', () async {
@@ -1379,16 +1227,20 @@ void main() {
         'an older Library page cannot overwrite the confirmed edit',
         () async {
           await seedEntry(chapter: 2);
+          await readyCursor(mockAuth.libraryLease!);
           final started = Completer<void>();
           final older = Completer<http.Response>();
           var pages = 0;
           service = LibraryService(
             auth: mockAuth,
             httpClient: MockClient((request) async {
-              if (request.url.path.endsWith('/my/library')) {
+              if (request.url.path.endsWith('/changes')) {
                 if (++pages > 1) return syncPage();
                 started.complete();
                 return older.future;
+              }
+              if (request.url.path.endsWith('/batch')) {
+                return http.Response('{"status":200,"data":[]}', 200);
               }
               if (request.method == 'PATCH') {
                 return http.Response('{"status":200,"data":true}', 200);
@@ -1406,22 +1258,7 @@ void main() {
             (await service.updateCompleteLibraryEntry(draft())).outcome,
             LibrarySaveOutcome.saved,
           );
-          older.complete(
-            http.Response(
-              jsonEncode({
-                'pagination': {'next': null, 'count': 1},
-                'data': [
-                  {
-                    'id': '34',
-                    'state': 'reading',
-                    'progress_chapter': 2,
-                    'Series': {'id': '1', 'title': 'Series One'},
-                  },
-                ],
-              }),
-              200,
-            ),
-          );
+          older.complete(syncPage(chapter: 2, timestamp: 'obsolete'));
           await refresh;
           expect((await storedEntry()).progressChapter, 7);
           expect((await storedEntry()).listIdsJson, '[5]');
@@ -1615,11 +1452,18 @@ void main() {
             isEmpty,
           );
           reply = entryResponse({'progress_chapter': 7.5});
+          expect(
+            (await service.fetchAuthoritativeLibraryEntry(
+              '1',
+            ))!.progressChapter,
+            7.5,
+          );
+          reply = entryResponse({'progress_chapter': '7.5'});
           await expectLater(
             service.fetchAuthoritativeLibraryEntry('1'),
             throwsFormatException,
           );
-          expect((await storedEntry()).progressChapter, 7);
+          expect((await storedEntry()).progressChapter, 7.5);
           for (final bad in [
             {'user_id': 'other'},
             {'series_id': 2},
@@ -1805,238 +1649,6 @@ void main() {
       );
     });
     test(
-      'new lease catches up initialized cache once and retries failures',
-      () async {
-        await seedEntry(state: 'reading', chapter: 2);
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final original = mockAuth.libraryLease!;
-        await dao.finishFullImport(
-          original,
-          completeSeriesIds: {'1'},
-          watermark: '2026-01-01T00:00:00Z',
-        );
-        final lease = await dao.activate(original.owner);
-        mockAuth.useLease(lease);
-        final pending = Completer<http.Response>();
-        final started = Completer<void>();
-        var calls = 0;
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) {
-            calls++;
-            if (calls == 1) return Future.value(http.Response('{}', 503));
-            started.complete();
-            return pending.future;
-          }),
-        );
-        await expectLater(
-          service.performInitialSyncIfNeeded(),
-          throwsA(isA<ApiException>()),
-        );
-        expect(
-          (await dao.findEntry(lease.owner, '1'))!.entry.progressChapter,
-          2,
-        );
-        final a = service.performInitialSyncIfNeeded();
-        final b = service.performInitialSyncIfNeeded();
-        await started.future;
-        expect(calls, 2);
-        pending.complete(
-          http.Response(
-            '{"data":[{"id":"entry-1","state":"reading","progress_chapter":7,"updated_at":"2026-01-02T00:00:00Z","Series":{"id":"1","title":"Series One"}}],"pagination":{"next":null,"count":1}}',
-            200,
-          ),
-        );
-        await Future.wait([a, b]);
-        expect(
-          (await dao.findEntry(lease.owner, '1'))!.entry.progressChapter,
-          7,
-        );
-        expect(
-          (await dao.readState(lease.owner))!.watermark,
-          '2026-01-02T00:00:00.000Z',
-        );
-        await service.performInitialSyncIfNeeded();
-        expect(calls, 2);
-      },
-    );
-    test(
-      'old initial completion cannot change a new account session',
-      () async {
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final a = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('stale-a'),
-        );
-        mockAuth.useLease(a);
-        final started = Completer<void>();
-        final response = Completer<http.Response>();
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) {
-            if (!started.isCompleted) {
-              started.complete();
-              return response.future;
-            }
-            return Future.value(
-              http.Response(
-                '{"data":[],"pagination":{"next":null,"count":0}}',
-                200,
-              ),
-            );
-          }),
-        );
-        final visible = <List<LibraryEntry>>[];
-        final session = LibrarySession(
-          auth: mockAuth,
-          library: service,
-          onEntries: visible.add,
-        );
-        addTearDown(session.dispose);
-        await started.future;
-        final old = service.performInitialSyncIfNeeded();
-        final oldResult = expectLater(old, throwsA(isA<AuthException>()));
-        mockAuth.useLease(null);
-        await dao.invalidate(a);
-        final b = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('stale-b'),
-        );
-        await dao.finishFullImport(
-          b,
-          completeSeriesIds: {},
-          watermark: 'b-watermark',
-        );
-        mockAuth.useLease(b);
-        response.complete(
-          http.Response(
-            '{"data":[],"pagination":{"next":null,"count":0}}',
-            200,
-          ),
-        );
-        await oldResult;
-        await service.performInitialSyncIfNeeded();
-        expect((await dao.readState(b.owner))!.watermark, isNull);
-        expect(await dao.listEntries(b.owner), isEmpty);
-        expect(service.syncStatus.value.isSyncing, isFalse);
-        expect(service.syncStatus.value.initialImportIncomplete, isFalse);
-        expect(service.syncStatus.value.pageLimitReached, isFalse);
-        expect(visible.expand((entries) => entries), isEmpty);
-      },
-    );
-    test('failed shared initialization can be retried', () async {
-      final dao = getIt<AppDatabase>().ownedLibraryDao;
-      mockAuth.useLease(
-        await dao.activate(VerifiedLibraryOwner.fromVerifiedAccountId('retry')),
-      );
-      var requests = 0;
-      service = LibraryService(
-        auth: mockAuth,
-        httpClient: MockClient((_) async {
-          requests++;
-          return requests == 1
-              ? http.Response('{}', 503)
-              : http.Response(
-                  '{"data":[],"pagination":{"next":null,"count":0}}',
-                  200,
-                );
-        }),
-      );
-      final first = service.performInitialSyncIfNeeded();
-      final second = service.performInitialSyncIfNeeded();
-      await Future.wait([
-        expectLater(first, throwsA(isA<ApiException>())),
-        expectLater(second, throwsA(isA<ApiException>())),
-      ]);
-      await service.performInitialSyncIfNeeded();
-      expect(requests, 2);
-      expect(await service.isLibraryIncomplete(), isFalse);
-    });
-
-    test(
-      'manual refresh and LibrarySession share bootstrap completion',
-      () async {
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final lease = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('manual'),
-        );
-        mockAuth.useLease(lease);
-        final response = Completer<http.Response>();
-        final started = Completer<void>();
-        var requests = 0;
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) {
-            requests++;
-            started.complete();
-            return response.future;
-          }),
-        );
-        final manual = service.syncLibrary();
-        await started.future;
-        final session = LibrarySession(
-          auth: mockAuth,
-          library: service,
-          onEntries: (_) {},
-        );
-        addTearDown(session.dispose);
-        final initial = service.performInitialSyncIfNeeded();
-        expect((await dao.readState(lease.owner))!.initialized, isFalse);
-        response.complete(
-          http.Response(
-            '{"data":[],"pagination":{"next":null,"count":0}}',
-            200,
-          ),
-        );
-        await Future.wait([manual, initial]);
-        await Future<void>.delayed(Duration.zero);
-        expect(requests, 1);
-        expect(await service.isLibraryIncomplete(), isFalse);
-        expect(service.syncStatus.value.initialImportIncomplete, isFalse);
-        expect(service.syncStatus.value.pageLimitReached, isFalse);
-      },
-    );
-    test(
-      'concurrent initial sync callers wait for one import and can retry failures',
-      () async {
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final lease = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('initial'),
-        );
-        mockAuth.useLease(lease);
-        final response = Completer<http.Response>();
-        final started = Completer<void>();
-        var calls = 0;
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) {
-            calls++;
-            if (!started.isCompleted) started.complete();
-            return response.future;
-          }),
-        );
-        var finished = 0;
-        final first = service.performInitialSyncIfNeeded().then(
-          (_) => finished++,
-        );
-        final second = service.performInitialSyncIfNeeded().then(
-          (_) => finished++,
-        );
-        await started.future;
-        expect(calls, 1);
-        expect(finished, 0);
-        response.complete(
-          http.Response(
-            '{"data":[],"pagination":{"next":null,"count":0}}',
-            200,
-          ),
-        );
-        await Future.wait([first, second]);
-        expect(finished, 2);
-        expect((await dao.readState(lease.owner))!.initialized, isTrue);
-        await service.performInitialSyncIfNeeded();
-        expect(calls, 1);
-      },
-    );
-    test(
       'same-account reconnect closes the old stream and reuses saved rows',
       () async {
         await seedEntry();
@@ -2110,386 +1722,6 @@ void main() {
       },
     );
 
-    test(
-      'bootstraps 2,000 entries, then accepts a complete empty snapshot',
-      () async {
-        var empty = false;
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final lease = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('large-owner'),
-        );
-        mockAuth.useLease(lease);
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((request) async {
-            final page = int.parse(request.url.queryParameters['page']!);
-            return http.Response(
-              jsonEncode({
-                'pagination': {
-                  'count': empty ? 0 : 2000,
-                  'next': empty || page == 20
-                      ? null
-                      : request.url
-                            .replace(
-                              queryParameters: {
-                                ...request.url.queryParameters,
-                                'page': '${page + 1}',
-                              },
-                            )
-                            .toString(),
-                },
-                'data': [
-                  if (!empty)
-                    for (var i = (page - 1) * 100; i < page * 100; i++)
-                      {
-                        'id': 'entry-$i',
-                        'state': 'reading',
-                        'Series': {'id': 'series-$i', 'title': 'Series $i'},
-                      },
-                ],
-              }),
-              200,
-            );
-          }),
-        );
-        expect(await service.isLibraryIncomplete(), isTrue);
-        await service.syncLibrary();
-        expect((await dao.readState(lease.owner))!.initialized, isTrue);
-        expect(await service.watchEntriesFromDb().first, hasLength(2000));
-        empty = true;
-        await service.importFullLibrary();
-        expect(await dao.listEntries(lease.owner), isEmpty);
-        expect((await dao.readState(lease.owner))!.initialized, isTrue);
-      },
-    );
-
-    test(
-      'failed full import and malformed empty page cannot erase known data',
-      () async {
-        await seedEntry();
-        final lease = mockAuth.libraryLease!;
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        await dao.finishFullImport(
-          lease,
-          completeSeriesIds: {'1'},
-          watermark: '2026-01-01T00:00:00Z',
-        );
-        var response = http.Response('{"data":[]}', 200);
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) async => response),
-        );
-        await expectLater(service.importFullLibrary(), throwsFormatException);
-        response = http.Response(
-          '{"data":[],"pagination":{"next":null,"count":1}}',
-          200,
-        );
-        await expectLater(service.importFullLibrary(), throwsFormatException);
-        response = http.Response('{}', 503);
-        await expectLater(
-          service.importFullLibrary(),
-          throwsA(isA<ApiException>()),
-        );
-        expect(await dao.listEntries(lease.owner), hasLength(1));
-        expect(
-          (await dao.readState(lease.owner))!.watermark,
-          '2026-01-01T00:00:00Z',
-        );
-      },
-    );
-
-    test(
-      'offline refresh preserves 51 owned entries and retries on recovery',
-      () async {
-        final health = BackendHealthService(
-          client: MockClient((_) async => http.Response('', 200)),
-        );
-        getIt.registerSingleton(
-          health,
-          dispose: (service) => service.dispose(),
-        );
-        final lease = mockAuth.libraryLease!;
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final data = [
-          for (var i = 1; i <= 51; i++)
-            {
-              'id': 'entry-$i',
-              'state': i == 51 ? 'paused' : 'reading',
-              'Series': {'id': '$i', 'title': 'Series $i'},
-            },
-        ];
-        await dao.finishFullImport(
-          lease,
-          completeSeriesIds: {for (var i = 1; i <= 51; i++) '$i'},
-          watermark: '2026-01-01T00:00:00Z',
-          entries: data.map(LibraryEntry.fromJson).toList(),
-        );
-        var offline = true;
-        var requests = 0;
-        service.dispose();
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((_) async {
-            requests++;
-            if (offline) throw http.ClientException('offline');
-            return http.Response(
-              jsonEncode({
-                'pagination': {'next': null, 'count': 51},
-                'data': data,
-              }),
-              200,
-            );
-          }),
-        );
-        addTearDown(service.dispose);
-
-        await expectLater(
-          service.reconcileLibrary(lease),
-          throwsA(isA<http.ClientException>()),
-        );
-        expect(health.isDown, isTrue);
-        expect(service.syncStatus.value.isServerDown, isTrue);
-        expect(service.syncStatus.value.error, isNull);
-        expect(await service.isLibraryIncomplete(), isFalse);
-        final cached = await service.watchEntriesFromDb().first;
-        expect(cached, hasLength(51));
-        final counts = LibraryFilterHelper(
-          allEntries: cached,
-          query: '',
-          contentPreferences: const [],
-        ).counts;
-        expect(counts, containsPair('all', 51));
-        expect(counts, containsPair('reading', 50));
-        expect(counts, containsPair('paused', 1));
-        final search = LibraryFilterHelper(
-          allEntries: cached,
-          query: 'Series 51',
-          contentPreferences: const [],
-        ).result;
-        expect(search.getByTab('paused').single.series.id, '51');
-
-        final recovered = Completer<void>();
-        service.syncStatus.addListener(() {
-          final status = service.syncStatus.value;
-          if (!status.isSyncing &&
-              status.currentEntries == 51 &&
-              !recovered.isCompleted) {
-            recovered.complete();
-          }
-        });
-        offline = false;
-        await health.checkNow();
-        await recovered.future.timeout(const Duration(seconds: 10));
-        expect(requests, 2);
-        expect(health.isDown, isFalse);
-        expect(service.syncStatus.value.isServerDown, isFalse);
-        expect(service.syncStatus.value.error, isNull);
-        expect(await dao.listEntries(lease.owner), hasLength(51));
-      },
-    );
-
-    test(
-      'initial import and failed refresh are distinct from pagination exhaustion',
-      () async {
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final initial = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('new-account'),
-        );
-        mockAuth.useLease(initial);
-        service.dispose();
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient(
-            (_) async => http.Response('{"data":[]}', 200),
-          ),
-        );
-        addTearDown(service.dispose);
-        await expectLater(
-          service.performInitialSyncIfNeeded(),
-          throwsFormatException,
-        );
-        expect(service.syncStatus.value.initialImportIncomplete, isTrue);
-        expect(service.syncStatus.value.pageLimitReached, isFalse);
-        expect(service.syncStatus.value.error, 'failed_to_load');
-        expect((await dao.readState(initial.owner))!.initialized, isFalse);
-
-        mockAuth.useLease(null);
-        expect(service.syncStatus.value.initialImportIncomplete, isFalse);
-        expect(service.syncStatus.value.error, isNull);
-        final initialized = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('another-account'),
-        );
-        await dao.finishFullImport(
-          initialized,
-          completeSeriesIds: {},
-          watermark: null,
-        );
-        mockAuth.useLease(initialized);
-        await expectLater(
-          service.reconcileLibrary(initialized),
-          throwsFormatException,
-        );
-        expect(service.syncStatus.value.initialImportIncomplete, isFalse);
-        expect(service.syncStatus.value.pageLimitReached, isFalse);
-        expect(service.syncStatus.value.isServerDown, isFalse);
-        expect(service.syncStatus.value.error, 'failed_to_load');
-      },
-    );
-
-    test('capped full import keeps previous rows and watermark', () async {
-      await seedEntry();
-      final lease = mockAuth.libraryLease!;
-      final dao = getIt<AppDatabase>().ownedLibraryDao;
-      await dao.finishFullImport(
-        lease,
-        completeSeriesIds: {'1'},
-        watermark: 'original',
-      );
-      service = _CappedLibraryService(
-        auth: mockAuth,
-        httpClient: MockClient(
-          (_) async => http.Response(
-            '{"pagination":{"next":"?page=2","count":2},"data":[{"id":"other","state":"reading","Series":{"id":"2","title":"Two"}}]}',
-            200,
-          ),
-        ),
-      );
-      await expectLater(
-        service.importFullLibrary(),
-        throwsA(isA<ApiException>()),
-      );
-      expect(
-        (await dao.listEntries(lease.owner)).map((row) => row.entry.seriesId),
-        unorderedEquals(['1', '2']),
-      );
-      expect((await dao.readState(lease.owner))!.watermark, 'original');
-      expect(service.syncStatus.value.pageLimitReached, isTrue);
-      expect(service.syncStatus.value.initialImportIncomplete, isFalse);
-      expect(service.syncStatus.value.error, isNull);
-      service.cancelSync();
-      expect(service.syncStatus.value.pageLimitReached, isTrue);
-      mockAuth.useLease(null);
-      expect(service.syncStatus.value.pageLimitReached, isFalse);
-    });
-
-    test(
-      'session invalidation during an actual insert rolls back the sync page',
-      () async {
-        final pause = _PauseOwnedInsert();
-        final database = AppDatabase.forTesting(
-          NativeDatabase.memory().interceptWith(pause),
-        );
-        addTearDown(database.close);
-        final dao = database.ownedLibraryDao;
-        final lease = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('paused-owner'),
-        );
-        mockAuth.useLease(lease);
-        service = LibraryService(
-          auth: mockAuth,
-          database: database,
-          httpClient: MockClient(
-            (_) async => http.Response(
-              '{"pagination":{"next":null,"count":1},"data":[{"id":"1","state":"reading","Series":{"id":"1","title":"One"}}]}',
-              200,
-            ),
-          ),
-        );
-        final sync = service.importFullLibrary();
-        await pause.inserted.future;
-        mockAuth.useLease(null);
-        final revocation = dao.invalidate(lease);
-        pause.release.complete();
-        await sync;
-        await revocation;
-        expect(await dao.listEntries(lease.owner), isEmpty);
-        expect((await dao.readState(lease.owner))!.initialized, isFalse);
-      },
-    );
-
-    test(
-      'late A import, queued mutation and rollback cannot change B',
-      () async {
-        await seedEntry();
-        final leaseA = mockAuth.libraryLease!;
-        final dao = getIt<AppDatabase>().ownedLibraryDao;
-        final getArrived = Completer<void>();
-        final putArrived = Completer<void>();
-        final page = Completer<http.Response>();
-        final put = Completer<http.Response>();
-        var mutationRequests = 0;
-        service = LibraryService(
-          auth: mockAuth,
-          httpClient: MockClient((request) {
-            if (request.method == 'GET') {
-              getArrived.complete();
-              return page.future;
-            }
-            mutationRequests++;
-            putArrived.complete();
-            return put.future;
-          }),
-        );
-        final oldStream = service.watchEntriesFromDb().toList();
-        final oldImport = service.importFullLibrary();
-        await getArrived.future;
-        final oldProgress = service.updateLibraryEntryProgress(
-          '1',
-          progressChapter: 3,
-        );
-        final oldProgressError = expectLater(
-          oldProgress,
-          throwsA(isA<AuthException>()),
-        );
-        await putArrived.future;
-        final queued = service.updateLibraryEntryRating('1', 99);
-        final queuedError = expectLater(queued, throwsA(isA<AuthException>()));
-
-        mockAuth.useLease(null);
-        await dao.invalidate(leaseA);
-        final leaseB = await dao.activate(
-          VerifiedLibraryOwner.fromVerifiedAccountId('account-b'),
-        );
-        await dao.finishFullImport(
-          leaseB,
-          completeSeriesIds: {'1'},
-          watermark: 'B',
-          entries: [
-            LibraryEntry.fromJson({
-              'id': 'entry-1',
-              'state': 'completed',
-              'progress_chapter': 77,
-              'Series': {'id': '1', 'title': 'Series One'},
-            }),
-          ],
-        );
-        mockAuth.accessToken = 'B-token';
-        mockAuth.useLease(leaseB);
-        page.complete(
-          http.Response('{"data":[],"pagination":{"next":null}}', 200),
-        );
-        put.complete(http.Response('{}', 401));
-        await Future.wait([oldImport, oldProgressError, queuedError]);
-        final entryB = (await service
-            .watchEntryFromDb('1')
-            .firstWhere((entry) => entry != null))!;
-        expect(entryB.progressChapter, 77);
-        expect(entryB.rating, isNull);
-        expect(
-          (await dao.findEntry(leaseA.owner, '1'))!.entry.progressChapter,
-          0,
-        );
-        expect(mutationRequests, 1);
-        expect(mockAuth.rejectedTokens, isEmpty);
-        expect((await dao.readState(leaseB.owner))!.watermark, 'B');
-        expect(
-          (await oldStream)
-              .expand((entries) => entries)
-              .any((entry) => entry.progressChapter == 77),
-          isFalse,
-        );
-      },
-    );
     test('initial sync status is idle', () {
       expect(service.syncStatus.value.isSyncing, isFalse);
       expect(service.syncStatus.value.error, isNull);
@@ -2506,7 +1738,7 @@ void main() {
       expect(service.syncStatus.value.isSyncing, isFalse);
     });
 
-    test('fetchPage retries 429 through the shared cooldown', () async {
+    test('Changes feed retries 429 through the shared cooldown', () async {
       var calls = 0;
       var now = DateTime.utc(2026, 9, 24, 12);
       final delays = <Duration>[];
@@ -2525,19 +1757,23 @@ void main() {
           calls++;
           return calls == 1
               ? http.Response('{}', 429, headers: {'retry-after': '4'})
-              : http.Response('{"data":[],"pagination":{"next":null}}', 200);
+              : feedPage('cursor');
         }),
       );
 
-      final result = await service.fetchPage(mockAuth.libraryLease!, 1);
+      final result = await service.fetchChangesPage(
+        mockAuth.libraryLease!,
+        'cursor',
+        () {},
+      );
 
-      expect(result.entries, isEmpty);
-      expect(result.isError, isFalse);
+      expect(result.changes, isEmpty);
+      expect(result.more, isFalse);
       expect(calls, 2);
       expect(delays, [const Duration(seconds: 4)]);
     });
 
-    test('fetchPage stops after maxRetries with RATE_LIMITED', () async {
+    test('Changes feed stops after maxRetries with RATE_LIMITED', () async {
       var calls = 0;
       final rateLimits = RateLimitCoordinator(
         clock: () => DateTime.utc(2026, 9, 24, 12),
@@ -2554,7 +1790,7 @@ void main() {
       );
 
       await expectLater(
-        service.fetchPage(mockAuth.libraryLease!, 1),
+        service.fetchChangesPage(mockAuth.libraryLease!, 'cursor', () {}),
         throwsA(
           isA<ApiException>()
               .having((error) => error.statusCode, 'statusCode', 429)
@@ -2564,7 +1800,7 @@ void main() {
       expect(calls, 4);
     });
 
-    test('fetchPage retries one 401 with the recovered token', () async {
+    test('Changes feed retries one 401 with the recovered token', () async {
       final authorizationHeaders = <String?>[];
       service = LibraryService(
         auth: mockAuth,
@@ -2573,13 +1809,17 @@ void main() {
           authorizationHeaders.add(request.headers['Authorization']);
           return authorizationHeaders.length == 1
               ? http.Response('', 401)
-              : http.Response('{"data":[],"pagination":{"next":null}}', 200);
+              : feedPage('cursor');
         }),
       );
 
-      final result = await service.fetchPage(mockAuth.libraryLease!, 1);
+      final result = await service.fetchChangesPage(
+        mockAuth.libraryLease!,
+        'cursor',
+        () {},
+      );
 
-      expect(result.entries, isEmpty);
+      expect(result.changes, isEmpty);
       expect(authorizationHeaders, ['Bearer access-old', 'Bearer access-new']);
       expect(mockAuth.rejectedTokens, ['access-old']);
     });
@@ -2623,7 +1863,7 @@ void main() {
       },
     );
 
-    test('fetchPage propagates session expiry from 401 recovery', () async {
+    test('Changes feed propagates session expiry from 401 recovery', () async {
       mockAuth.recoveryError = SessionExpiredException();
       service = LibraryService(
         auth: mockAuth,
@@ -2632,12 +1872,12 @@ void main() {
       );
 
       await expectLater(
-        service.fetchPage(mockAuth.libraryLease!, 1),
+        service.fetchChangesPage(mockAuth.libraryLease!, 'cursor', () {}),
         throwsA(isA<SessionExpiredException>()),
       );
     });
 
-    test('fetchPage stops after a second 401', () async {
+    test('Changes feed stops after a second 401', () async {
       var calls = 0;
       service = LibraryService(
         auth: mockAuth,
@@ -2649,7 +1889,7 @@ void main() {
       );
 
       await expectLater(
-        service.fetchPage(mockAuth.libraryLease!, 1),
+        service.fetchChangesPage(mockAuth.libraryLease!, 'cursor', () {}),
         throwsA(
           isA<AuthException>().having(
             (error) => error.code,
@@ -2661,66 +1901,6 @@ void main() {
       expect(calls, 2);
       expect(mockAuth.rejectedTokens, ['access-old']);
     });
-
-    String fullPageBody() => jsonEncode({
-      'pagination': {'next': 'https://api.mangabaka.org/v1/my/library?page=2'},
-      'data': [
-        for (var index = 0; index < 100; index++)
-          {
-            'id': 'entry-$index',
-            'state': 'reading',
-            'updated_at': '2026-09-25T12:00:00Z',
-            'Series': {'id': 'series-$index', 'title': 'Series $index'},
-          },
-      ],
-    });
-
-    Future<List<String>> runMultiPageSync({required bool fullImport}) async {
-      final requests = <String>[];
-      service = LibraryService(
-        auth: mockAuth,
-        database: getIt<AppDatabase>(),
-        httpClient: MockClient((request) async {
-          final page = request.url.queryParameters['page'];
-          final authorization = request.headers['Authorization'];
-          requests.add('$page:$authorization');
-
-          if (page == '1' && authorization == 'Bearer access-old') {
-            return http.Response('', 401);
-          }
-          if (page == '1') {
-            return http.Response(fullPageBody(), 200);
-          }
-          return http.Response('{"data":[],"pagination":{"next":null}}', 200);
-        }),
-      );
-
-      if (fullImport) {
-        await service.importFullLibrary();
-      } else {
-        await service.syncLibrary();
-      }
-      return requests;
-    }
-
-    test('full import starts the next page with the recovered token', () async {
-      expect(await runMultiPageSync(fullImport: true), [
-        '1:Bearer access-old',
-        '1:Bearer access-new',
-        '2:Bearer access-new',
-      ]);
-    });
-
-    test(
-      'incremental sync starts the next page with the recovered token',
-      () async {
-        expect(await runMultiPageSync(fullImport: false), [
-          '1:Bearer access-old',
-          '1:Bearer access-new',
-          '2:Bearer access-new',
-        ]);
-      },
-    );
 
     final mutationOperations = <String, Future<void> Function()>{
       'PUT state': () => service.updateLibraryEntryState('1', 'reading'),
@@ -2768,10 +1948,9 @@ void main() {
         await service.deleteEntry('1');
       }, () => client);
 
-      // The batch create also performs its documented sync GET. Every
-      // mutation itself still contributes exactly one request, and the rating
-      // change also makes its authoritative readback.
-      expect(calls, 9);
+      // The six writes and the authoritative rating readback are immediate.
+      // The feed coalesces mutation-triggered polls separately.
+      expect(calls, 7);
       expect(batchRequests, 1);
     });
 

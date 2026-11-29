@@ -1,9 +1,9 @@
 import 'package:mangabaka_app/core/utils/json_utils.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 
-
 class Series {
   final String id;
+  final bool isCatalogueReference;
   final String state;
   final String? mergedWith;
   final String title;
@@ -36,6 +36,7 @@ class Series {
 
   Series({
     required this.id,
+    this.isCatalogueReference = false,
     required this.state,
     this.mergedWith,
     required this.title,
@@ -77,7 +78,6 @@ class Series {
         return title;
     }
   }
-
 
   factory Series.fromSimilarJson(Map<String, dynamic> json) {
     // The /similar endpoint uses genres_v2, tags_v2, links_v2, and a titles array
@@ -138,9 +138,15 @@ class Series {
   }
 
   //Thanks GPT4.1
-  factory Series.fromJson(Map<String, dynamic> json) {
+  factory Series.catalogueReference(String id) =>
+      Series.fromJson({'id': id}, isCatalogueReference: true);
+
+  factory Series.fromJson(
+    Map<String, dynamic> json, {
+    bool isCatalogueReference = false,
+  }) {
     final source = (json['source'] as Map?)?.cast<String, dynamic>();
-    
+
     // Calculate combined average if source data is available
     String rating = json['rating']?.toString() ?? '';
     if (source != null && source.isNotEmpty) {
@@ -149,7 +155,9 @@ class Series {
           .map((v) => (v['rating_normalized'] as num).toDouble())
           .toList();
       if (normalizedRatings.isNotEmpty) {
-        final avg = normalizedRatings.reduce((a, b) => a + b) / normalizedRatings.length;
+        final avg =
+            normalizedRatings.reduce((a, b) => a + b) /
+            normalizedRatings.length;
         rating = avg.toStringAsFixed(1);
       }
     }
@@ -161,7 +169,9 @@ class Series {
 
     final secTitlesRaw = json['secondary_titles'];
     if (secTitlesRaw is Map) {
-      secondaryTitlesList = secTitlesRaw.values.map((e) => e.toString()).toList();
+      secondaryTitlesList = secTitlesRaw.values
+          .map((e) => e.toString())
+          .toList();
     } else if (secTitlesRaw is List) {
       secondaryTitlesList = secTitlesRaw.map((e) => e.toString()).toList();
     }
@@ -190,7 +200,8 @@ class Series {
       }
 
       // 1. Determine main display title: prefer English, then any romanized, then any primary, then first available.
-      final chosen = pick((t) => langOf(t) == 'en') ??
+      final chosen =
+          pick((t) => langOf(t) == 'en') ??
           pick(isRomanized) ??
           pick((t) => t is Map && t['is_primary'] == true) ??
           (titlesList.first is Map
@@ -235,6 +246,7 @@ class Series {
 
     return Series(
       id: json['id']?.toString() ?? '',
+      isCatalogueReference: isCatalogueReference,
       state: json['state'] ?? '',
       mergedWith: json['merged_with']?.toString(),
       title: title,

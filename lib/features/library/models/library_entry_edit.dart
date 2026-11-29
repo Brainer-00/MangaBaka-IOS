@@ -37,7 +37,7 @@ class LibraryEntryDraft {
   final String seriesId;
   final EntryField<String> state, startDate, finishDate, readLink, note;
   final EntryField<num> priority;
-  final EntryField<int> progressChapter,
+  final EntryField<num> progressChapter,
       progressVolume,
       numberOfRereads,
       rating;

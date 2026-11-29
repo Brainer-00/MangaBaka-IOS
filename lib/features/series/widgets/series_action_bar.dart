@@ -95,7 +95,7 @@ class SeriesActionBar extends StatelessWidget {
 class _ProgressButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final int value;
+  final num value;
   final String? total;
   final VoidCallback onTap;
 

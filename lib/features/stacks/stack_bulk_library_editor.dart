@@ -128,25 +128,30 @@ class _StackBulkLibraryEditorState extends State<_StackBulkLibraryEditor>
   }
 
   Widget _date(TextEditingController controller, String label, bool enabled) =>
-      TextFormField(
-        controller: controller,
-        enabled: enabled,
-        keyboardType: TextInputType.datetime,
-        decoration: _stackField(label, hint: 'YYYY-MM-DD'),
-        validator: (value) {
-          final date = value?.trim() ?? '';
-          if (date.isEmpty) return null;
-          if (!LibraryEntryDraft.isValidDate(date)) {
-            return _t('library_editor_invalid_date');
-          }
-          final start = _start.text.trim();
-          if (controller == _finish &&
-              LibraryEntryDraft.isValidDate(start) &&
-              date.compareTo(start) < 0) {
-            return _t('stack_bulk_date_order');
-          }
-          return null;
-        },
+      DetailedEditorField(
+        label: _t(label),
+        child: TextFormField(
+          controller: controller,
+          enabled: enabled,
+          keyboardType: TextInputType.datetime,
+          decoration: detailedEditorDecoration(
+            context,
+          ).copyWith(hintText: 'YYYY-MM-DD'),
+          validator: (value) {
+            final date = value?.trim() ?? '';
+            if (date.isEmpty) return null;
+            if (!LibraryEntryDraft.isValidDate(date)) {
+              return _t('library_editor_invalid_date');
+            }
+            final start = _start.text.trim();
+            if (controller == _finish &&
+                LibraryEntryDraft.isValidDate(start) &&
+                date.compareTo(start) < 0) {
+              return _t('stack_bulk_date_order');
+            }
+            return null;
+          },
+        ),
       );
 
   Widget _memberships(bool enabled) => FutureBuilder<List<AccountLibraryList>>(
@@ -255,31 +260,37 @@ class _StackBulkLibraryEditorState extends State<_StackBulkLibraryEditor>
                       const SizedBox(height: 12),
                       Text(_t('stack_bulk_shared_fields')),
                       const SizedBox(height: 12),
-                      LibraryStatusDropdown(
-                        value: _state,
-                        onChanged: enabled
-                            ? (state) => setState(() => _state = state)
-                            : null,
+                      DetailedEditorField(
+                        label: _t('status'),
+                        child: LibraryStatusDropdown(
+                          value: _state,
+                          onChanged: enabled
+                              ? (state) => setState(() => _state = state)
+                              : null,
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        initialValue: _priority,
-                        isExpanded: true,
-                        decoration: _stackField('library_editor_priority'),
-                        items: [
-                          for (final (value, key) in [
-                            (10, 'stack_bulk_priority_low'),
-                            (20, 'stack_bulk_priority_medium'),
-                            (30, 'stack_bulk_priority_high'),
-                          ])
-                            DropdownMenuItem(
-                              value: value,
-                              child: Text(_t(key)),
-                            ),
-                        ],
-                        onChanged: enabled
-                            ? (value) => setState(() => _priority = value!)
-                            : null,
+                      DetailedEditorField(
+                        label: _t('library_editor_priority'),
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _priority,
+                          isExpanded: true,
+                          decoration: detailedEditorDecoration(context),
+                          items: [
+                            for (final (value, key) in [
+                              (10, 'stack_bulk_priority_low'),
+                              (20, 'stack_bulk_priority_medium'),
+                              (30, 'stack_bulk_priority_high'),
+                            ])
+                              DropdownMenuItem(
+                                value: value,
+                                child: Text(_t(key)),
+                              ),
+                          ],
+                          onChanged: enabled
+                              ? (value) => setState(() => _priority = value!)
+                              : null,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _date(_start, 'library_editor_start_date', enabled),
@@ -302,7 +313,7 @@ class _StackBulkLibraryEditorState extends State<_StackBulkLibraryEditor>
                       LibraryNotesEditor(
                         controller: _note,
                         enabled: enabled,
-                        decoration: _stackField('library_editor_notes'),
+                        decoration: detailedEditorDecoration(context),
                         validator: (_) => null,
                       ),
                     ],

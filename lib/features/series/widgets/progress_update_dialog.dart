@@ -9,10 +9,10 @@ import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 
 class ProgressUpdateDialog extends StatefulWidget {
   final bool mobileSheet;
-  final int initialValue;
+  final num initialValue;
   final String title;
   final String maxValue;
-  final Future<void> Function(int) onUpdate;
+  final Future<void> Function(num) onUpdate;
 
   const ProgressUpdateDialog({
     super.key,
@@ -35,7 +35,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
   @override
   bool get hasPendingEdits =>
       _controller.text != widget.initialValue.toString();
-  int? _currentValue;
+  num? _currentValue;
   late TextEditingController _controller;
   bool _isSubmitting = false;
 
@@ -52,7 +52,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
     super.dispose();
   }
 
-  void _updateValue(int newValue) {
+  void _updateValue(num newValue) {
     if (newValue < 0 || _isSubmitting) return;
     setState(() {
       _currentValue = newValue;
@@ -190,10 +190,19 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
                       child: TextField(
                         controller: _controller,
                         enabled: !_isSubmitting,
-                        keyboardType: TextInputType.number,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         onTapOutside: (_) => FocusScope.of(context).unfocus(),
                         inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            return RegExp(
+                                  r'^\d*(?:[.,]\d*)?$',
+                                ).hasMatch(newValue.text)
+                                ? newValue
+                                : oldValue;
+                          }),
                         ],
                         textAlign: TextAlign.center,
                         style: AppTypography.display(
@@ -205,7 +214,9 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
                           isDense: true,
                         ),
                         onChanged: (value) {
-                          final parsed = int.tryParse(value);
+                          final parsed = num.tryParse(
+                            value.replaceAll(',', '.'),
+                          );
                           setState(() => _currentValue = parsed);
                         },
                       ),
