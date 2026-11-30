@@ -3,10 +3,14 @@ part of 'stack_ui.dart';
 enum _StackSort { first, last, highest, lowest, status }
 
 class _StackDetailPage extends StatefulWidget {
-  const _StackDetailPage(this.controller, this.access, this.summary);
+  const _StackDetailPage(this.controller, StackAccess this.access, this.summary)
+    : reader = null;
+  const _StackDetailPage.public(this.reader, this.controller, this.summary)
+    : access = null;
 
   final StackController controller;
-  final StackAccess access;
+  final StackAccess? access;
+  final PublicStackReader? reader;
   final StackSummary summary;
 
   @override
@@ -30,6 +34,14 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   bool _selecting = false;
   bool _showSpoilers = false;
   StackAccess? _readingAccess;
+  StackAccess? _publicViewerAccess;
+  StackDetail? _publicDetail;
+  final _publicDetailChanges = ValueNotifier<int>(0);
+  bool _publicReading = false;
+  bool _publicStale = false;
+  bool _publicUnavailable = false;
+  int _overlayGeneration = 0;
+  bool _showPermission = false;
   late StackAccess? _observedAccess = widget.access;
   int _observedDetailAccess = 0;
   String? _readError;
@@ -44,15 +56,27 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   final _changedDuringCoverage = <int>{};
 
   StackController get _controller => widget.controller;
-  LibraryCacheLease get _owner => widget.access.lease;
-  bool get _reading => _readingAccess != null;
+  bool get _public => widget.reader != null;
+  LibraryCacheLease? get _owner =>
+      _public ? _controller.lease : widget.access?.lease;
+  bool get _reading => _public ? _publicReading : _readingAccess != null;
   int get _id => widget.summary.id;
-  bool get _owned => widget.summary.ownerId == _owner.owner.id;
+  bool get _owned => !_public && widget.summary.ownerId == _owner?.owner.id;
+  StackDetail? get _detail => _public ? _publicDetail : _controller.detail(_id);
+  bool get _stale => _public ? _publicStale : _controller.isDetailStale(_id);
+  bool get _accountLive => _controller.live(_owner);
+  bool get _publicActionsAvailable =>
+      _publicDetail != null &&
+      !_publicStale &&
+      !_publicUnavailable &&
+      _stackVisible(_publicDetail!.summary);
   bool get _inSelection => _selecting || _addingLibrary;
   LibraryService? get _libraryService =>
       getIt.isRegistered<LibraryService>() ? getIt<LibraryService>() : null;
   bool get _libraryReadable =>
+      (!_public || _controller.canRead) &&
       _controller.service.auth.canReadLibrary &&
+      _owner != null &&
       identical(_libraryService?.currentLease, _owner);
   bool get _libraryWritable =>
       _libraryReadable && _controller.service.auth.canWriteLibrary;
@@ -112,7 +136,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   }
 
   LibraryCardBinding? get _currentLibraryBinding => _libraryReadable
-      ? (_owner, _controller.service.auth.libraryAuthorizationGeneration)
+      ? (_owner!, _controller.service.auth.libraryAuthorizationGeneration)
       : null;
 
   void _bindLibrary() {
@@ -169,6 +193,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _coverageTimer?.cancel();
     unawaited(_library?.cancel());
     _search.dispose();
+    _publicDetailChanges.dispose();
     super.dispose();
   }
 
@@ -201,9 +226,20 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _search.close();
     if (grantChanged) {
       _readingAccess = null;
-      _readError = null;
       _statusError = null;
-      if (_controller.live(_owner) && _controller.canRead) {
+      if (_public) {
+        _publicViewerAccess = null;
+        _overlayGeneration++;
+        _showPermission = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _publicDetail != null) {
+            unawaited(_refreshPublicOverlays(_publicDetail!));
+          }
+        });
+        return;
+      }
+      _readError = null;
+      if (_accountLive && _controller.canRead) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(_refresh());
         });
@@ -227,11 +263,15 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     if (_coverageRatings == next) return;
     _coverageRatings = next;
     _invalidateCoverage();
-    _scheduleCoverage();
+    if (_public && _publicDetail != null) {
+      unawaited(_refreshPublicOverlays(_publicDetail!));
+    } else {
+      _scheduleCoverage();
+    }
   }
 
   void _scheduleCoverage() {
-    final detail = _controller.detail(_id);
+    final detail = _detail;
     final access = _controller.authorization;
     if (detail == null || access == null || !_libraryReadable) return;
     _coverageTimer?.cancel();
@@ -243,8 +283,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   Future<void> _refreshCoverage(StackAccess access, StackDetail detail) async {
     if (!_libraryReadable ||
         !_controller.liveAccess(access) ||
-        _controller.isDetailStale(_id) ||
-        !identical(_controller.detail(_id), detail)) {
+        _stale ||
+        !identical(_detail, detail)) {
       return;
     }
     final version = _controller.detailAccessVersion(_id);
@@ -267,8 +307,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           !_libraryReadable ||
           !_controller.liveAccess(access) ||
           version != _controller.detailAccessVersion(_id) ||
-          _controller.isDetailStale(_id) ||
-          !identical(_controller.detail(_id), detail)) {
+          _stale ||
+          !identical(_detail, detail)) {
         return;
       }
       setState(() {
@@ -309,7 +349,78 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     };
   }
 
+  Future<void> _refreshPublicOverlays(StackDetail detail) async {
+    final access = _controller.authorization;
+    if (!_controller.canRead ||
+        access == null ||
+        !_stackVisible(detail.summary) ||
+        !identical(_detail, detail)) {
+      return;
+    }
+    final generation = ++_overlayGeneration;
+    bool current() =>
+        mounted &&
+        generation == _overlayGeneration &&
+        _controller.canRead &&
+        _controller.liveAccess(access) &&
+        identical(_detail, detail) &&
+        _stackVisible(detail.summary);
+    try {
+      await _controller.refreshPublicStatuses(access, [_id], active: current);
+      if (!current()) return;
+      setState(() {
+        _publicViewerAccess = access;
+        _statusError = null;
+      });
+    } catch (error) {
+      if (current()) setState(() => _statusError = _error(error));
+    }
+    if (current()) await _refreshCoverage(access, detail);
+  }
+
+  Future<void> _refreshPublic() async {
+    if (_publicReading) return;
+    setState(() {
+      _publicReading = true;
+      _readError = null;
+      _statusError = null;
+    });
+    try {
+      final detail = await widget.reader!.detail(_id, active: () => mounted);
+      if (!mounted) return;
+      setState(() {
+        _publicDetail = detail;
+        _publicStale = false;
+        _publicUnavailable = false;
+        _publicViewerAccess = null;
+        _invalidateCoverage();
+      });
+      _publicDetailChanges.value++;
+      unawaited(_refreshPublicOverlays(detail));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (error is StackFailure && error.verifiedDetailDenial) {
+          _publicDetail = null;
+          _publicUnavailable = true;
+          _publicViewerAccess = null;
+          _overlayGeneration++;
+          _invalidateCoverage();
+        } else {
+          _publicStale = true;
+        }
+        _readError = _error(error);
+      });
+      if (error is StackFailure && error.verifiedDetailDenial) {
+        _publicDetailChanges.value++;
+      }
+    } finally {
+      if (mounted) setState(() => _publicReading = false);
+    }
+  }
+
   Future<void> _refresh() async {
+    if (_public) return _refreshPublic();
     final access = _controller.authorization;
     if (access == null ||
         access.lease != _owner ||
@@ -352,6 +463,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       stack,
       viewer,
       action,
+      available: _public ? () => mounted && _publicActionsAvailable : null,
       confirmCoupledRemoval: () async {
         if (!mounted) return false;
         return _confirm(
@@ -360,7 +472,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           access,
           'stack_unsave_and_unfollow',
           _t('stack_unsave_confirm').replaceAll('{title}', stack.title),
-          available: () => _controller.detail(_id) != null,
+          available: () => _public ? _publicActionsAvailable : _detail != null,
         );
       },
     );
@@ -442,9 +554,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _controller.liveAccess(access) &&
         _controller.canRead &&
         !_controller.busy(_id) &&
-        !_controller.isDetailStale(_id) &&
+        !_stale &&
         _controller.detailAccessVersion(_id) == version &&
-        identical(_controller.detail(_id), snapshot) &&
+        identical(_detail, snapshot) &&
         snapshot.summary.visibility == detail.summary.visibility &&
         snapshot.summary.canonicalUrl == detail.summary.canonicalUrl &&
         _eligible(
@@ -454,7 +566,20 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     bool canSubmit() => canUse(verifiedDetail);
     Future<bool> verifyAccess() async {
       if (!canSubmit()) return false;
-      final fresh = await _controller.readDetail(access, _id, owned: _owned);
+      StackDetail? fresh;
+      if (_public) {
+        try {
+          fresh = await widget.reader!.detail(_id, active: canSubmit);
+          if (!canSubmit()) return false;
+          setState(() => _publicDetail = fresh);
+          _publicDetailChanges.value++;
+        } catch (_) {
+          if (canSubmit()) unawaited(_refreshPublic());
+          return false;
+        }
+      } else {
+        fresh = await _controller.readDetail(access, _id, owned: _owned);
+      }
       if (fresh == null || !canUse(fresh)) return false;
       verifiedDetail = fresh;
       trackedBeforeWrite = _tracked;
@@ -504,7 +629,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     );
     if (result.outcome != LibraryBulkInsertOutcome.rejected &&
         permission == _libraryPermissionVersion &&
-        identical(_controller.detail(_id), verifiedDetail)) {
+        identical(_detail, verifiedDetail)) {
       if (result.members case final members?) {
         final overlappingRead = _coverageReading.isNotEmpty;
         setState(() {
@@ -548,7 +673,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         ModalRoute.of(context)?.isCurrent == true) {
       Navigator.pop(context);
     } else if (deleted == false && mounted) {
-      if (_controller.detail(_id) case final updated?) {
+      if (_detail case final updated?) {
         await _refreshCoverage(access, updated);
       }
     }
@@ -564,19 +689,31 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       LocalizationService(),
     ]),
     builder: (context, _) {
-      final live = _controller.live(_owner);
-      final access = live ? _controller.authorization : null;
-      final detail = live ? _controller.detail(_id) : null;
+      final live = _public || _accountLive;
+      final access = _accountLive && (!_public || _controller.canRead)
+          ? _controller.authorization
+          : null;
+      final detail = live ? _detail : null;
       final stack = detail?.summary ?? widget.summary;
-      final unavailable = _controller.isDetailUnavailable(_id);
-      final deleted = _controller.wasDeleted(_id);
-      final showSummary =
-          live &&
-          _controller.canRead &&
-          !unavailable &&
-          !deleted &&
-          (detail != null || _controller.liveAccess(widget.access));
-      final viewer = live ? _controller.viewer(_id) : null;
+      final unavailable = _public
+          ? _publicUnavailable
+          : _controller.isDetailUnavailable(_id);
+      final deleted = !_public && _controller.wasDeleted(_id);
+      final showSummary = _public
+          ? !unavailable && _stackVisible(stack)
+          : live &&
+                _controller.canRead &&
+                !unavailable &&
+                !deleted &&
+                (detail != null || _controller.liveAccess(widget.access));
+      final viewer =
+          !_public && live ||
+              (_public &&
+                  access != null &&
+                  _publicViewerAccess == access &&
+                  _publicActionsAvailable)
+          ? _controller.viewer(_id)
+          : null;
       final busy = _controller.busy(_id);
       final canEdit =
           access != null &&
@@ -585,8 +722,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           detail?.revision != null &&
           !_reading &&
           !busy &&
-          !_controller.isDetailStale(_id);
-      final canShow = _stackVisible(stack);
+          !_stale;
+      final canShow = !unavailable && _stackVisible(stack);
       final query = _search.text.text.trim().toLowerCase();
       final eligible = detail == null
           ? <StackEntry>[]
@@ -596,7 +733,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           _libraryWritable &&
           !unavailable &&
           !busy &&
-          !_controller.isDetailStale(_id) &&
+          !_stale &&
           !_reading &&
           eligible.any((entry) => _status(entry.id) == _untracked);
       final librarySelection = _addingLibrary && _libraryWritable;
@@ -635,7 +772,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: live && _search.expanded
+            title: live && canShow && _search.expanded
                 ? CollectionSearchField(
                     search: _search,
                     label: _t('stack_search_detail'),
@@ -643,7 +780,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   )
                 : Text(showSummary ? stack.title : _t('collection_stacks')),
             actions: [
-              if (live && !_search.expanded && detail != null)
+              if (live && canShow && !_search.expanded && detail != null)
                 IconButton(
                   tooltip: _t('stack_search_detail'),
                   onPressed: _search.open,
@@ -662,8 +799,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
               ? _StackNotice(_t('stack_session_changed'))
               : deleted
               ? _StackNotice(_t('stack_unavailable'))
-              : !_controller.canRead
-              ? _StackPermission(_controller, _owner)
+              : !_public && !_controller.canRead
+              ? _StackPermission(_controller, _owner!)
               : ScrollToTopViewport(
                   enabled: !_inSelection,
                   child: MbPullToRefresh(
@@ -691,8 +828,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                   _StackNotice(error, retry: _refresh),
                                 if (_statusError case final error?)
                                   _StackNotice(error, retry: _refresh),
-                                if (_controller.isDetailStale(_id) &&
-                                    detail != null)
+                                if (_stale && detail != null)
                                   Text(_t('stack_stale')),
                                 if (showSummary)
                                   _metadata(stack, viewer, eligible),
@@ -723,20 +859,53 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                         ),
                                         child: LibraryNotePreview(data: text),
                                       ),
-                                if (showSummary &&
+                                if ((showSummary || _public && !unavailable) &&
                                     stack.spoiler &&
                                     !_showSpoilers &&
                                     _showRating(stack.rating.name))
                                   OutlinedButton(
                                     onPressed: () {
                                       setState(() => _showSpoilers = true);
-                                      if (access != null && detail != null) {
+                                      if (detail == null) return;
+                                      if (_public) {
+                                        unawaited(
+                                          _refreshPublicOverlays(detail),
+                                        );
+                                      } else if (access != null) {
                                         unawaited(
                                           _refreshCoverage(access, detail),
                                         );
                                       }
                                     },
                                     child: Text(_t('stack_reveal_spoilers')),
+                                  ),
+                                if (_public &&
+                                    canShow &&
+                                    detail != null &&
+                                    _owner != null &&
+                                    _controller.signedIn &&
+                                    !_controller.canWrite)
+                                  if (_showPermission)
+                                    _StackPermission(
+                                      _controller,
+                                      _owner!,
+                                      write: _controller.canRead,
+                                    )
+                                  else
+                                    TextButton(
+                                      onPressed: () => setState(
+                                        () => _showPermission = true,
+                                      ),
+                                      child: Text(_t('stack_accounts_actions')),
+                                    ),
+                                if (_public &&
+                                    access == null &&
+                                    canShow &&
+                                    detail != null &&
+                                    detail.entries.isNotEmpty)
+                                  _actionRow(
+                                    const SizedBox.shrink(),
+                                    sortable: true,
                                   ),
                                 if (access != null && detail != null) ...[
                                   if (_inSelection)
@@ -752,10 +921,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                           canShow && detail.entries.isNotEmpty,
                                     )
                                   else ...[
-                                    if (!_controller.canWrite)
+                                    if (!_public && !_controller.canWrite)
                                       _StackPermission(
                                         _controller,
-                                        _owner,
+                                        _owner!,
                                         write: true,
                                       ),
                                     if (!_owned && viewer != null)
@@ -793,7 +962,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                         ),
                         if (entries.isNotEmpty)
                           _grid(
-                            access!,
+                            access,
                             entries,
                             detail!.entries,
                             selected,
@@ -957,7 +1126,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         !busy &&
         !_reading &&
         _statusError == null &&
-        !_controller.isDetailStale(_id) &&
+        !_stale &&
         !uncertain;
     final colors = context.colors;
     Widget button({
@@ -1159,7 +1328,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   );
 
   Widget _grid(
-    StackAccess access,
+    StackAccess? access,
     List<StackEntry> entries,
     List<StackEntry> allEntries,
     Set<int> selected,
@@ -1196,7 +1365,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           itemBuilder: (context, index) {
             final entry = entries[index];
             final series = entry.series;
-            final visible = series != null && _showRating(series.contentRating);
+            final visible =
+                (!_public || entry.available) && _seriesVisible(series);
             final rank = entry.rank ?? allEntries.indexOf(entry) + 1;
             return _entryCard(
               access,
@@ -1214,7 +1384,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   );
 
   Widget _entryCard(
-    StackAccess access,
+    StackAccess? access,
     StackEntry entry,
     bool visible,
     double width,
@@ -1226,8 +1396,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     final entryId = entry.id;
     final tracked = visible ? _tracking(entry.id) : null;
     void openSeries() {
-      if (!_controller.liveAccess(access) ||
-          _controller.detail(_id) == null ||
+      if ((!_public && !_controller.liveAccess(access)) ||
+          _detail == null ||
+          !_stackVisible(_detail!.summary) ||
+          !_seriesVisible(series) ||
           series == null) {
         return;
       }
@@ -1374,25 +1546,39 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     );
   }
 
-  Future<void> _showNote(StackAccess access, int seriesId) async {
-    if (!_controller.liveAccess(access) || _controller.detail(_id) == null) {
+  Future<void> _showNote(StackAccess? access, int seriesId) async {
+    if ((!_public && !_controller.liveAccess(access)) || _detail == null) {
       return;
     }
     final detailAccess = _controller.detailAccessVersion(_id);
     await showDialog<void>(
       context: context,
       builder: (context) => ListenableBuilder(
-        listenable: _controller,
+        listenable: Listenable.merge([
+          _controller,
+          SettingsManager(),
+          _publicDetailChanges,
+        ]),
         builder: (context, _) {
-          final live = _controller.liveAccess(access) && _controller.canRead;
+          final live =
+              _public || _controller.liveAccess(access) && _controller.canRead;
           final detail =
-              live && _controller.detailAccessVersion(_id) == detailAccess
-              ? _controller.detail(_id)
+              live &&
+                  (_public ||
+                      _controller.detailAccessVersion(_id) == detailAccess)
+              ? _detail
               : null;
-          final note = detail?.entries
-              .where((entry) => entry.id == seriesId)
-              .firstOrNull
-              ?.note;
+          final note = detail != null && _stackVisible(detail.summary)
+              ? detail.entries
+                    .where(
+                      (entry) =>
+                          entry.id == seriesId &&
+                          (!_public || entry.available) &&
+                          _seriesVisible(entry.series),
+                    )
+                    .firstOrNull
+                    ?.note
+              : null;
           return AlertDialog(
             scrollable: true,
             title: Text(_t('stack_entry_note')),

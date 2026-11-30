@@ -183,8 +183,7 @@ class HomeService {
     }
   }
 
-  /// Reads one page of the personalized endpoint. The next URL is interpreted
-  /// only as a continuation flag, so credentials stay on the configured API.
+  /// Reads one page of the personalized endpoint on the configured API.
   Future<RecommendationPage?> fetchRecommendations({
     required String query,
     required SearchFilters filters,
@@ -243,9 +242,10 @@ class HomeService {
       items: items,
       count: raw.count,
       hasNext: raw.hasNext,
+      nextPage: raw.nextPage,
       coldStart: raw.coldStart,
       profileStale: raw.profileStale,
-      incomplete: items.length != raw.items.length,
+      incomplete: raw.incomplete || items.length != raw.items.length,
       rawSize: raw.items.length,
     );
     if (!result.incomplete) {
@@ -556,8 +556,7 @@ class HomeService {
   static const cataloguePageSize = 24;
   static const catalogueLastPage = 12000 ~/ cataloguePageSize;
 
-  /// Expanded Home sections use one bounded catalogue page per request. The
-  /// continuation is a flag; the next request uses the same pinned parameters.
+  /// Expanded Home sections use one bounded catalogue page per request.
   Future<HomeCataloguePage> fetchCatalogue({
     required int page,
     required String sort,
@@ -667,10 +666,10 @@ class HomeService {
                 items.add(item);
               }
             }
-            return HomeCataloguePage(
-              items,
-              pagination['next'] != null && page < catalogueLastPage,
-            );
+            final next = _nextNumberedPage(pagination['next'] as String?, page);
+            final canAdvance =
+                next != null && next <= catalogueLastPage && data.isNotEmpty;
+            return HomeCataloguePage(items, canAdvance, nextPage: next);
           },
         );
   }
@@ -738,7 +737,9 @@ class HomeService {
 typedef RecommendationOwner = (int, int, String);
 
 class HomeCataloguePage {
-  const HomeCataloguePage(this.items, this.hasNext);
+  const HomeCataloguePage(this.items, this.hasNext, {this.nextPage});
+
+  final int? nextPage;
 
   final List<Series> items;
   final bool hasNext;
@@ -749,6 +750,7 @@ class RecommendationPage {
     required this.items,
     required this.count,
     this.hasNext = false,
+    this.nextPage,
     this.coldStart = false,
     this.profileStale = false,
     this.incomplete = false,
@@ -782,6 +784,7 @@ class RecommendationPage {
         )) {
       throw const FormatException('Invalid recommendation pagination');
     }
+    final following = _nextNumberedPage(next as String?, requestedPage);
     return RecommendationPage(
       items: raw
           .map(
@@ -791,7 +794,9 @@ class RecommendationPage {
           )
           .toList(growable: false),
       count: count,
-      hasNext: next != null,
+      hasNext: following != null,
+      nextPage: following,
+      incomplete: next != null && following == null,
       coldStart: json['cold_start'] as bool,
       profileStale: json['profile_stale'] as bool,
       rawSize: raw.length,
@@ -800,9 +805,18 @@ class RecommendationPage {
 
   final List<Series> items;
   final int count;
+  final int? nextPage;
   final bool hasNext;
   final bool coldStart;
   final bool profileStale;
   final bool incomplete;
   final int rawSize;
+}
+
+// Use only the page number. A link never controls the API origin, credentials
+// or the query/filter context of the next request.
+int? _nextNumberedPage(String? link, int page) {
+  final uri = link == null ? null : Uri.tryParse(link);
+  final next = int.tryParse(uri?.queryParameters['page'] ?? '');
+  return next != null && next > page ? next : null;
 }

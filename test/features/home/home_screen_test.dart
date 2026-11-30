@@ -8,12 +8,17 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/desktop/screens/home/desktop_home_screen.dart';
 import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
 import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
 import 'package:mangabaka_app/core/network/backend_health_service.dart';
+import 'package:mangabaka_app/core/network/backend_health_banner.dart';
+import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:mangabaka_app/core/database/database.dart'
     show LibraryCacheLease;
 import 'package:mangabaka_app/features/home/screens/home_screen.dart';
@@ -152,6 +157,16 @@ Finder _topGenreRail(int tagId) =>
 Finder _homeText(String text) => find.text(text, skipOffstage: false);
 
 class _ControlledHomeService extends Fake implements HomeService {
+  final catalogueRequests =
+      <
+        ({
+          int page,
+          String sort,
+          int? category,
+          Map<String, String> releaseDates,
+          Completer<HomeCataloguePage> completion,
+        })
+      >[];
   final readinessRequests = <Completer<ForYouReadiness?>>[];
   final forYouRequests = <Completer<List<Series>>>[];
   final trendingRequests = <_TrendingRequest>[];
@@ -276,6 +291,26 @@ class _ControlledHomeService extends Fake implements HomeService {
   }
 
   @override
+  Future<HomeCataloguePage> fetchCatalogue({
+    required int page,
+    required String sort,
+    required SearchFilters filters,
+    required Set<String> allowedContent,
+    Map<String, String> releaseDates = const {},
+    int? category,
+  }) {
+    final completion = Completer<HomeCataloguePage>();
+    catalogueRequests.add((
+      page: page,
+      sort: sort,
+      category: category,
+      releaseDates: releaseDates,
+      completion: completion,
+    ));
+    return completion.future;
+  }
+
+  @override
   void dispose() => disposeCount++;
 }
 
@@ -310,6 +345,16 @@ const _cold = ForYouReadiness(
   libraryCount: 0,
 );
 
+PublicStackReader _emptyStackReader() => PublicStackReader(
+  client: MockClient(
+    (_) async => http.Response(
+      '{"status":200,"pagination":{"page":1,"limit":5,"count":0,"next":null},"data":[]}',
+      200,
+    ),
+  ),
+  rateLimit: RateLimitCoordinator(stackAdmissionSpacing: Duration.zero),
+);
+
 void main() {
   setUpAll(prepareWidgetLibraryIdentity);
   setUp(() async {
@@ -321,7 +366,9 @@ void main() {
   });
 
   testWidgets('HomeScreen renders its header', (WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(
+      MaterialApp(home: HomeScreen(publicStacks: _emptyStackReader())),
+    );
     await tester.pump();
 
     // Header is uppercased by the design system; 'home' is the untranslated key.
@@ -331,7 +378,9 @@ void main() {
   testWidgets('HomeScreen no longer shows the library-backed Now hero', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(
+      MaterialApp(home: HomeScreen(publicStacks: _emptyStackReader())),
+    );
     await tester.pump();
 
     // The "Now / Continue Reading" hero was removed — MangaBaka tracks reading
@@ -609,7 +658,6 @@ void main() {
         home.readinessRequests.single.complete(_cold);
         await tester.pumpAndSettle();
         final health = getIt<BackendHealthService>();
-        health.reportServerFailure(context: 'test', immediate: true);
         home.holdRising = true;
         final refresh = tester
             .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
@@ -621,6 +669,7 @@ void main() {
         expect(home.risingRequests, hasLength(1));
         expect(_homeText('Cached Rising'), findsOneWidget);
 
+        health.reportServerFailure(context: 'test', immediate: true);
         health.reportSuccess();
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
@@ -1386,6 +1435,325 @@ void main() {
         expect(completed, isTrue);
       },
     );
+
+    for (final (discovery, expectedSort) in [
+      (HomeDiscovery.topIn, 'score_desc'),
+      (HomeDiscovery.trending, 'trending_7d'),
+      (HomeDiscovery.newReleases, 'published_start_date_desc'),
+    ]) {
+      testWidgets(
+        '${discovery.name} prefetch preserves its query and appends rows',
+        (tester) async {
+          final controller = HomeController(home, auth);
+          addTearDown(controller.dispose);
+          home.readinessRequests.single.complete(_cold);
+          final topIn = discovery == HomeDiscovery.topIn;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: HomeDiscoveryScreen(
+                home: controller,
+                discovery: discovery,
+                category: topIn ? _genre(1, 'Action') : null,
+              ),
+            ),
+          );
+          expect(home.catalogueRequests, hasLength(1));
+          final first = home.catalogueRequests.single;
+          expect(first.sort, expectedSort);
+          expect(first.category, topIn ? 1 : null);
+          expect(
+            first.releaseDates.isNotEmpty,
+            discovery == HomeDiscovery.newReleases,
+          );
+          first.completion.complete(
+            HomeCataloguePage([_series('Original release')], true, nextPage: 2),
+          );
+          await tester.pump();
+          await tester.pump();
+          expect(home.catalogueRequests, hasLength(2));
+          final next = home.catalogueRequests.last;
+          expect(next.page, 2);
+          expect(next.sort, first.sort);
+          expect(next.category, first.category);
+          expect(next.releaseDates, first.releaseDates);
+          BrowseResultsList grid() =>
+              tester.widget(find.byType(BrowseResultsList));
+          final padding = grid().extraBottomPadding;
+          expect(grid().isLoading, isFalse);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          next.completion.complete(
+            HomeCataloguePage([
+              _series('Original release'),
+              _series('Following release'),
+            ], false),
+          );
+          await tester.pumpAndSettle();
+          expect(grid().results.map((item) => item.id), [
+            'Original release',
+            'Following release',
+          ]);
+          expect(grid().extraBottomPadding, padding);
+          expect(find.text('recommendations_load_more'), findsNothing);
+          expect(home.catalogueRequests, hasLength(2));
+        },
+      );
+    }
+
+    testWidgets(
+      'short offline Home pulls and shares the existing Retry probe',
+      (tester) async {
+        auth
+          ..loggedIn = false
+          ..userId = null;
+        await tester.binding.setSurfaceSize(const Size(800, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var risingRequests = 0;
+        var probes = 0;
+        var online = false;
+        final health = BackendHealthService(
+          client: MockClient((_) async {
+            probes++;
+            return http.Response('', online ? 404 : 503);
+          }),
+          failureThreshold: 1,
+        );
+        await getIt.unregister<BackendHealthService>();
+        getIt.registerSingleton(
+          health,
+          dispose: (service) => service.dispose(),
+        );
+        final service = HomeService(
+          auth: auth,
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/rising')) {
+              risingRequests++;
+              return http.Response('{"data":[]}', 200);
+            }
+            if (!online) throw http.ClientException('offline');
+            return http.Response('{"data":[]}', 200);
+          }),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (_, child) => Column(
+              children: [
+                const BackendHealthBanner(),
+                Expanded(child: child!),
+              ],
+            ),
+            home: HomeScreen(homeService: service),
+          ),
+        );
+        await tester.pumpAndSettle();
+        health.reportServerFailure(context: 'mock offline', immediate: true);
+        await tester.pumpAndSettle();
+        expect(health.isDown, isTrue);
+        bool risingFailed() => tester
+            .widgetList<HomeRail>(find.byType(HomeRail))
+            .singleWhere((rail) => rail.title == 'rising_in_libraries')
+            .failed;
+        expect(risingFailed(), isFalse);
+        final feed = find.byKey(const PageStorageKey('home-feed'));
+        final position = tester.widget<ListView>(feed).controller!.position;
+        expect(position.maxScrollExtent, 0);
+        expect(position.physics.shouldAcceptUserOffset(position), isTrue);
+        final before = risingRequests;
+        await tester.drag(feed, const Offset(0, 430));
+        await tester.pumpAndSettle();
+        expect(risingFailed(), isTrue);
+        expect(risingRequests, before);
+        expect(probes, 0);
+
+        online = true;
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+        expect(probes, 1);
+        expect(risingRequests, before + 1);
+        expect(health.isDown, isFalse);
+      },
+    );
+
+    testWidgets(
+      'disconnect releases the gesture while held work remains coalesced',
+      (tester) async {
+        final library = _HomeLibraryRefresh();
+        await getIt.unregister<LibraryService>();
+        getIt.registerSingleton<LibraryService>(library);
+        auth.libraryLease = testLibraryLease;
+        home.immediateRising = [_series('Cached during disconnect')];
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
+        home.readinessRequests.single.complete(_cold);
+        await tester.pumpAndSettle();
+        home.holdRising = true;
+        final refresh = tester.widget<MbPullToRefresh>(
+          find.byType(MbPullToRefresh),
+        );
+        var settled = false;
+        final first = refresh.onRefresh().then((_) => settled = true);
+        final joined = refresh.onRefresh();
+        await tester.pump();
+        expect(settled, isFalse);
+        expect(home.risingRequests, hasLength(1));
+
+        final health = getIt<BackendHealthService>();
+        health.reportServerFailure(context: 'mock disconnect', immediate: true);
+        await tester.pump();
+        expect(settled, isTrue);
+        await Future.wait([first, joined]);
+        expect(find.text('Cached during disconnect'), findsOneWidget);
+        expect(library.leases, [testLibraryLease]);
+        expect(find.text('home_refresh_pending'), findsOneWidget);
+
+        health.reportSuccess();
+        final recovered = refresh.onRefresh();
+        home.risingRequests.single.completeError(
+          StateError('offline response'),
+        );
+        await tester.pump();
+        expect(home.risingRequests, hasLength(2));
+        home.risingRequests.last.complete([
+          _series('Recovered after disconnect'),
+        ]);
+        home.readinessRequests.last.complete(_cold);
+        await tester.pump();
+        expect(library.leases, [testLibraryLease]);
+        library.completion.complete();
+        await recovered;
+        await tester.pumpAndSettle();
+        expect(find.text('Recovered after disconnect'), findsOneWidget);
+        expect(find.text('home_refresh_pending'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'held reconciliation reaches the deadline and a second refresh joins',
+      (tester) async {
+        final library = _HomeLibraryRefresh();
+        await getIt.unregister<LibraryService>();
+        getIt.registerSingleton<LibraryService>(library);
+        auth.libraryLease = testLibraryLease;
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
+        home.readinessRequests.single.complete(_cold);
+        await tester.pumpAndSettle();
+
+        final refresh = tester.widget<MbPullToRefresh>(
+          find.byType(MbPullToRefresh),
+        );
+        var active = true;
+        final first = refresh.onRefresh().then((_) => active = false);
+        home.readinessRequests.last.complete(_cold);
+        await tester.pump(const Duration(seconds: 7));
+        expect(active, isTrue);
+        await tester.pump(const Duration(seconds: 1));
+        expect(active, isFalse);
+        await first;
+        expect(find.text('home_refresh_pending'), findsOneWidget);
+
+        final readinessCalls = home.readinessRequests.length;
+        final second = refresh.onRefresh();
+        await tester.pump();
+        expect(home.readinessRequests, hasLength(readinessCalls));
+        expect(library.leases, [testLibraryLease]);
+        library.completion.complete();
+        await second;
+        await tester.pumpAndSettle();
+        expect(find.text('home_refresh_pending'), findsNothing);
+      },
+    );
+
+    for (final signedIn in [false, true]) {
+      testWidgets(
+        'Home requests five public Stacks and keeps their section order (signed in: $signedIn)',
+        (tester) async {
+          auth
+            ..loggedIn = signedIn
+            ..userId = signedIn ? 'user-a' : null;
+          final requests = <http.Request>[];
+          final reader = PublicStackReader(
+            rateLimit: RateLimitCoordinator(
+              stackAdmissionSpacing: Duration.zero,
+            ),
+            client: MockClient((request) async {
+              requests.add(request);
+              return http.Response(
+                jsonEncode({
+                  'status': 200,
+                  'pagination': {
+                    'page': 1,
+                    'limit': 5,
+                    'count': 1,
+                    'next': null,
+                  },
+                  'data': [
+                    {
+                      'id': 77,
+                      'title': 'Public Stack fixture',
+                      'owner': {'id': 'reader', 'name': 'Fixture Reader'},
+                      'visibility': 'public',
+                      'content_rating': 'safe',
+                      'is_spoiler': false,
+                      'entry_count': 6,
+                      'save_count': 3,
+                      'vote_count': 1,
+                      'covers': [],
+                    },
+                  ],
+                }),
+                200,
+              );
+            }),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              home: HomeScreen(homeService: home, publicStacks: reader),
+            ),
+          );
+          if (signedIn) home.readinessRequests.single.complete(_cold);
+          await tester.pumpAndSettle();
+
+          final request = requests.single;
+          expect(request.url.path, '/v2/stacks/search');
+          expect(request.url.queryParameters['limit'], '5');
+          expect(
+            request.url.queryParameters['sort_by'],
+            'first_published_at_desc',
+          );
+          expect(request.headers, isNot(contains('authorization')));
+          expect(find.text('Public Stack fixture'), findsOneWidget);
+          expect(find.text('Fixture Reader'), findsOneWidget);
+          expect(
+            tester.getTopLeft(find.text('TRENDING')).dy,
+            lessThan(
+              tester
+                  .getTopLeft(
+                    find.text(
+                      LocalizationService()
+                          .translate('collection_stacks')
+                          .toUpperCase(),
+                    ),
+                  )
+                  .dy,
+            ),
+          );
+          expect(
+            tester
+                .getTopLeft(
+                  find.text(
+                    LocalizationService()
+                        .translate('collection_stacks')
+                        .toUpperCase(),
+                  ),
+                )
+                .dy,
+            lessThan(tester.getTopLeft(find.text('RISING_IN_LIBRARIES')).dy),
+          );
+        },
+      );
+    }
 
     testWidgets('refresh keeps existing rail content while replacement loads', (
       tester,

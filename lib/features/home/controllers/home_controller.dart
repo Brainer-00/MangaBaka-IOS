@@ -14,6 +14,8 @@ import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/stacks/stack_models.dart';
+import 'package:mangabaka_app/features/stacks/stack_service.dart';
 
 /// The last successful value, if any, remains useful during a same-context
 /// request or failure. An empty list is a successful value.
@@ -44,6 +46,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
   HomeController(
     this.service,
     this.auth, {
+    this.publicStacks,
     Random? random,
     DateTime Function()? now,
   }) : _random = random ?? Random(),
@@ -63,6 +66,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
 
   final HomeService service;
   final ProfileAuthService auth;
+  final PublicStackReader? publicStacks;
   final BackendHealthService? _health;
   final Random _random;
   final DateTime Function() _now;
@@ -71,6 +75,14 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
 
   final trending = HomeLoad<List<Series>>();
   final rising = HomeLoad<List<Series>>();
+  final stacks = HomeLoad<List<StackSummary>>();
+  Set<String> _stackRatings = stackPreviewRatings();
+  Set<String>? _stackCoverRatings;
+  bool get stackCoversCurrent => setEquals(_stackCoverRatings, _stackRatings);
+  List<StackSummary> get stackItems => [
+    for (final stack in stacks.value ?? const <StackSummary>[])
+      if (_stackRatings.contains(stack.rating.name)) stack,
+  ];
   final hiddenGems = HomeLoad<List<Series>>();
   final newReleases = HomeLoad<List<Series>>();
   final forYou = HomeLoad<List<Series>>();
@@ -99,6 +111,16 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
   int _recovery = 0;
   BackendHealthStatus? _previousHealth;
   bool _disposed = false;
+  // Match the backend recovery probe's response timeout. HTTP and Library
+  // operations own their full lifetimes and remain coalesced past this wait.
+  static const manualRefreshDeadline = Duration(seconds: 8);
+  Completer<void>? _manualRefresh;
+  Object _refreshContext = Object();
+  ({Object context, LibraryCacheLease? lease, Future<void> completion})?
+  _manualWork;
+  Timer? _manualDeadline;
+  bool _manualRefreshDeferred = false;
+  bool get manualRefreshDeferred => _manualRefreshDeferred;
   Future<void>? _fullRefresh;
   Future<void>? _libraryRefresh;
   Object? _libraryRefreshLease;
@@ -117,6 +139,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
         _previousHealth == BackendHealthStatus.down &&
         next == BackendHealthStatus.healthy;
     _previousHealth = next;
+    if (next == BackendHealthStatus.down) _finishManualRefresh(deferred: true);
     if (!recovered) return;
     _recovery++;
     // The HTTP client can report recovery before its request has settled.
@@ -136,7 +159,6 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     final next = HomeService.ownerFor(auth);
     if (_owner == next) return;
     _owner = next;
-    _fullRefresh = null;
     readiness._clear();
     forYou._clear();
     _pool._clear();
@@ -145,15 +167,25 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     _genres.clear();
     _rotation = null;
     _rotationFailed = false;
+    _invalidateManualRefresh();
     notifyListeners();
     if (next != null) unawaited(_loadPersonalized(staleOnly: true));
   }
 
   void _settingsChanged() {
+    final ratings = stackPreviewRatings();
+    if (!setEquals(_stackRatings, ratings)) {
+      _stackRatings = ratings;
+      stacks._invalidateForContentChange();
+      if (_health?.isDown != true) {
+        unawaited(_loadStacks(staleOnly: true));
+      } else {
+        notifyListeners();
+      }
+    }
     final next = _readContent();
     if (setEquals(next, _contentPreferences)) return;
     _contentPreferences = next;
-    _fullRefresh = null;
     for (final load in [trending, rising, hiddenGems, newReleases, forYou]) {
       load._invalidateForContentChange();
     }
@@ -162,12 +194,83 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     }
     _rotation = null;
     _rotationFailed = false;
+    _invalidateManualRefresh();
     unawaited(_load(staleOnly: true));
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() {
+    if (_manualRefresh case final active?) return active.future;
+    if (_health?.isDown == true) {
+      for (final load in [
+        trending,
+        rising,
+        hiddenGems,
+        newReleases,
+        forYou,
+        ..._genres.values,
+      ]) {
+        load._failed = true;
+      }
+      if (publicStacks != null) stacks._failed = true;
+      notifyListeners();
+      // Global Retry and the existing health probe own offline recovery.
+      return Future.value();
+    }
+    final interaction = _manualRefresh = Completer<void>();
     final lease = auth.libraryLease;
-    await Future.wait([_load(), if (lease != null) _reconcile(lease)]);
+    final capturedContext = _refreshContext;
+    _manualDeadline = Timer(manualRefreshDeadline, () {
+      _finishManualRefresh(deferred: true);
+    });
+
+    final pending = _manualWork;
+    final Future<void> completion;
+    if (pending != null &&
+        pending.context == capturedContext &&
+        pending.lease == lease) {
+      completion = pending.completion;
+    } else {
+      completion = Future.wait([_load(), if (lease != null) _reconcile(lease)])
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _logger.warning('Home refresh failed (${error.runtimeType})');
+            },
+          );
+      _manualWork = (
+        context: capturedContext,
+        lease: lease,
+        completion: completion,
+      );
+    }
+    unawaited(
+      completion.then((_) {
+        if (identical(_manualWork?.completion, completion)) _manualWork = null;
+        if (identical(_manualRefresh, interaction)) _finishManualRefresh();
+        if (_manualWork == null && _manualRefreshDeferred && !_disposed) {
+          _manualRefreshDeferred = false;
+          notifyListeners();
+        }
+      }),
+    );
+    return interaction.future;
+  }
+
+  void _invalidateManualRefresh() {
+    _refreshContext = Object();
+    _fullRefresh = null;
+    _finishManualRefresh();
+    _manualRefreshDeferred = false;
+  }
+
+  void _finishManualRefresh({bool deferred = false}) {
+    final interaction = _manualRefresh;
+    if (interaction == null) return;
+    _manualRefresh = null;
+    _manualDeadline?.cancel();
+    _manualRefreshDeferred = deferred;
+    interaction.complete();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> _reconcile(LibraryCacheLease lease) {
@@ -198,7 +301,26 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     return _fullRefresh = request;
   }
 
+  Future<void> _loadStacks({required bool staleOnly}) {
+    final reader = publicStacks;
+    if (reader == null) return Future.value();
+    final ratings = _stackRatings;
+    bool current() => !_disposed && identical(ratings, _stackRatings);
+    return _run(
+      stacks,
+      () async => (await reader.search(
+        ratings: ratings,
+        limit: 5,
+        active: current,
+      )).items,
+      staleOnly: staleOnly,
+      isCurrent: current,
+      onSuccess: (_) => _stackCoverRatings = ratings,
+    );
+  }
+
   Future<void> _loadRails({required bool staleOnly}) async {
+    unawaited(_loadStacks(staleOnly: staleOnly));
     await Future.wait([
       _run(trending, _fetchTrending, staleOnly: staleOnly),
       _run(rising, _fetchRising, staleOnly: staleOnly),
@@ -378,7 +500,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     if (type == trendingType && days == trendingWindow) return;
     trendingType = type;
     trendingWindow = days;
-    _fullRefresh = null;
+    _invalidateManualRefresh();
     trending._clear();
     unawaited(_run(trending, _fetchTrending));
   }
@@ -386,7 +508,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
   void selectRising(int days) {
     if (days == risingWindow) return;
     risingWindow = days;
-    _fullRefresh = null;
+    _invalidateManualRefresh();
     rising._clear();
     unawaited(_run(rising, _fetchRising));
   }
@@ -448,6 +570,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _finishManualRefresh();
     WidgetsBinding.instance.removeObserver(this);
     _health?.status.removeListener(_healthChanged);
     auth.removeListener(_authChanged);

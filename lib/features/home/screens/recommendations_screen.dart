@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -58,6 +59,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   Timer? _debounce;
   int _generation = 0;
   int _page = 0;
+  int? _nextPage;
+  bool _sortingInitially = false;
   int _seenRows = 0;
   int? _total;
   bool _loading = false;
@@ -74,7 +77,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     _auth = getIt<ProfileAuthService>()..addListener(_onContextChange);
     _settings.addListener(_onContextChange);
     _search.addListener(_onSearchChange);
-    _scroll.addListener(_onScroll);
     _owner = widget.service.recommendationOwner;
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     if (_owner != null) {
@@ -135,6 +137,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     setState(() {
       _items.clear();
       _page = 0;
+      _nextPage = null;
+      _sortingInitially = false;
       _seenRows = 0;
       _total = null;
       _loading = _owner != null;
@@ -154,15 +158,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     }
   }
 
-  void _onScroll() {
-    if (_scroll.position.extentAfter < 240 &&
-        _hasNext &&
-        !_loading &&
-        !_error) {
-      unawaited(_fetch());
-    }
-  }
-
   Future<void> _fetch({bool refresh = false}) async {
     final owner = _owner;
     final generation = _generation;
@@ -177,16 +172,14 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     setState(() {
       _loading = true;
       _error = false;
+      _sortingInitially = _page == 0 && sort != null;
     });
     try {
       // The recommendation contract advertises catalogue sort keys but also
       // describes MMR ranking. Sort explicit alternatives after traversing the
       // same filtered recommendation set, using only hydrated catalogue scores.
-      for (
-        var page = _page + 1;
-        page <= HomeService.recommendationPageLimit;
-        page++
-      ) {
+      var page = _nextPage ?? _page + 1;
+      while (page <= HomeService.recommendationPageLimit) {
         final result = await widget.service.fetchRecommendations(
           query: query,
           filters: filters,
@@ -199,11 +192,19 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           throw const FormatException('No recommendation response');
         }
         final hasNext =
-            result.hasNext && page < HomeService.recommendationPageLimit;
-        final continueSorting = sort != null && hasNext && result.rawSize > 0;
+            result.hasNext &&
+            (result.nextPage ?? page + 1) <=
+                HomeService.recommendationPageLimit;
+        final addsItems =
+            page == 1 ||
+            result.items.isEmpty ||
+            result.items.any((item) => !_items.containsKey(item.id));
+        final continueSorting =
+            sort != null && hasNext && result.rawSize > 0 && addsItems;
         setState(() {
           if (page == 1) _items.clear();
           _page = page;
+          _nextPage = result.nextPage;
           _previewOnly = false;
           _seenRows += result.rawSize;
           _incomplete =
@@ -222,19 +223,22 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
               _incomplete = true;
             }
           }
-          _hasNext = hasNext && result.rawSize > 0;
+          _hasNext = hasNext && result.rawSize > 0 && addsItems;
           if (!_hasNext && (result.hasNext || _seenRows != result.count)) {
             _incomplete = true;
           }
           _loading = continueSorting;
+          if (!continueSorting) _sortingInitially = false;
         });
         if (!continueSorting) break;
+        page = _nextPage ?? page + 1;
       }
     } catch (_) {
       if (!current()) return;
       setState(() {
         _loading = false;
         _error = true;
+        _sortingInitially = false;
       });
     }
   }
@@ -378,11 +382,13 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   Widget _results() {
-    if (_loading && _filters.sortBy != null) {
+    if (_sortingInitially) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_items.isEmpty) {
-      if (_loading) return const Center(child: CircularProgressIndicator());
+      if (_loading && _page == 0) {
+        return const Center(child: CircularProgressIndicator());
+      }
       final key = _error
           ? 'failed_to_load'
           : _cold
@@ -392,6 +398,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           : 'recommendations_empty';
       return Center(
         child: SingleChildScrollView(
+          controller: _scroll,
           padding: const EdgeInsets.only(bottom: _bottomClearance),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -402,42 +409,26 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                   onPressed: () => _restart(refresh: true),
                   child: Text(_text('retry')),
                 ),
-              if (_hasNext && !_error)
-                TextButton(
-                  onPressed: _fetch,
-                  child: Text(_text('recommendations_load_more')),
-                ),
             ],
           ),
         ),
       );
     }
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (_) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _scroll.hasClients) _onScroll();
-        });
-        return false;
+    return BrowseResultsList(
+      results: _orderedItems(),
+      scrollController: _scroll,
+      isLoading: false,
+      shouldShowRanking: false,
+      heroTagPrefix: 'recommendations',
+      extraBottomPadding: _bottomClearance,
+      onSeriesTap: (item) {
+        _focus.unfocus();
+        Navigator.of(context).push(
+          AppTransitions.slideUp(
+            SeriesDetailScreen(series: item, heroTagPrefix: 'recommendations'),
+          ),
+        );
       },
-      child: BrowseResultsList(
-        results: _orderedItems(),
-        scrollController: _scroll,
-        isLoading: _loading && _page > 0,
-        shouldShowRanking: false,
-        heroTagPrefix: 'recommendations',
-        extraBottomPadding: _bottomClearance,
-        onSeriesTap: (item) {
-          _focus.unfocus();
-          Navigator.of(context).push(
-            AppTransitions.slideUp(
-              SeriesDetailScreen(
-                series: item,
-                heroTagPrefix: 'recommendations',
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -560,7 +551,15 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                                 16,
                             child: NotificationListener<ScrollNotification>(
                               onNotification: _search.handleResultsScroll,
-                              child: _results(),
+                              child: SeamlessPagination(
+                                key: ValueKey(_generation),
+                                controller: _scroll,
+                                ready: _hasNext && !_loading && !_error,
+                                nextPage: _nextPage ?? _page + 1,
+                                itemCount: _items.length,
+                                onNext: _fetch,
+                                child: _results(),
+                              ),
                             ),
                           ),
                           Positioned(

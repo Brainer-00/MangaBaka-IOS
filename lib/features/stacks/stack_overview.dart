@@ -284,14 +284,17 @@ class StackOverviewState extends State<StackOverview> {
 
 class _StackCard extends StatelessWidget {
   const _StackCard({
+    super.key,
     required this.width,
     required this.stack,
     required this.viewer,
     required this.detail,
     required this.trustedPreview,
     required this.onTap,
+    this.discovery = false,
   });
 
+  final bool discovery;
   final StackSummary stack;
   final double width;
   final StackViewer? viewer;
@@ -357,9 +360,16 @@ class _StackCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
+                if (discovery && stack.ownerName.isNotEmpty)
+                  Text(
+                    stack.ownerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 Flexible(
                   child: Text(
-                    _stackCardMetadata(stack, viewer),
+                    _stackCardMetadata(stack, viewer, discovery: discovery),
                     style: Theme.of(context).textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 4,
@@ -374,11 +384,17 @@ class _StackCard extends StatelessWidget {
   }
 }
 
-String _stackCardMetadata(StackSummary stack, StackViewer? viewer) => [
-  _t('stack_${stack.visibility.name}'),
+String _stackCardMetadata(
+  StackSummary stack,
+  StackViewer? viewer, {
+  bool discovery = false,
+}) => [
+  if (!discovery) _t('stack_${stack.visibility.name}'),
   _count('stack_series_count', stack.entryCount),
   _count('stack_save_count', viewer?.saveCount ?? stack.saveCount),
-  if (viewer?.libraryCount case final count?) _count('stack_in_library', count),
+  if (!discovery)
+    if (viewer?.libraryCount case final count?)
+      _count('stack_in_library', count),
 ].join(' · ');
 
 double _measureText(

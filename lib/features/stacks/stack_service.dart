@@ -14,6 +14,139 @@ import 'stack_models.dart';
 
 typedef StackAccess = ({LibraryCacheLease lease, int generation});
 typedef StackPage = ({List<StackSummary> items, Uri? next});
+typedef PublicStackPage = ({
+  List<StackSummary> items,
+  int? nextPage,
+  int? total,
+});
+
+enum PublicStackSort {
+  newest('first_published_at_desc'),
+  mostSaves('save_count_desc'),
+  fewestSaves('save_count_asc'),
+  mostSeries('entry_count_desc'),
+  fewestSeries('entry_count_asc');
+
+  const PublicStackSort(this.parameter);
+  final String parameter;
+}
+
+/// Credential-free Stack reads. The account-facing service keeps its own
+/// authorization checks and can share the same transport and admission queue.
+final class PublicStackReader {
+  PublicStackReader._(this._transport);
+
+  factory PublicStackReader({
+    required http.Client client,
+    RateLimitCoordinator? rateLimit,
+  }) => PublicStackReader._(StackService._public(client, rateLimit));
+
+  final StackService _transport;
+  static const pageSize = 20;
+
+  Future<PublicStackPage> search({
+    required Set<String> ratings,
+    String query = '',
+    PublicStackSort sort = PublicStackSort.newest,
+    int? publisherId,
+    int page = 1,
+    int limit = pageSize,
+    bool Function()? active,
+  }) async {
+    if (limit < 1 || limit > 50 || page < 1 || page > 12000 ~/ limit) {
+      throw ArgumentError('Invalid public Stack result window');
+    }
+    final allowed = ratings.intersection(
+      StackRating.values.map((r) => r.name).toSet(),
+    );
+    if (allowed.isEmpty) {
+      return (items: const <StackSummary>[], nextPage: null, total: 0);
+    }
+    final base = ApiClient.uri('${StackService._base}/stacks/search', {
+      'page': page,
+      'limit': limit,
+      'content_rating': allowed,
+      'spoilers': 'exclude',
+      'q': query.trim(),
+      'sort_by': sort.parameter,
+      if (publisherId != null) 'publisher_id': [stackId(publisherId)],
+    });
+    final envelope = await _transport._request(
+      null,
+      base,
+      authenticated: false,
+      active: active,
+    );
+    return _transport._parse(() {
+      final pagination = envelope['pagination'] as StackJson;
+      final data = envelope['data'] as List;
+      if (pagination['page'] != page ||
+          pagination['limit'] != limit ||
+          !pagination.containsKey('next') ||
+          data.length > limit) {
+        throw const FormatException('Invalid public Stack page');
+      }
+      final next = pagination['next'] as String?;
+      final count = pagination['count'] as int?;
+      if (count != null && count < 0) {
+        throw const FormatException('Invalid public Stack total');
+      }
+      final link = next == null || next.isEmpty ? null : base.resolve(next);
+      final nextPage = int.tryParse(link?.queryParameters['page'] ?? '');
+      final advances =
+          link != null &&
+          link.origin == base.origin &&
+          link.userInfo.isEmpty &&
+          !link.hasFragment &&
+          link.path == base.path &&
+          nextPage != null &&
+          nextPage > page &&
+          nextPage <= 12000 ~/ limit;
+      final items = <StackSummary>[];
+      final ids = <int>{};
+      for (final row in data.cast<StackJson>()) {
+        if (row['visibility'] != 'public' ||
+            row['is_spoiler'] != false ||
+            !allowed.contains(row['content_rating'])) {
+          continue;
+        }
+        final item = StackSummary.fromJson(row);
+        if (ids.add(item.id)) items.add(item);
+      }
+      return (
+        items: List<StackSummary>.unmodifiable(items),
+        nextPage: advances && data.isNotEmpty ? nextPage : null,
+        total: items.length == data.length ? count : null,
+      );
+    });
+  }
+
+  Future<StackDetail> detail(int id, {bool Function()? active}) async {
+    final uri = Uri.parse('${StackService._base}/stacks/${stackId(id)}');
+    final json = await _transport._request(
+      null,
+      uri,
+      authenticated: false,
+      detailRead: true,
+      active: active,
+    );
+    return _transport._parse(() {
+      final data = json['data'] as StackJson;
+      if (data['visibility'] != 'public') {
+        throw const StackFailure(
+          'stack_unavailable',
+          verifiedDetailDenial: true,
+        );
+      }
+      final detail = StackDetail.fromJson(data, owned: false);
+      if (detail.summary.id != id) {
+        throw const FormatException('Incorrect public Stack identity');
+      }
+      return detail;
+    });
+  }
+}
+
 typedef OwnedSeriesStack = ({int id, String title, bool canAdd, bool contains});
 
 final class StackFailure implements Exception {
@@ -34,13 +167,20 @@ final class StackFailure implements Exception {
 /// detail opened from an account-derived list.
 final class StackService {
   StackService(
-    this.auth, {
+    ProfileAuthService auth, {
     http.Client? client,
     RateLimitCoordinator? rateLimit,
-  }) : _client = client ?? http.Client(),
+  }) : _auth = auth,
+       _client = client ?? http.Client(),
        _rateLimit = rateLimit ?? RateLimitCoordinator.shared;
 
-  final ProfileAuthService auth;
+  StackService._public(this._client, RateLimitCoordinator? rateLimit)
+    : _auth = null,
+      _rateLimit = rateLimit ?? RateLimitCoordinator.shared;
+
+  final ProfileAuthService? _auth;
+  ProfileAuthService get auth => _auth!;
+  late final publicReads = PublicStackReader._(this);
   final http.Client _client;
   final RateLimitCoordinator _rateLimit;
   final _active = <Future<void>>{};
@@ -189,12 +329,14 @@ final class StackService {
   Future<StackViewer> relationship(
     StackAccess access,
     int id,
-    StackAction action,
-  ) async {
+    StackAction action, {
+    bool Function()? active,
+  }) async {
     final json = await _request(
       access,
       Uri.parse('$_base$_my/${action.path}/${stackId(id)}'),
       method: action.method,
+      active: active,
     );
     return _parse(() {
       final status = StackViewer.fromJson(json['data'] as StackJson);
@@ -273,7 +415,7 @@ final class StackService {
   }, write: write);
 
   Future<StackJson> _request(
-    StackAccess access,
+    StackAccess? access,
     Uri uri, {
     String method = 'GET',
     bool authenticated = true,
@@ -282,7 +424,15 @@ final class StackService {
     bool Function()? active,
   }) async {
     final write = method != 'GET';
-    check(access, write: write);
+    void validateAccess() {
+      if (access != null) {
+        check(access, write: write);
+      } else if (write || authenticated) {
+        throw const StackFailure('stack_permission_required');
+      }
+    }
+
+    validateAccess();
     final operation =
         '$method ${uri.path.replaceFirst(RegExp(r'/[0-9]+$'), '')}';
     if (_hourlyLimits[operation]?.isCoolingDown == true) {
@@ -292,14 +442,14 @@ final class StackService {
     try {
       if (authenticated) token = await auth.getValidAccessToken();
     } on AppException {
-      check(access, write: write);
+      validateAccess();
       rethrow;
     }
-    check(access, write: write);
+    validateAccess();
 
     Future<http.Response> send() async {
       void checkDispatch() {
-        check(access, write: write);
+        validateAccess();
         if (active?.call() == false) {
           throw const StackFailure('stack_request_superseded');
         }
@@ -341,7 +491,7 @@ final class StackService {
     http.Response response;
     try {
       response = await send();
-      check(access, write: write);
+      validateAccess();
       if (!write &&
           response.statusCode == 401 &&
           token != null &&
@@ -352,10 +502,10 @@ final class StackService {
     } on StackFailure {
       rethrow;
     } on AppException {
-      check(access, write: write);
+      validateAccess();
       rethrow;
     } catch (_) {
-      check(access, write: write);
+      validateAccess();
       reportApiOutcome(
         ok: false,
         context: 'stacks',
@@ -366,7 +516,7 @@ final class StackService {
         uncertain: write,
       );
     }
-    check(access, write: write);
+    validateAccess();
     final status = response.statusCode;
     reportApiOutcome(ok: status < 500, context: 'stacks', statusCode: status);
     if (status != 200) {

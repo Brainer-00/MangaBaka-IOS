@@ -4,15 +4,21 @@ import 'dart:math' as math;
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show setEquals;
+import '../../core/widgets/design/mb_pill.dart';
+import '../../core/widgets/design/mb_screen_header.dart';
+import '../../shared/widgets/floating_search_action.dart';
+import '../../shared/widgets/seamless_pagination.dart';
+import '../browse/widgets/filters/quick_filter_pill.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/database/database.dart' show LibraryCacheLease;
 import '../../core/di/service_locator.dart';
 import '../../core/exceptions/app_exceptions.dart';
 import '../../core/localization/localization_service.dart';
+import '../../core/logging/logging_service.dart';
 import '../../core/settings/settings_manager.dart';
 import '../../core/theme/theme_context.dart';
-import '../../core/utils/widget_utils.dart';
 import '../../core/widgets/app_snack_bar.dart';
 import '../../core/widgets/design/detailed_editor_field.dart';
 import '../../core/widgets/design/mb_cover.dart';
@@ -34,6 +40,7 @@ import 'stack_service.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 part 'stack_overview.dart';
+part 'public_stack_directory.dart';
 part 'stack_detail_page.dart';
 part 'stack_editor.dart';
 part 'stack_bulk_library_editor.dart';
@@ -51,9 +58,7 @@ List<String> _ratings() {
   return selected.isEmpty ? ['safe'] : selected;
 }
 
-List<String> _previewRatings() => _ratings()
-    .where((rating) => !WidgetUtils.isRatingBlurred(rating))
-    .toList(growable: false);
+List<String> _previewRatings() => stackPreviewRatings().toList(growable: false);
 
 bool _showRating(String rating) => _ratings().contains(rating);
 

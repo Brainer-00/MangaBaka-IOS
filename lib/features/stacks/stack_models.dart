@@ -1,3 +1,4 @@
+import '../../core/settings/settings_manager.dart';
 import '../series/models/series.dart';
 
 typedef StackJson = Map<String, dynamic>;
@@ -14,6 +15,13 @@ enum StackSection {
 enum StackVisibility { draft, unlisted, public }
 
 enum StackRating { safe, suggestive, erotica, pornographic }
+
+Set<String> stackPreviewRatings() {
+  final settings = SettingsManager();
+  final selected = settings.contentPreferences;
+  final allowed = selected.isEmpty ? const ['safe'] : selected;
+  return allowed.toSet().difference(settings.blurredContentRatings.toSet());
+}
 
 enum StackRelationship { none, saved, following }
 
@@ -113,6 +121,10 @@ final class StackSummary {
       entryCount = stackCount(json['entry_count']),
       saveCount = stackCount(json['save_count']),
       voteCount = stackCount(json['vote_count']),
+      firstPublishedAt = DateTime.tryParse(
+        json['first_published_at'] as String? ?? '',
+      ),
+      updatedAt = DateTime.tryParse(json['updated_at'] as String? ?? ''),
       covers = List.unmodifiable(
         (json['covers'] as List).cast<StackJson>().map(StackCover.fromJson),
       );
@@ -128,6 +140,8 @@ final class StackSummary {
   final int entryCount;
   final int saveCount;
   final int voteCount;
+  final DateTime? firstPublishedAt;
+  final DateTime? updatedAt;
   final List<StackCover> covers;
 
   static Uri? _stackUrl(Object? raw, int id) {

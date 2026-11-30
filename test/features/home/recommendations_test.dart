@@ -89,7 +89,7 @@ http.Response _page(
       'count': count ?? ids.length,
       'page': page,
       'limit': 50,
-      'next': next ? 'https://untrusted.invalid/next' : null,
+      'next': next ? 'https://untrusted.invalid/next?page=${page + 1}' : null,
       'previous': null,
     },
     'profile_stale': false,
@@ -138,6 +138,56 @@ void main() {
     await resetServiceLocator();
     auth.dispose();
   });
+
+  testWidgets(
+    'scrolling prefetches without changing recommendation rows or padding',
+    (tester) async {
+      final pages = <int>[];
+      final held = Completer<http.Response>();
+      final service = HomeService(
+        auth: auth,
+        client: MockClient((request) async {
+          final uri = request.url;
+          if (uri.path.endsWith('/batch')) {
+            return _batch(uri.queryParametersAll['id']!);
+          }
+          final page = int.parse(uri.queryParameters['page']!);
+          pages.add(page);
+          return page == 1
+              ? _page(List.generate(50, (i) => i + 1), count: 51, next: true)
+              : held.future;
+        }),
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: RecommendationsScreen(service: service)),
+      );
+      await tester.pumpAndSettle();
+      BrowseResultsList grid() => tester.widget(find.byType(BrowseResultsList));
+      final scroll = grid().scrollController;
+      final padding = grid().extraBottomPadding;
+      expect(pages, [1]);
+      scroll.jumpTo(scroll.position.maxScrollExtent - 90);
+      await tester.pump();
+      scroll.jumpTo(scroll.position.maxScrollExtent - 24);
+      await tester.pumpAndSettle();
+      expect(pages, [1, 2]);
+      expect(grid().isLoading, isFalse);
+      expect(grid().extraBottomPadding, padding);
+      expect(grid().results, hasLength(50));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final offset = scroll.offset;
+      held.complete(_page([51], page: 2, count: 51));
+      await tester.pumpAndSettle();
+      expect(
+        grid().results.map((item) => item.id),
+        List.generate(51, (i) => '${i + 1}'),
+      );
+      expect(scroll.offset, closeTo(offset, 1));
+      expect(grid().extraBottomPadding, padding);
+      expect(find.text('recommendations_load_more'), findsNothing);
+    },
+  );
 
   test(
     'reads personalized pages and hydrates only deduplicated missing IDs',

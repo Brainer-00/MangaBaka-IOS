@@ -16,6 +16,9 @@ import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart'
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/stacks/stack_controller.dart';
+import 'package:mangabaka_app/features/stacks/stack_service.dart';
+import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 
@@ -24,9 +27,10 @@ class DesktopHomeScreen extends StatefulWidget {
   static final GlobalKey<DesktopHomeScreenState> stateKey =
       GlobalKey<DesktopHomeScreenState>();
 
-  const DesktopHomeScreen({super.key, this.homeService});
+  const DesktopHomeScreen({super.key, this.homeService, this.publicStacks});
 
   final HomeService? homeService;
+  final PublicStackReader? publicStacks;
 
   @override
   State<DesktopHomeScreen> createState() => DesktopHomeScreenState();
@@ -43,6 +47,11 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
     _home = HomeController(
       widget.homeService ?? HomeService(),
       getIt<ProfileAuthService>(),
+      publicStacks:
+          widget.publicStacks ??
+          (widget.homeService == null && getIt.isRegistered<StackController>()
+              ? getIt<StackController>().service.publicReads
+              : null),
     );
   }
 
@@ -101,6 +110,8 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
                       ),
                     ],
                   ),
+                  if (_home.manualRefreshDeferred)
+                    _padded(Text(l10n.translate('home_refresh_pending'))),
                   if (_home.showForYou)
                     _rail(
                       l10n.translate('recommendations_for_you'),
@@ -151,6 +162,14 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
                       ],
                     ),
                   ),
+                  if (_home.publicStacks case final reader?)
+                    PublicStackRail(
+                      reader: reader,
+                      items: _home.stackItems,
+                      loading: _home.stacks.loading,
+                      failed: _home.stacks.failed,
+                      trustedCovers: _home.stackCoversCurrent,
+                    ),
                   _rail(
                     l10n.translate('rising_in_libraries'),
                     _home.rising,

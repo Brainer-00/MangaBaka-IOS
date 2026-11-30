@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mangabaka_app/core/database/database.dart';
@@ -26,6 +27,8 @@ import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_models.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
@@ -237,6 +240,349 @@ void main() {
         action,
         confirmCoupledRemoval: () async => confirm,
       );
+
+  http.Response publicPage(
+    http.Request request,
+    List<StackJson> items, {
+    String? next,
+    int? count,
+  }) => http.Response(
+    jsonEncode({
+      'status': 200,
+      'pagination': {
+        'page': int.parse(request.url.queryParameters['page']!),
+        'limit': int.parse(request.url.queryParameters['limit']!),
+        'count': count ?? items.length,
+        'next': next,
+      },
+      'data': items,
+    }),
+    200,
+  );
+
+  Widget directory({int? publisherId}) => MaterialApp(
+    home: PublicStackDirectory(
+      reader: controller.service.publicReads,
+      controller: controller,
+      publisherId: publisherId,
+    ),
+  );
+
+  test(
+    'public requests retain the publisher scope and fail closed on empty ratings',
+    () async {
+      auth.switchTo(null);
+      final reader = controller.service.publicReads;
+      final none = await reader.search(ratings: {});
+      expect(none.items, isEmpty);
+      expect(requests, isEmpty);
+      intercept = (request) async => publicPage(request, [
+        _stack(id: 1),
+        _stack(id: 2, visibility: 'draft'),
+        _stack(id: 3, visibility: 'unlisted'),
+        _stack(id: 4)..['is_spoiler'] = true,
+        _stack(id: 5)..['content_rating'] = 'pornographic',
+        _stack(id: 1),
+      ], next: '?page=1');
+      final result = await reader.search(
+        ratings: {'safe'},
+        query: ' fixture ',
+        publisherId: 31,
+        sort: PublicStackSort.fewestSeries,
+      );
+      expect(result.items.map((item) => item.id), [1]);
+      expect(result.nextPage, isNull);
+      expect(result.total, isNull);
+      expect(requests.single.url.queryParameters, containsPair('q', 'fixture'));
+      expect(
+        requests.single.url.queryParameters,
+        containsPair('spoilers', 'exclude'),
+      );
+      expect(
+        requests.single.url.queryParameters,
+        containsPair('sort_by', 'entry_count_asc'),
+      );
+      expect(requests.single.url.queryParametersAll['content_rating'], [
+        'safe',
+      ]);
+      expect(requests.single.url.queryParametersAll['publisher_id'], ['31']);
+      await expectLater(
+        reader.search(ratings: {'safe'}, page: 601),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test(
+    'public detail does not read owner revisions or accept private visibility',
+    () async {
+      auth.switchTo(null);
+      intercept = (_) async =>
+          _response(_publicDetail()..['token'] = 'private-token');
+      final reader = controller.service.publicReads;
+      final detail = await reader.detail(1);
+      expect(detail.revision, isNull);
+      expect(detail.entries.single.id, 9);
+      expect(controller.detail(1), isNull);
+      intercept = (_) async =>
+          _response(_publicDetail()..['visibility'] = 'unlisted');
+      await expectLater(
+        reader.detail(1),
+        throwsA(
+          isA<StackFailure>().having(
+            (e) => e.verifiedDetailDenial,
+            'verified denial',
+            isTrue,
+          ),
+        ),
+      );
+      expect(requests.map((r) => r.url.path), ['/v2/stacks/1', '/v2/stacks/1']);
+    },
+  );
+
+  testWidgets(
+    'public detail stays visible while private overlays switch and scopes change',
+    (tester) async {
+      auth.switchTo(null);
+      final held = Completer<http.Response>();
+      var statuses = 0;
+      intercept = (request) async {
+        if (request.url.path.endsWith('/search')) {
+          return publicPage(request, [_stack(count: 2)]);
+        }
+        if (request.url.path == '/v2/stacks/1') {
+          final detail = _publicDetail(description: 'Public description');
+          detail['entries'] = [
+            ...(detail['entries'] as List),
+            {
+              'rank': 2,
+              'kind': 'series',
+              'note': 'Restricted note',
+              'series': {
+                'id': 10,
+                'title': 'Restricted title',
+                'state': 'active',
+                'content_rating': 'pornographic',
+              },
+            },
+          ];
+          detail['entry_count'] = 2;
+          return _response(detail);
+        }
+        if (request.url.path.endsWith('/status')) {
+          statuses++;
+          return statuses == 1
+              ? held.future
+              : _response([_status(StackRelationship.none)]);
+        }
+        throw StateError('Unexpected visitor request');
+      };
+
+      await tester.pumpWidget(directory());
+      await tester.pumpAndSettle();
+      expect(statuses, 0);
+      expect(requests.map((r) => r.url.path), ['/v2/stacks/search']);
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pumpAndSettle();
+      expect(find.text('Public description'), findsOneWidget);
+      expect(find.text('Stack member'), findsOneWidget);
+      expect(find.text('Restricted title'), findsNothing);
+      expect(find.text('Restricted note'), findsNothing);
+      expect(find.text('save'), findsNothing);
+
+      auth.switchTo(owner);
+      await tester.pump();
+      await tester.pump();
+      expect(statuses, 1);
+      auth.replaceGrant(read: false, write: false);
+      await tester.pump();
+      held.complete(_response([_status(StackRelationship.following)]));
+      await tester.pumpAndSettle();
+      expect(find.text('Public description'), findsOneWidget);
+      expect(find.text('stack_authorize'), findsNothing);
+      expect(find.text('stack_following'), findsNothing);
+      expect(controller.viewer(1), isNull);
+
+      auth.replaceGrant(read: true, write: true);
+      await tester.pumpAndSettle();
+      expect(controller.viewer(1)?.relationship, StackRelationship.none);
+      expect(find.text('save'), findsOneWidget);
+      expect(controller.detail(1), isNull);
+      expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'public sorting and floating search keep the pinned publisher scope',
+    (tester) async {
+      auth.switchTo(null);
+      final obsolete = Completer<http.Response>();
+      intercept = (request) async {
+        if (request.url.queryParameters['q'] == 'old') return obsolete.future;
+        return publicPage(request, [_stack(title: 'New results')]);
+      };
+      await tester.pumpWidget(directory(publisherId: 71));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        requests.single.url.queryParameters['sort_by'],
+        'first_published_at_desc',
+      );
+
+      await tester.tap(find.text('stack_sort_saves'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('stack_sort_highest_first'));
+      await tester.pumpAndSettle();
+      expect(requests.last.url.queryParameters['sort_by'], 'save_count_desc');
+
+      await tester.ensureVisible(find.text('stack_sort_series'));
+      await tester.tap(find.text('stack_sort_series'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('stack_sort_lowest_first'));
+      await tester.pumpAndSettle();
+      expect(find.text('stack_sort_saves'), findsOneWidget);
+      expect(requests.last.url.queryParameters['sort_by'], 'entry_count_asc');
+      await tester.tap(find.byType(FloatingSearchAction));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'old');
+      await tester.pump(const Duration(milliseconds: 325));
+      await tester.pump();
+      final oldRequest = requests.last;
+      expect(oldRequest.url.queryParameters['q'], 'old');
+      await tester.enterText(find.byType(TextField), 'new');
+      await tester.pump(const Duration(milliseconds: 325));
+      await tester.pumpAndSettle();
+      expect(requests.last.url.queryParameters['q'], 'new');
+      obsolete.complete(
+        publicPage(oldRequest, [_stack(title: 'Obsolete results')]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Obsolete results'), findsNothing);
+
+      await tester.tap(find.byType(FloatingSearchAction));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(requests.last.url.queryParameters['q'], isNull);
+      expect(requests.last.url.queryParameters['sort_by'], 'entry_count_asc');
+      expect(
+        requests.every((r) => r.url.queryParameters['publisher_id'] == '71'),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'public directory appends deduplicated pages and only shows Retry on failure',
+    (tester) async {
+      auth.switchTo(null);
+      var nextPageAttempts = 0;
+      final held = Completer<http.Response>();
+      intercept = (request) async {
+        final page = request.url.queryParameters['page'];
+        if (page == '1') {
+          return publicPage(
+            request,
+            [_stack(id: 1, title: 'First card')],
+            next: '?page=2',
+            count: 2,
+          );
+        }
+        nextPageAttempts++;
+        if (nextPageAttempts == 1) return held.future;
+        return publicPage(request, [
+          _stack(id: 1, title: 'Duplicate card'),
+          _stack(id: 2, title: 'Second card'),
+        ], count: 2);
+      };
+      await tester.pumpWidget(directory());
+      await tester.pump();
+      await tester.pump();
+      expect(nextPageAttempts, 1);
+      expect(find.text('First card'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('retry'), findsNothing);
+      held.complete(
+        http.Response('{"status":500,"message":"fixture failure"}', 500),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('First card'), findsOneWidget);
+      await tester.drag(find.byType(GridView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(nextPageAttempts, 1);
+      await tester.tap(find.text('retry'));
+      await tester.pumpAndSettle();
+      expect(nextPageAttempts, 2);
+      expect(find.text('First card'), findsOneWidget);
+      expect(find.text('Second card'), findsOneWidget);
+      expect(find.text('Duplicate card'), findsNothing);
+      expect(find.text('retry'), findsNothing);
+      expect(find.byType(ScrollToTopViewport), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'underfilled public directory auto-fills at most two extra pages',
+    (tester) async {
+      auth.switchTo(null);
+      await tester.binding.setSurfaceSize(const Size(760, 2200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      intercept = (request) async {
+        final page = int.parse(request.url.queryParameters['page']!);
+        return publicPage(
+          request,
+          [_stack(id: page, title: 'Fixture stack $page')],
+          next: '?page=${page + 1}',
+          count: 400,
+        );
+      };
+      await tester.pumpWidget(directory());
+      await tester.pumpAndSettle();
+      expect(requests.map((r) => r.url.queryParameters['page']), [
+        '1',
+        '2',
+        '3',
+      ]);
+      expect(find.text('Fixture stack 3'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.drag(find.byType(GridView), const Offset(0, -140));
+      await tester.pumpAndSettle();
+      expect(requests.map((r) => r.url.queryParameters['page']), [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'signed-in public page batches viewer reads without detail fan-out',
+    (tester) async {
+      intercept = (request) async {
+        if (request.url.path.endsWith('/search')) {
+          return publicPage(request, [_stack(id: 1), _stack(id: 2)]);
+        }
+        if (request.url.path.endsWith('/status')) {
+          expect(request.url.queryParametersAll['id'], ['1', '2']);
+          return _response([
+            _status(StackRelationship.none),
+            _status(StackRelationship.saved)..['id'] = 2,
+          ]);
+        }
+        throw StateError('Unexpected per-card detail request');
+      };
+      await tester.pumpWidget(directory());
+      await tester.pumpAndSettle();
+      expect(requests.map((r) => r.url.path), [
+        '/v2/stacks/search',
+        '/v2/my/stacks/status',
+      ]);
+      expect(controller.viewer(2)?.saved, isTrue);
+      expect(controller.detail(2), isNull);
+    },
+  );
 
   test(
     'refresh coalesces, deduplicates status, and keeps list freshness',
@@ -2004,6 +2350,106 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final outcome in [
+    'denial',
+    'replacement',
+    'rating',
+    'spoiler',
+    'transient',
+  ]) {
+    testWidgets(
+      'open public note revalidates after a held refresh ($outcome)',
+      (tester) async {
+        await tester.runAsync(loadStrings);
+        auth.switchTo(null);
+        tester.view.physicalSize = const Size(430, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        late Completer<http.Response> held;
+        late Completer<void> started;
+        var detailReads = 0;
+        intercept = (request) async {
+          if (request.url.path.endsWith('/search')) {
+            return publicPage(request, [_stack(count: 1)]);
+          }
+          if (request.url.path == '/v2/stacks/1') {
+            if (detailReads++ == 0) return _response(_publicDetail());
+            started.complete();
+            return held.future;
+          }
+          throw StateError('Unexpected visitor request');
+        };
+        await tester.pumpWidget(directory());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Manga from the 1970s'));
+        await tester.pumpAndSettle();
+        final refresh = tester.widget<MbPullToRefresh>(
+          find.byType(MbPullToRefresh),
+        );
+        expect(find.widgetWithText(TextButton, 'Entry note'), findsOneWidget);
+        late Future<void> refreshDone;
+        await tester.runAsync(() async {
+          held = Completer<http.Response>();
+          started = Completer<void>();
+          refreshDone = refresh.onRefresh();
+          await started.future.timeout(const Duration(seconds: 3));
+        });
+        await tester.pump();
+        expect(detailReads, 2);
+        await tester.tap(find.widgetWithText(TextButton, 'Entry note'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        Finder note(String text) => find.descendant(
+          of: dialog,
+          matching: find.text(text, findRichText: true),
+        );
+        expect(note('A private note'), findsOneWidget);
+
+        final detail = _publicDetail();
+        final entry = (detail['entries'] as List<StackJson>).single;
+        entry['note'] = 'Replacement note';
+        if (outcome == 'rating') {
+          (entry['series'] as StackJson)['content_rating'] = 'pornographic';
+        }
+        if (outcome == 'spoiler') detail['is_spoiler'] = true;
+        final response = switch (outcome) {
+          'denial' => http.Response(
+            '{"status":404,"message":"Unavailable"}',
+            404,
+          ),
+          'transient' => http.Response(
+            '{"status":500,"message":"Temporary error"}',
+            500,
+          ),
+          _ => _response(detail),
+        };
+        await tester.runAsync(() async {
+          held.complete(response);
+          await refreshDone;
+        });
+        await tester.pump();
+        expect(dialog, findsOneWidget);
+        expect(
+          note('A private note'),
+          outcome == 'transient' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          note('Replacement note'),
+          outcome == 'replacement' ? findsOneWidget : findsNothing,
+        );
+        if (outcome != 'transient' && outcome != 'replacement') {
+          expect(note('This stack is unavailable.'), findsOneWidget);
+        }
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final invalidation in ['denied', 'grant replaced', 'signed out']) {

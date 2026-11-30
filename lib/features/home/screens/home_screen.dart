@@ -17,14 +17,23 @@ import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/stacks/stack_controller.dart';
+import 'package:mangabaka_app/features/stacks/stack_service.dart';
+import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.homeService, this.random});
+  const HomeScreen({
+    super.key,
+    this.homeService,
+    this.random,
+    this.publicStacks,
+  });
 
   /// Optional for deterministic tests. Ownership transfers to this screen.
   final HomeService? homeService;
+  final PublicStackReader? publicStacks;
   final Random? random;
 
   @override
@@ -41,6 +50,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _home = HomeController(
       widget.homeService ?? HomeService(),
       getIt<ProfileAuthService>(),
+      publicStacks:
+          widget.publicStacks ??
+          (widget.homeService == null && getIt.isRegistered<StackController>()
+              ? getIt<StackController>().service.publicReads
+              : null),
       random: widget.random,
     );
   }
@@ -97,6 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final initial =
             _home.selection.isEmpty &&
             !_home.showForYou &&
+            (_home.publicStacks == null ||
+                _home.stacks.loading && _home.stacks.value == null) &&
             [
               _home.trending,
               _home.rising,
@@ -124,11 +140,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ListView(
                   key: const PageStorageKey('home-feed'),
                   controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(
                     top: 8,
                     bottom: ScrollToTopViewport.clearance,
                   ),
                   children: [
+                    if (_home.manualRefreshDeferred)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(l10n.translate('home_refresh_pending')),
+                      ),
                     if (initial)
                       const _HomeInitialShell(
                         key: ValueKey('home-initial-shell'),
@@ -182,6 +204,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 _home.selectTrending(_home.trendingType, days),
                             onViewAll: () => _open(HomeDiscovery.trending),
                           ),
+                          if (_home.publicStacks case final reader?)
+                            PublicStackRail(
+                              reader: reader,
+                              items: _home.stackItems,
+                              loading: _home.stacks.loading,
+                              failed: _home.stacks.failed,
+                              trustedCovers: _home.stackCoversCurrent,
+                            ),
                           _rail(
                             l10n.translate('rising_in_libraries'),
                             _home.rising,

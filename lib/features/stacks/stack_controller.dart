@@ -275,21 +275,9 @@ final class StackController extends ChangeNotifier {
     if (!active() || ids.isEmpty) return;
     final request = ++_sequence;
     _statusReadRequest = request;
-    final ordered = ids.toList();
     statusError = null;
     try {
-      for (var start = 0; start < ordered.length; start += 50) {
-        if (!active()) return;
-        final states = await service.statuses(
-          access,
-          ordered.skip(start).take(50),
-          active: active,
-        );
-        if (!active()) return;
-        for (final state in states.values) {
-          if (!busy(state.id)) _applyStatus(state, request, insert: false);
-        }
-      }
+      await _readStatuses(access, ids, request, active);
     } catch (error) {
       if (active() && _statusReadRequest == request) {
         statusError = error is StackFailure
@@ -329,6 +317,41 @@ final class StackController extends ChangeNotifier {
         if (summary != null) {
           section.items = List.unmodifiable([summary, ...section.items]);
         }
+      }
+    }
+  }
+
+  Future<void> refreshPublicStatuses(
+    StackAccess access,
+    Iterable<int> ids, {
+    required bool Function() active,
+  }) async {
+    bool current() => liveAccess(access) && canRead && active();
+    if (!current()) return;
+    final request = ++_sequence;
+    try {
+      await _readStatuses(access, ids.toSet(), request, current);
+    } finally {
+      if (current()) notifyListeners();
+    }
+  }
+
+  Future<void> _readStatuses(
+    StackAccess access,
+    Set<int> ids,
+    int request,
+    bool Function() active,
+  ) async {
+    final ordered = ids.toList();
+    for (var start = 0; start < ordered.length && active(); start += 50) {
+      final states = await service.statuses(
+        access,
+        ordered.skip(start).take(50),
+        active: active,
+      );
+      if (!active()) return;
+      for (final state in states.values) {
+        if (!busy(state.id)) _applyStatus(state, request, insert: false);
       }
     }
   }
@@ -423,13 +446,15 @@ final class StackController extends ChangeNotifier {
     StackViewer expected,
     StackAction action, {
     Future<bool> Function()? confirmCoupledRemoval,
+    bool Function()? available,
   }) async {
     if (!liveAccess(access)) return StackWriteResult.invalidated;
     final id = stack.id;
     // A control may have been waiting for a confirmation dialog when a
     // different route updated the same Stack.
     final current = viewer(id);
-    if (current == null ||
+    if (available?.call() == false ||
+        current == null ||
         current.relationship != expected.relationship ||
         current.voted != expected.voted ||
         action.matches(current) ||
@@ -464,7 +489,13 @@ final class StackController extends ChangeNotifier {
           }
         }
       }
-      final status = await service.relationship(access, id, action);
+      if (available?.call() == false) return StackWriteResult.invalidated;
+      final status = await service.relationship(
+        access,
+        id,
+        action,
+        active: available,
+      );
       if (!liveAccess(access) || !canRead) return StackWriteResult.invalidated;
       _applyStatus(status, ++_sequence, insert: true);
       return action.matches(status)

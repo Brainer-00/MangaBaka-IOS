@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:mangabaka_app/features/stacks/stack_controller.dart';
+import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_keys.dart';
@@ -161,6 +166,22 @@ void main() {
     auth = MockProfileAuthService();
     getIt.unregister<ProfileAuthService>();
     getIt.registerSingleton<ProfileAuthService>(auth);
+    await getIt.unregister<StackController>();
+    getIt.registerLazySingleton<StackController>(
+      () => StackController(
+        StackService(
+          auth,
+          rateLimit: RateLimitCoordinator(stackAdmissionSpacing: Duration.zero),
+          client: MockClient(
+            (request) async => http.Response(
+              '{"status":200,"pagination":{"page":1,"limit":5,"count":0,"next":null},"data":[]}',
+              200,
+            ),
+          ),
+        ),
+      ),
+      dispose: (controller) => controller.dispose(),
+    );
 
     updates = MockUpdateService();
     getIt.unregister<UpdateService>();

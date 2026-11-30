@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -124,7 +125,6 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     _settings.addListener(_preferencesChanged);
     widget.home.addListener(_homeChanged);
-    _scroll.addListener(_onScroll);
     if (_kind != HomeDiscovery.rising && _authorized) unawaited(_fetch());
   }
 
@@ -170,15 +170,6 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
     if (_authorized) unawaited(_fetch());
   }
 
-  void _onScroll() {
-    if (_kind != HomeDiscovery.rising &&
-        _scroll.hasClients &&
-        _scroll.position.extentAfter < 240 &&
-        !_failed) {
-      unawaited(_fetch());
-    }
-  }
-
   Future<void> _fetch() async {
     if (_loading || !_hasNext || !_authorized) return;
     final generation = _generation;
@@ -213,11 +204,14 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
       );
       if (!current()) return;
       setState(() {
+        final previousSize = _items.length;
         for (final item in response.items) {
           _items.putIfAbsent(item.id, () => item);
         }
-        _page++;
-        _hasNext = response.hasNext;
+        _page = response.nextPage ?? _page + 1;
+        _hasNext =
+            response.hasNext &&
+            (response.items.isEmpty || _items.length > previousSize);
         _loading = false;
       });
     } catch (_) {
@@ -403,18 +397,26 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
 
   Widget _grid(List<Series> items, {required bool loading}) {
     if (items.isEmpty) {
-      return Center(
-        child: loading
-            ? const CircularProgressIndicator()
-            : Text(
-                _t(
-                  _failed ||
-                          _kind == HomeDiscovery.rising &&
-                              widget.home.rising.failed
-                      ? 'failed_to_load'
-                      : 'no_results',
-                ),
-              ),
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          controller: _scroll,
+          child: SizedBox(
+            height: constraints.maxHeight,
+            child: Center(
+              child: loading
+                  ? const CircularProgressIndicator()
+                  : Text(
+                      _t(
+                        _failed ||
+                                _kind == HomeDiscovery.rising &&
+                                    widget.home.rising.failed
+                            ? 'failed_to_load'
+                            : 'no_results',
+                      ),
+                    ),
+            ),
+          ),
+        ),
       );
     }
     final hero = 'home_discovery_${_kind.name}_${widget.category?.tagId ?? ''}';
@@ -424,7 +426,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
         forceGrid: true,
         results: items,
         scrollController: _scroll,
-        isLoading: loading,
+        isLoading: false,
         shouldShowRanking: false,
         heroTagPrefix: hero,
         extraBottomPadding: ScrollToTopViewport.clearance,
@@ -483,19 +485,30 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                         horizontal: true,
                       ),
                     Expanded(
-                      child: _grid(
-                        rising ? risingItems : _items.values.toList(),
-                        loading: rising ? widget.home.rising.loading : _loading,
-                      ),
+                      child: rising
+                          ? _grid(
+                              risingItems,
+                              loading: widget.home.rising.loading,
+                            )
+                          : SeamlessPagination(
+                              key: ValueKey(_generation),
+                              controller: _scroll,
+                              ready: _hasNext && !_loading && !_failed,
+                              nextPage: _page,
+                              itemCount: _items.length,
+                              onNext: _fetch,
+                              child: _grid(
+                                _items.values.toList(),
+                                loading: _page == 1 && _loading,
+                              ),
+                            ),
                     ),
-                    if (!rising && !_loading && (_failed || _hasNext))
+                    if (!rising && _failed)
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
                           onPressed: _fetch,
-                          child: Text(
-                            _t(_failed ? 'retry' : 'recommendations_load_more'),
-                          ),
+                          child: Text(_t('retry')),
                         ),
                       ),
                   ],

@@ -81,7 +81,7 @@ http.Response _catalogue(
       'count': rows.length,
       'limit': HomeService.cataloguePageSize,
       'page': page,
-      'next': hasNext ? 'https://unused.invalid/notice' : null,
+      'next': hasNext ? 'https://unused.invalid/notice?page=${page + 1}' : null,
     },
   }),
   200,
