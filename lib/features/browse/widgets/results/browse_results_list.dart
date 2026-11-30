@@ -16,6 +16,7 @@ class BrowseResultsList extends StatelessWidget {
   final Function(Series) onSeriesTap;
   final String? heroTagPrefix;
   final double extraBottomPadding;
+  final bool forceGrid;
 
   const BrowseResultsList({
     required this.results,
@@ -25,6 +26,7 @@ class BrowseResultsList extends StatelessWidget {
     required this.onSeriesTap,
     this.heroTagPrefix,
     this.extraBottomPadding = 0,
+    this.forceGrid = false,
     super.key,
   });
 
@@ -34,7 +36,10 @@ class BrowseResultsList extends StatelessWidget {
       listenable: SettingsManager(),
       builder: (context, _) {
         final settings = SettingsManager();
-        final activeStyle = settings.resolvedBrowseListStyle;
+        final preferredStyle = settings.resolvedBrowseListStyle;
+        final activeStyle = forceGrid && !preferredStyle.isGrid
+            ? AppListStyle.compactGrid
+            : preferredStyle;
         final isGrid = activeStyle.isGrid;
 
         if (isGrid) {

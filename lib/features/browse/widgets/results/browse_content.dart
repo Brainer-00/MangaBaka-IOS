@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -137,7 +138,12 @@ class BrowseContent extends StatelessWidget {
             if (isCompactGrid) {
               return DynamicRowHeightGrid(
                 controller: scrollController,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  ScrollToTopViewport.clearance,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -159,7 +165,12 @@ class BrowseContent extends StatelessWidget {
 
             return GridView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                ScrollToTopViewport.clearance,
+              ),
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 160,
                 childAspectRatio: activeStyle.childAspectRatio,
@@ -196,6 +207,7 @@ class BrowseContent extends StatelessWidget {
 
         final list = ListView.builder(
           controller: scrollController,
+          padding: const EdgeInsets.only(bottom: ScrollToTopViewport.clearance),
           itemCount: itemCount,
           itemBuilder: (context, index) {
             if (index >= searchResults.length) {
@@ -278,7 +290,10 @@ class BrowseContent extends StatelessWidget {
         if (DesktopLayout.isActive(context)) {
           return GridView.builder(
             controller: scrollController,
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.only(
+              top: 12,
+              bottom: ScrollToTopViewport.clearance,
+            ),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 460,
               mainAxisExtent: cellHeight,
@@ -294,7 +309,10 @@ class BrowseContent extends StatelessWidget {
 
         return ListView.builder(
           controller: scrollController,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.only(
+            top: 12,
+            bottom: ScrollToTopViewport.clearance,
+          ),
           itemCount: itemCount,
           itemBuilder: (context, index) => index >= searchResults.length
               ? spinner()
@@ -398,7 +416,10 @@ class BrowseContent extends StatelessWidget {
         } else if (error != null && searchResults.isEmpty) {
           content = _buildErrorState(context, l10n);
         } else if (searchResults.isNotEmpty) {
-          content = _buildResultsList(l10n);
+          content = ScrollToTopViewport(
+            controller: scrollController,
+            child: _buildResultsList(l10n),
+          );
         } else {
           content = const SizedBox.shrink(key: ValueKey('empty'));
         }

@@ -18,6 +18,7 @@ import 'package:shimmer/shimmer.dart';
 class DesktopTrendingBoard extends StatelessWidget {
   final List<Series> series;
   final bool loading;
+  final bool unavailable;
   final String? selectedType;
   final int window;
   final ValueChanged<String?> onTypeChanged;
@@ -31,6 +32,7 @@ class DesktopTrendingBoard extends StatelessWidget {
     super.key,
     required this.series,
     required this.loading,
+    this.unavailable = false,
     required this.selectedType,
     required this.window,
     required this.onTypeChanged,
@@ -55,29 +57,32 @@ class DesktopTrendingBoard extends StatelessWidget {
       children: [
         DesktopSectionTitle(
           title: l10n.translate('trending'),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DesktopSegmented<String?>(
-                value: selectedType,
-                segments: [
-                  for (final (value, key) in _types)
-                    (value, l10n.translate(key), null),
-                ],
-                onChanged: onTypeChanged,
-              ),
-              const SizedBox(width: 10),
-              DesktopSegmented<int>(
-                value: window,
-                segments: const [(7, '7d', null), (30, '30d', null)],
-                onChanged: onWindowChanged,
-              ),
-              const SizedBox(width: 10),
-              DesktopPillButton(
-                label: l10n.translate('view_all'),
-                onPressed: onViewAll,
-              ),
-            ],
+          trailing: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DesktopSegmented<String?>(
+                  value: selectedType,
+                  segments: [
+                    for (final (value, key) in _types)
+                      (value, l10n.translate(key), null),
+                  ],
+                  onChanged: onTypeChanged,
+                ),
+                const SizedBox(width: 10),
+                DesktopSegmented<int>(
+                  value: window,
+                  segments: const [(7, '7d', null), (30, '30d', null)],
+                  onChanged: onWindowChanged,
+                ),
+                const SizedBox(width: 10),
+                DesktopPillButton(
+                  label: l10n.translate('view_all'),
+                  onPressed: onViewAll,
+                ),
+              ],
+            ),
           ),
         ),
         SizedBox(
@@ -87,7 +92,9 @@ class DesktopTrendingBoard extends StatelessWidget {
               : series.isEmpty
               ? DesktopEmptyState(
                   icon: Icons.trending_up_rounded,
-                  message: l10n.translate('no_results'),
+                  message: l10n.translate(
+                    unavailable ? 'failed_to_load' : 'no_results',
+                  ),
                 )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

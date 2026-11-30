@@ -229,7 +229,6 @@ class BrowseScreenState extends State<BrowseScreen> {
                 },
                 child: WidgetUtils.responsiveConstraint(_buildBody()),
               ),
-              floatingActionButton: _buildBackToTop(),
             ),
           ),
         );
@@ -284,18 +283,6 @@ class BrowseScreenState extends State<BrowseScreen> {
             onNavigateToDiscoveryQueue: _navigateToDiscoveryQueue,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget? _buildBackToTop() {
-    if (!_controller.showBackToTop) return null;
-    return WidgetUtils.tooltip(
-      message: LocalizationService().translate('back_to_top'),
-      child: FloatingActionButton(
-        onPressed: _controller.scrollToTop,
-        backgroundColor: context.colors.accent,
-        child: Icon(Icons.arrow_upward, color: context.colors.onAccent),
       ),
     );
   }

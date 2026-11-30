@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
 

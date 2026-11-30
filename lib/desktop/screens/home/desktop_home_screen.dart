@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/screens/home/desktop_trending_board.dart';
 import 'package:mangabaka_app/desktop/screens/home/desktop_upcoming_rail.dart';
@@ -11,24 +10,23 @@ import 'package:mangabaka_app/desktop/shell/desktop_shell.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_carousel.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_cover_card.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
+import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
 import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 
-/// Home on desktop: Trending as a ranked board — a featured #1 beside the
-/// rest of the top ten — then the discovery rails as paged carousels.
-///
-/// Loads through the same [HomeService] as the phone feed.
+/// Desktop presentation of the shared Home feed.
 class DesktopHomeScreen extends StatefulWidget {
   static final GlobalKey<DesktopHomeScreenState> stateKey =
       GlobalKey<DesktopHomeScreenState>();
 
-  const DesktopHomeScreen({super.key});
+  const DesktopHomeScreen({super.key, this.homeService});
+
+  final HomeService? homeService;
 
   @override
   State<DesktopHomeScreen> createState() => DesktopHomeScreenState();
@@ -36,145 +34,35 @@ class DesktopHomeScreen extends StatefulWidget {
 
 class DesktopHomeScreenState extends State<DesktopHomeScreen>
     implements DesktopRefreshable {
-  late final HomeService _home;
-  late final ProfileAuthService _auth;
-
-  List<Series> _forYou = const [];
-  List<Series> _trending = const [];
-  List<Series> _rising = const [];
-  List<Series> _hiddenGems = const [];
-  List<Series> _newReleases = const [];
-  List<TopGenreRail> _genreRails = const [];
-
-  String? _trendingType;
-  int _trendingWindow = 7;
-
-  bool _loadingRails = true;
-  bool _loadingTrending = true;
-  bool _showForYou = false;
-  int _railsGeneration = 0;
-  RecommendationOwner? _previewOwner;
-
-  List<Series> get _safePreview {
-    final allowed = SearchFilters().allowedContent(
-      SettingsManager().contentPreferences,
-    );
-    return _forYou
-        .where((series) => allowed.contains(series.contentRating))
-        .toList(growable: false);
-  }
+  final _scroll = ScrollController();
+  late final HomeController _home;
 
   @override
   void initState() {
     super.initState();
-    _home = HomeService();
-    _auth = getIt<ProfileAuthService>();
-    _auth.addListener(_onAuthChanged);
-    _loadRails();
+    _home = HomeController(
+      widget.homeService ?? HomeService(),
+      getIt<ProfileAuthService>(),
+    );
   }
 
   @override
   void dispose() {
-    _auth.removeListener(_onAuthChanged);
     _home.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _onAuthChanged() {
-    if (mounted) _loadRails();
-  }
-
   @override
-  Future<void> refresh() async {
-    final lease = _auth.libraryLease;
-    await Future.wait([
-      _loadRails(),
-      if (lease != null)
-        getIt<LibraryService>().reconcileLibrary(lease).catchError((
-          Object error,
-        ) {
-          LoggingService.logger.warning(
-            'Home Library refresh failed (${error.runtimeType})',
-          );
-        }),
-    ]);
-  }
+  Future<void> refresh() => _home.refresh();
 
-  Future<void> _loadRails() async {
-    final generation = ++_railsGeneration;
-    final owner = _home.recommendationOwner;
-    bool current() => mounted && generation == _railsGeneration;
-    setState(() {
-      if (_previewOwner != owner) {
-        _previewOwner = owner;
-        _forYou = const [];
-        _showForYou = false;
-      }
-      _loadingRails = true;
-      _loadingTrending = true;
-    });
-
-    final readiness = await _home.fetchForYouReadiness();
-    if (!current()) return;
-    final wantsForYou = owner != null && (readiness?.isReady ?? false);
-
-    final results = await Future.wait([
-      wantsForYou ? _home.fetchForYou() : Future.value(<Series>[]),
-      _home.fetchTrending(type: _trendingType, windowDays: _trendingWindow),
-      _home.fetchRising(),
-      _home.fetchHiddenGems(),
-      _home.fetchNewReleases(),
-      _home.fetchTopGenreRails(),
-    ]);
-
-    if (!current() || owner != _home.recommendationOwner) return;
-    setState(() {
-      _forYou = results[0] as List<Series>;
-      _trending = results[1] as List<Series>;
-      _rising = results[2] as List<Series>;
-      _hiddenGems = results[3] as List<Series>;
-      _newReleases = results[4] as List<Series>;
-      _genreRails = results[5] as List<TopGenreRail>;
-      _showForYou = wantsForYou;
-      _loadingRails = false;
-      _loadingTrending = false;
-    });
-  }
-
-  Future<void> _reloadTrending() async {
-    setState(() => _loadingTrending = true);
-    final list = await _home.fetchTrending(
-      type: _trendingType,
-      windowDays: _trendingWindow,
-    );
-    if (!mounted) return;
-    setState(() {
-      _trending = list;
-      _loadingTrending = false;
-    });
-  }
-
-  void _openTrendingAll() {
+  void _open(HomeDiscovery discovery, {TopGenre? category}) {
     Navigator.of(context).push(
       AppTransitions.slideRight(
-        BrowseResultsScreen(
-          sortType: LocalizationService().translate('trending'),
-          sortBy: _trendingWindow == 30 ? 'trending_30d' : 'trending_7d',
-          type: _trendingType,
-        ),
-      ),
-    );
-  }
-
-  void _openGenreAll(TopGenre genre) {
-    Navigator.of(context).push(
-      AppTransitions.slideRight(
-        BrowseResultsScreen(
-          sortType: LocalizationService()
-              .translate('top_in_genre')
-              .replaceAll('{genre}', genre.name),
-          sortBy: 'score_desc',
-          tag: genre.tagId.toString(),
+        HomeDiscoveryScreen(
+          home: _home,
+          discovery: discovery,
+          category: category,
         ),
       ),
     );
@@ -185,75 +73,98 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = LocalizationService();
     return ListenableBuilder(
-      listenable: Listenable.merge([LocalizationService(), SettingsManager()]),
+      listenable: Listenable.merge([l10n, _home]),
       builder: (context, _) {
-        final l10n = LocalizationService();
-
         return LayoutBuilder(
           builder: (context, constraints) {
             final showRail = constraints.maxWidth >= _railMinWidth;
-            final feed = ListView(
-              padding: const EdgeInsets.only(bottom: 48),
-              children: [
-                DesktopPageHeader(
-                  title: l10n.translate('home'),
-                  subtitle: l10n.translate('home_subtitle'),
-                  actions: [
-                    DesktopIconButton(
-                      icon: Icons.refresh_rounded,
-                      filled: true,
-                      tooltip: '${l10n.translate('retry')}  (Ctrl+R)',
-                      onPressed: refresh,
-                    ),
-                  ],
+            final feed = ScrollToTopViewport(
+              controller: _scroll,
+              child: ListView(
+                key: const PageStorageKey('desktop-home-feed'),
+                controller: _scroll,
+                padding: const EdgeInsets.only(
+                  bottom: ScrollToTopViewport.clearance,
                 ),
-                _padded(
-                  DesktopTrendingBoard(
-                    series: _trending,
-                    loading: _loadingTrending,
-                    selectedType: _trendingType,
-                    window: _trendingWindow,
-                    onTypeChanged: (type) {
-                      if (type == _trendingType) return;
-                      setState(() => _trendingType = type);
-                      _reloadTrending();
-                    },
-                    onWindowChanged: (days) {
-                      if (days == _trendingWindow) return;
-                      setState(() => _trendingWindow = days);
-                      _reloadTrending();
-                    },
-                    onViewAll: _openTrendingAll,
+                children: [
+                  DesktopPageHeader(
+                    title: l10n.translate('home'),
+                    subtitle: l10n.translate('home_subtitle'),
+                    actions: [
+                      DesktopIconButton(
+                        icon: Icons.refresh_rounded,
+                        filled: true,
+                        tooltip: '${l10n.translate('retry')}  (Ctrl+R)',
+                        onPressed: refresh,
+                      ),
+                    ],
                   ),
-                ),
-                if (_showForYou || _loadingRails)
-                  _rail(
-                    l10n.translate('recommendations_for_you'),
-                    _safePreview,
-                    loading: _loadingRails && _showForYou,
-                    onViewAll: () => Navigator.of(context).push(
-                      AppTransitions.slideRight(
-                        RecommendationsScreen(
-                          service: _home,
-                          preview: _safePreview,
-                          previewOwner: _previewOwner,
+                  if (_home.showForYou)
+                    _rail(
+                      l10n.translate('recommendations_for_you'),
+                      _home.forYou,
+                      series: _home.preview,
+                      onViewAll: () => Navigator.of(context).push(
+                        AppTransitions.slideRight(
+                          RecommendationsScreen(
+                            service: _home.service,
+                            preview: _home.preview,
+                            previewOwner: _home.owner,
+                          ),
                         ),
                       ),
                     ),
+                  if (_home.selection.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    TopInHeader(home: _home),
+                    for (final category in _home.selection)
+                      _rail(
+                        category.name,
+                        _home.genre(category.tagId),
+                        onViewAll: () =>
+                            _open(HomeDiscovery.topIn, category: category),
+                      ),
+                  ],
+                  _padded(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DesktopTrendingBoard(
+                          series: _home.items(_home.trending),
+                          unavailable: _home.trending.failed,
+                          loading:
+                              _home.trending.loading &&
+                              _home.items(_home.trending).isEmpty,
+                          selectedType: _home.trendingType,
+                          window: _home.trendingWindow,
+                          onTypeChanged: (type) =>
+                              _home.selectTrending(type, _home.trendingWindow),
+                          onWindowChanged: (days) =>
+                              _home.selectTrending(_home.trendingType, days),
+                          onViewAll: () => _open(HomeDiscovery.trending),
+                        ),
+                        if (_home.trending.failed &&
+                            _home.items(_home.trending).isNotEmpty)
+                          Text(_failure(_home.trending), style: _subtitleStyle),
+                      ],
+                    ),
                   ),
-                for (final rail in _genreRails)
                   _rail(
-                    l10n
-                        .translate('top_in_genre')
-                        .replaceAll('{genre}', rail.genre.name),
-                    rail.series,
-                    onViewAll: () => _openGenreAll(rail.genre),
+                    l10n.translate('rising_in_libraries'),
+                    _home.rising,
+                    subtitle: risingSubtitle(_home.risingWindow),
+                    onViewAll: () => _open(HomeDiscovery.rising),
                   ),
-                _rail(l10n.translate('rising'), _rising),
-                _rail(l10n.translate('hidden_gems'), _hiddenGems),
-                _rail(l10n.translate('new_releases'), _newReleases),
-              ],
+                  _rail(l10n.translate('hidden_gems'), _home.hiddenGems),
+                  _rail(
+                    l10n.translate('new_releases'),
+                    _home.newReleases,
+                    onViewAll: () => _open(HomeDiscovery.newReleases),
+                  ),
+                ],
+              ),
             );
 
             return Row(
@@ -288,30 +199,60 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
     child: child,
   );
 
+  String _failure(HomeLoad<List<Series>> load) =>
+      LocalizationService().translate(
+        _home.items(load).isEmpty
+            ? 'failed_to_load'
+            : 'home_showing_saved_results',
+      );
+
+  TextStyle get _subtitleStyle => TextStyle(color: context.colors.textMuted);
+
   Widget _rail(
     String title,
-    List<Series> series, {
-    bool? loading,
+    HomeLoad<List<Series>> load, {
+    List<Series>? series,
+    String? subtitle,
     VoidCallback? onViewAll,
   }) {
-    final isLoading = loading ?? _loadingRails;
-    // A rail that resolved to nothing is dropped rather than shown empty.
-    if (!isLoading && series.isEmpty) return const SizedBox.shrink();
-
+    final items = series ?? _home.items(load);
+    final loading =
+        items.isEmpty && (load.loading || !load.failed && load.value == null);
+    if (!loading && !load.failed && items.isEmpty && onViewAll == null) {
+      return const SizedBox.shrink();
+    }
     const width = 156.0;
     return _padded(
-      DesktopCarousel(
-        title: title,
-        loading: isLoading,
-        onViewAll: onViewAll,
-        itemCount: series.length,
-        itemWidth: width,
-        height: width * 1.5 + 70,
-        itemBuilder: (context, i) => DesktopCoverCard(
-          series: series[i],
-          width: width,
-          heroTag: 'home_${title}_$i',
-        ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (loading || items.isNotEmpty)
+            DesktopCarousel(
+              title: title,
+              loading: loading,
+              onViewAll: onViewAll,
+              itemCount: items.length,
+              itemWidth: width,
+              height: width * 1.5 + 70,
+              itemBuilder: (context, i) => DesktopCoverCard(
+                series: items[i],
+                width: width,
+                heroTag: 'home_${title}_$i',
+              ),
+            )
+          else
+            DesktopSectionTitle(
+              title: title,
+              trailing: onViewAll == null
+                  ? null
+                  : DesktopPillButton(
+                      label: LocalizationService().translate('view_all'),
+                      onPressed: onViewAll,
+                    ),
+            ),
+          if (subtitle != null) Text(subtitle, style: _subtitleStyle),
+          if (load.failed) Text(_failure(load), style: _subtitleStyle),
+        ],
       ),
     );
   }

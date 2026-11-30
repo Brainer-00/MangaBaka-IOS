@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
@@ -174,107 +175,117 @@ class DesktopNewsScreenState extends State<DesktopNewsScreen>
       ..removeWhere((s) => s.isEmpty);
     final visible = _visible;
 
-    return CustomScrollView(
+    return ScrollToTopViewport(
       controller: _scroll,
-      slivers: [
-        SliverToBoxAdapter(
-          child: DesktopPageHeader(
-            title: l10n.translate('news'),
-            subtitle: l10n.translate('news_subtitle'),
-            actions: [
-              DesktopIconButton(
-                icon: Icons.refresh_rounded,
-                filled: true,
-                tooltip: '${l10n.translate('retry')}  (Ctrl+R)',
-                onPressed: refresh,
-              ),
-            ],
-          ),
-        ),
-        if (sources.length > 1)
+      child: CustomScrollView(
+        controller: _scroll,
+        slivers: [
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                DesktopTokens.pagePadding,
-                0,
-                DesktopTokens.pagePadding,
-                18,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: DesktopSegmented<String?>(
-                  value: _source,
-                  segments: [
-                    (null, l10n.translate('all_sources'), null),
-                    for (final s in sources) (s, s, null),
-                  ],
-                  onChanged: (s) => setState(() => _source = s),
+            child: DesktopPageHeader(
+              title: l10n.translate('news'),
+              subtitle: l10n.translate('news_subtitle'),
+              actions: [
+                DesktopIconButton(
+                  icon: Icons.refresh_rounded,
+                  filled: true,
+                  tooltip: '${l10n.translate('retry')}  (Ctrl+R)',
+                  onPressed: refresh,
+                ),
+              ],
+            ),
+          ),
+          if (sources.length > 1)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  DesktopTokens.pagePadding,
+                  0,
+                  DesktopTokens.pagePadding,
+                  18,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DesktopSegmented<String?>(
+                    value: _source,
+                    segments: [
+                      (null, l10n.translate('all_sources'), null),
+                      for (final s in sources) (s, s, null),
+                    ],
+                    onChanged: (s) => setState(() => _source = s),
+                  ),
                 ),
               ),
             ),
-          ),
-        if (visible.isEmpty && !_loading)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: DesktopEmptyState(
-              icon: Icons.newspaper_rounded,
-              message: _error ?? l10n.translate('no_results'),
-              action: _error == null
-                  ? null
-                  : DesktopPillButton(
-                      label: l10n.translate('retry'),
-                      icon: Icons.refresh_rounded,
-                      onPressed: refresh,
-                    ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: DesktopTokens.pagePadding,
-            ),
-            sliver: SliverLayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 16.0;
-                final columns = (constraints.crossAxisExtent / _minColumnWidth)
-                    .floor()
-                    .clamp(1, 3);
-                return SliverToBoxAdapter(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var c = 0; c < columns; c++) ...[
-                        if (c > 0) const SizedBox(width: gap),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              for (var i = c; i < visible.length; i += columns)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: gap),
-                                  child: _NewsCard(
-                                    key: ValueKey('news_${visible[i].id}'),
-                                    news: visible[i],
+          if (visible.isEmpty && !_loading)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: DesktopEmptyState(
+                icon: Icons.newspaper_rounded,
+                message: _error ?? l10n.translate('no_results'),
+                action: _error == null
+                    ? null
+                    : DesktopPillButton(
+                        label: l10n.translate('retry'),
+                        icon: Icons.refresh_rounded,
+                        onPressed: refresh,
+                      ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: DesktopTokens.pagePadding,
+              ),
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 16.0;
+                  final columns =
+                      (constraints.crossAxisExtent / _minColumnWidth)
+                          .floor()
+                          .clamp(1, 3);
+                  return SliverToBoxAdapter(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var c = 0; c < columns; c++) ...[
+                          if (c > 0) const SizedBox(width: gap),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                for (
+                                  var i = c;
+                                  i < visible.length;
+                                  i += columns
+                                )
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: gap),
+                                    child: _NewsCard(
+                                      key: ValueKey('news_${visible[i].id}'),
+                                      news: visible[i],
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
-                  ),
-                );
-              },
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        if (_loading)
+          if (_loading)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
           const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(28),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+            child: SizedBox(height: ScrollToTopViewport.clearance),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 40)),
-      ],
+        ],
+      ),
     );
   }
 

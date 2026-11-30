@@ -664,136 +664,149 @@ class _StackDetailPageState extends State<_StackDetailPage> {
               ? _StackNotice(_t('stack_unavailable'))
               : !_controller.canRead
               ? _StackPermission(_controller, _owner)
-              : MbPullToRefresh(
-                  onRefresh: _refresh,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 10,
-                            children: [
-                              if (_reading || busy)
-                                const LinearProgressIndicator(),
-                              if (unavailable)
-                                _StackNotice(
-                                  _t('stack_unavailable'),
-                                  retry: _refresh,
-                                )
-                              else if (_readError case final error?)
-                                _StackNotice(error, retry: _refresh),
-                              if (_statusError case final error?)
-                                _StackNotice(error, retry: _refresh),
-                              if (_controller.isDetailStale(_id) &&
-                                  detail != null)
-                                Text(_t('stack_stale')),
-                              if (showSummary)
-                                _metadata(stack, viewer, eligible),
-                              if ((eligible.isNotEmpty || _filter != null) &&
-                                  !_addingLibrary)
-                                _statusTags(eligible),
-                              if ((_coverageFailed || _coveragePending) &&
-                                  _libraryReadable &&
-                                  access != null &&
-                                  detail != null &&
-                                  canShow)
-                                _StackNotice(
-                                  _t(
-                                    _coveragePending
-                                        ? 'stack_bulk_refresh_pending'
-                                        : 'stack_library_coverage_failed',
-                                  ),
-                                  retry: _coverageReading.isEmpty
-                                      ? () => _refreshCoverage(access, detail)
-                                      : null,
-                                ),
-                              if (canShow)
-                                if (detail?.description case final text?)
-                                  if (text.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 10,
-                                      ),
-                                      child: LibraryNotePreview(data: text),
+              : ScrollToTopViewport(
+                  enabled: !_inSelection,
+                  child: MbPullToRefresh(
+                    onRefresh: _refresh,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 10,
+                              children: [
+                                if (_reading || busy)
+                                  const LinearProgressIndicator(),
+                                if (unavailable)
+                                  _StackNotice(
+                                    _t('stack_unavailable'),
+                                    retry: _refresh,
+                                  )
+                                else if (_readError case final error?)
+                                  _StackNotice(error, retry: _refresh),
+                                if (_statusError case final error?)
+                                  _StackNotice(error, retry: _refresh),
+                                if (_controller.isDetailStale(_id) &&
+                                    detail != null)
+                                  Text(_t('stack_stale')),
+                                if (showSummary)
+                                  _metadata(stack, viewer, eligible),
+                                if ((eligible.isNotEmpty || _filter != null) &&
+                                    !_addingLibrary)
+                                  _statusTags(eligible),
+                                if ((_coverageFailed || _coveragePending) &&
+                                    _libraryReadable &&
+                                    access != null &&
+                                    detail != null &&
+                                    canShow)
+                                  _StackNotice(
+                                    _t(
+                                      _coveragePending
+                                          ? 'stack_bulk_refresh_pending'
+                                          : 'stack_library_coverage_failed',
                                     ),
-                              if (showSummary &&
-                                  stack.spoiler &&
-                                  !_showSpoilers &&
-                                  _showRating(stack.rating.name))
-                                OutlinedButton(
-                                  onPressed: () {
-                                    setState(() => _showSpoilers = true);
-                                    if (access != null && detail != null) {
-                                      unawaited(
-                                        _refreshCoverage(access, detail),
-                                      );
-                                    }
-                                  },
-                                  child: Text(_t('stack_reveal_spoilers')),
-                                ),
-                              if (access != null && detail != null) ...[
-                                if (_inSelection)
-                                  _actionRow(
-                                    _selectionActions(
+                                    retry: _coverageReading.isEmpty
+                                        ? () => _refreshCoverage(access, detail)
+                                        : null,
+                                  ),
+                                if (canShow)
+                                  if (detail?.description case final text?)
+                                    if (text.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        child: LibraryNotePreview(data: text),
+                                      ),
+                                if (showSummary &&
+                                    stack.spoiler &&
+                                    !_showSpoilers &&
+                                    _showRating(stack.rating.name))
+                                  OutlinedButton(
+                                    onPressed: () {
+                                      setState(() => _showSpoilers = true);
+                                      if (access != null && detail != null) {
+                                        unawaited(
+                                          _refreshCoverage(access, detail),
+                                        );
+                                      }
+                                    },
+                                    child: Text(_t('stack_reveal_spoilers')),
+                                  ),
+                                if (access != null && detail != null) ...[
+                                  if (_inSelection)
+                                    _actionRow(
+                                      _selectionActions(
+                                        access,
+                                        detail,
+                                        selectable,
+                                        selected,
+                                        librarySelection ? canAdd : canEdit,
+                                      ),
+                                      sortable:
+                                          canShow && detail.entries.isNotEmpty,
+                                    )
+                                  else ...[
+                                    if (!_controller.canWrite)
+                                      _StackPermission(
+                                        _controller,
+                                        _owner,
+                                        write: true,
+                                      ),
+                                    if (!_owned && viewer != null)
+                                      _relationships(
+                                        access,
+                                        stack,
+                                        viewer,
+                                        busy,
+                                      ),
+                                    _detailActions(
                                       access,
                                       detail,
                                       selectable,
-                                      selected,
-                                      librarySelection ? canAdd : canEdit,
+                                      canEdit: canEdit,
+                                      canAdd: canAdd,
+                                      canShow: canShow,
                                     ),
-                                    sortable:
-                                        canShow && detail.entries.isNotEmpty,
-                                  )
-                                else ...[
-                                  if (!_controller.canWrite)
-                                    _StackPermission(
-                                      _controller,
-                                      _owner,
-                                      write: true,
-                                    ),
-                                  if (!_owned && viewer != null)
-                                    _relationships(access, stack, viewer, busy),
-                                  _detailActions(
-                                    access,
-                                    detail,
-                                    selectable,
-                                    canEdit: canEdit,
-                                    canAdd: canAdd,
-                                    canShow: canShow,
-                                  ),
+                                  ],
                                 ],
-                              ],
-                              if (detail != null && entries.isEmpty)
-                                Text(
-                                  _t(
-                                    !_showRating(stack.rating.name)
-                                        ? 'stack_series_hidden'
-                                        : !canShow
-                                        ? 'stack_spoilers'
-                                        : detail.entries.isEmpty
-                                        ? 'stack_empty_detail'
-                                        : 'no_results',
+                                if (detail != null && entries.isEmpty)
+                                  Text(
+                                    _t(
+                                      !_showRating(stack.rating.name)
+                                          ? 'stack_series_hidden'
+                                          : !canShow
+                                          ? 'stack_spoilers'
+                                          : detail.entries.isEmpty
+                                          ? 'stack_empty_detail'
+                                          : 'no_results',
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      if (entries.isNotEmpty)
-                        _grid(
-                          access!,
-                          entries,
-                          detail!.entries,
-                          selected,
-                          selectable,
-                          _addingLibrary ? canAdd : canEdit,
+                        if (entries.isNotEmpty)
+                          _grid(
+                            access!,
+                            entries,
+                            detail!.entries,
+                            selected,
+                            selectable,
+                            _addingLibrary ? canAdd : canEdit,
+                          ),
+                        const SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: ScrollToTopViewport.clearance,
+                          ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
         ),

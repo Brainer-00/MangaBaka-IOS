@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/database/database.dart';
@@ -284,47 +285,49 @@ class DesktopProfileScreenState extends State<DesktopProfileScreen>
   /// Everything but the overview: identity, standout picks, recent activity.
   /// With [inline] the overview is included too, after the identity card.
   Widget _mainColumn(LocalizationService l10n, {required bool inline}) {
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        DesktopTokens.pagePadding,
-        32,
-        // Beside the sidebar the gutter between the two is the sidebar's; on
-        // its own the column keeps the page's right gutter.
-        inline ? DesktopTokens.pagePadding : DesktopTokens.pagePadding * 0.75,
-        48,
+    return ScrollToTopViewport(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          DesktopTokens.pagePadding,
+          32,
+          // Beside the sidebar the gutter between the two is the sidebar's; on
+          // its own the column keeps the page's right gutter.
+          inline ? DesktopTokens.pagePadding : DesktopTokens.pagePadding * 0.75,
+          ScrollToTopViewport.clearance,
+        ),
+        children: [
+          _IdentityCard(
+            name: _displayName(l10n),
+            username: profile!.preferredUsername,
+            role: profile!.role,
+            avatarUrl: profile!.avatarUrl,
+            onLogout: _logout,
+          ),
+          if (inline) ...[
+            const SizedBox(height: DesktopTokens.sectionGap),
+            _overview(l10n, twoColumns: true),
+          ],
+          if (_highestRated != null || _mostReread != null) ...[
+            const SizedBox(height: DesktopTokens.sectionGap),
+            DesktopSectionTitle(title: l10n.translate('standout_picks')),
+            _standouts(l10n),
+          ],
+          const SizedBox(height: DesktopTokens.sectionGap),
+          _activity(
+            l10n.translate('recently_changed'),
+            recentlyChanged,
+            onNearEnd: fetchRecentlyChanged,
+            loading: isLoadingChanged && recentlyChanged.isEmpty,
+          ),
+          const SizedBox(height: DesktopTokens.sectionGap),
+          _activity(
+            l10n.translate('recently_added'),
+            recentlyAdded,
+            onNearEnd: fetchRecentlyAdded,
+            loading: isLoadingAdded && recentlyAdded.isEmpty,
+          ),
+        ],
       ),
-      children: [
-        _IdentityCard(
-          name: _displayName(l10n),
-          username: profile!.preferredUsername,
-          role: profile!.role,
-          avatarUrl: profile!.avatarUrl,
-          onLogout: _logout,
-        ),
-        if (inline) ...[
-          const SizedBox(height: DesktopTokens.sectionGap),
-          _overview(l10n, twoColumns: true),
-        ],
-        if (_highestRated != null || _mostReread != null) ...[
-          const SizedBox(height: DesktopTokens.sectionGap),
-          DesktopSectionTitle(title: l10n.translate('standout_picks')),
-          _standouts(l10n),
-        ],
-        const SizedBox(height: DesktopTokens.sectionGap),
-        _activity(
-          l10n.translate('recently_changed'),
-          recentlyChanged,
-          onNearEnd: fetchRecentlyChanged,
-          loading: isLoadingChanged && recentlyChanged.isEmpty,
-        ),
-        const SizedBox(height: DesktopTokens.sectionGap),
-        _activity(
-          l10n.translate('recently_added'),
-          recentlyAdded,
-          onNearEnd: fetchRecentlyAdded,
-          loading: isLoadingAdded && recentlyAdded.isEmpty,
-        ),
-      ],
     );
   }
 

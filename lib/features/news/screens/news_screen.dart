@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/features/news/models/news.dart';
@@ -33,7 +34,6 @@ class _NewsScreenState extends State<NewsScreen> {
   bool _isBackgroundRefresh = false;
   int _currentPage = 1;
   String? _error;
-  bool _showBackToTop = false;
 
   @override
   void initState() {
@@ -133,7 +133,6 @@ class _NewsScreenState extends State<NewsScreen> {
 
   void _onScroll() {
     _checkPaginationTrigger();
-    _checkBackToTopVisibility();
   }
 
   void _checkPaginationTrigger() {
@@ -146,13 +145,6 @@ class _NewsScreenState extends State<NewsScreen> {
         'Scroll reached bottom, fetching more news (page $_currentPage)',
       );
       _fetchNews(initial: false);
-    }
-  }
-
-  void _checkBackToTopVisibility() {
-    final shouldShow = _scrollController.offset > 500;
-    if (shouldShow != _showBackToTop) {
-      setState(() => _showBackToTop = shouldShow);
     }
   }
 
@@ -192,7 +184,6 @@ class _NewsScreenState extends State<NewsScreen> {
               maxWidth: isGrid ? double.infinity : 800,
             ),
           ),
-          floatingActionButton: _buildBackToTopFab(l10n),
         );
       },
     );
@@ -257,9 +248,12 @@ class _NewsScreenState extends State<NewsScreen> {
       );
     }
 
-    return MbPullToRefresh(
-      onRefresh: _onRefresh,
-      child: isGrid ? _buildGridView() : _buildListView(),
+    return ScrollToTopViewport(
+      controller: _scrollController,
+      child: MbPullToRefresh(
+        onRefresh: _onRefresh,
+        child: isGrid ? _buildGridView() : _buildListView(),
+      ),
     );
   }
 
@@ -268,7 +262,12 @@ class _NewsScreenState extends State<NewsScreen> {
     return SingleChildScrollView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+      padding: const EdgeInsets.fromLTRB(
+        12,
+        8,
+        12,
+        ScrollToTopViewport.clearance,
+      ),
       child: Column(
         children: [
           Row(
@@ -321,6 +320,7 @@ class _NewsScreenState extends State<NewsScreen> {
     return ListView.builder(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: ScrollToTopViewport.clearance),
       itemCount: _newsList.length + (_isLoading ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _newsList.length) {
@@ -344,25 +344,6 @@ class _NewsScreenState extends State<NewsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget? _buildBackToTopFab(LocalizationService l10n) {
-    if (!_showBackToTop) return null;
-    return WidgetUtils.tooltip(
-      message: l10n.translate('back_to_top'),
-      child: FloatingActionButton(
-        onPressed: () {
-          _scrollController.animateTo(
-            0,
-            duration: AppConstants.mediumAnimationDuration,
-            curve: Curves.easeInOut,
-          );
-        },
-        backgroundColor: context.colors.accent,
-        foregroundColor: context.colors.onAccent,
-        child: Icon(Icons.arrow_upward, color: context.colors.onAccent),
-      ),
     );
   }
 }

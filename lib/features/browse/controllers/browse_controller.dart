@@ -24,7 +24,6 @@ class BrowseController extends ChangeNotifier {
   static final _logger = LoggingService.logger;
 
   /// Scroll offset past which the back-to-top button appears.
-  static const double _backToTopOffset = 500;
 
   final BrowseSearchGateway _gateway;
   final BarcodeSearch _barcode;
@@ -33,11 +32,9 @@ class BrowseController extends ChangeNotifier {
   final ScrollController scrollController = ScrollController();
   final TextEditingController searchController = TextEditingController();
 
-  BrowseController({
-    BrowseSearchGateway? gateway,
-    BarcodeSearch? barcodeSearch,
-  }) : _gateway = gateway ?? BrowseSearchGateway(),
-       _barcode = barcodeSearch ?? BarcodeSearch() {
+  BrowseController({BrowseSearchGateway? gateway, BarcodeSearch? barcodeSearch})
+    : _gateway = gateway ?? BrowseSearchGateway(),
+      _barcode = barcodeSearch ?? BarcodeSearch() {
     scrollController.addListener(_onScroll);
   }
 
@@ -83,9 +80,6 @@ class BrowseController extends ChangeNotifier {
       _error != null ||
       searchResults.isNotEmpty;
 
-  bool _showBackToTop = false;
-  bool get showBackToTop => _showBackToTop;
-
   bool get _hasSearchContext =>
       _currentSearchQuery.isNotEmpty || _currentFilters.toMap().isNotEmpty;
 
@@ -113,30 +107,12 @@ class BrowseController extends ChangeNotifier {
             AppConstants.scrollThresholdPx;
 
     if (isNearEnd && _results.hasMore && !_isLoadingMore && _hasSearchContext) {
-      _logger.fine(
-        'Near end of scroll, loading more search results',
-      );
+      _logger.fine('Near end of scroll, loading more search results');
       loadMoreResults();
     }
-
-    final showBackToTop =
-        scrollController.offset > _backToTopOffset;
-
-    if (showBackToTop == _showBackToTop) return;
-
-    _showBackToTop = showBackToTop;
-    notifyListeners();
   }
 
   void checkScroll() => _onScroll();
-
-  void scrollToTop() {
-    scrollController.animateTo(
-      0,
-      duration: AppConstants.mediumAnimationDuration,
-      curve: Curves.easeInOut,
-    );
-  }
 
   // ─── Search context ──────────────────────────────────────────────────────
 
@@ -156,9 +132,7 @@ class BrowseController extends ChangeNotifier {
   void setType(BrowseType type) {
     if (_currentType == type) return;
 
-    _logger.info(
-      'Switching browse type to: $type',
-    );
+    _logger.info('Switching browse type to: $type');
 
     _currentType = type;
 
@@ -173,8 +147,7 @@ class BrowseController extends ChangeNotifier {
   void updateSearchQuery(String text) {
     _currentSearchQuery = text;
 
-    if (text.isEmpty &&
-        _currentFilters.toMap().isEmpty) {
+    if (text.isEmpty && _currentFilters.toMap().isEmpty) {
       resetSearchState();
     }
   }
@@ -196,31 +169,19 @@ class BrowseController extends ChangeNotifier {
   }
 
   void startTagSearch(List<String> tagIds) {
-    _logger.info(
-      'Starting tag-based search',
-    );
+    _logger.info('Starting tag-based search');
 
-    _startFilteredSearch(
-      SearchFilters(tag: tagIds),
-    );
+    _startFilteredSearch(SearchFilters(tag: tagIds));
   }
 
   void startGenreSearch(String genre) {
-    _logger.info(
-      'Starting genre-based search',
-    );
+    _logger.info('Starting genre-based search');
 
-    _startFilteredSearch(
-      SearchFilters(genre: [genre]),
-    );
+    _startFilteredSearch(SearchFilters(genre: [genre]));
   }
 
-  void startSearchWithFilters(
-    SearchFilters filters,
-  ) {
-    _logger.info(
-      'Starting filtered search',
-    );
+  void startSearchWithFilters(SearchFilters filters) {
+    _logger.info('Starting filtered search');
 
     _startFilteredSearch(filters);
   }
@@ -228,9 +189,7 @@ class BrowseController extends ChangeNotifier {
   /// Replaces the whole search context with [filters] and runs it. The text
   /// query is cleared: these entry points come from tapping a chip elsewhere
   /// in the app, where a leftover query would silently narrow the results.
-  void _startFilteredSearch(
-    SearchFilters filters,
-  ) {
+  void _startFilteredSearch(SearchFilters filters) {
     searchController.clear();
     _currentSearchQuery = '';
     _currentType = BrowseType.series;
@@ -242,19 +201,14 @@ class BrowseController extends ChangeNotifier {
   // ─── Fetching ────────────────────────────────────────────────────────────
 
   Future<void> searchSeries() async {
-    if (_currentSearchQuery.trim().isEmpty &&
-        _currentFilters.toMap().isEmpty) {
-      _logger.fine(
-        'Search query and filters are empty, skipping search',
-      );
+    if (_currentSearchQuery.trim().isEmpty && _currentFilters.toMap().isEmpty) {
+      _logger.fine('Search query and filters are empty, skipping search');
 
       resetSearchState();
       return;
     }
 
-    _logger.info(
-      'Starting new search for $_currentType',
-    );
+    _logger.info('Starting new search for $_currentType');
 
     _requestGeneration++;
     _isLoading = true;
@@ -271,15 +225,11 @@ class BrowseController extends ChangeNotifier {
     // _isLoading guards against the initial page still being in flight: an
     // empty list has maxScrollExtent 0, which counts as "near end", so the
     // scroll listener could otherwise fire page 2 concurrently with page 1.
-    if (_isLoading ||
-        _isLoadingMore ||
-        !_results.hasMore) {
+    if (_isLoading || _isLoadingMore || !_results.hasMore) {
       return;
     }
 
-    _logger.info(
-      'Loading more search results, page: ${_results.page + 1}',
-    );
+    _logger.info('Loading more search results, page: ${_results.page + 1}');
 
     _isLoadingMore = true;
     notifyListeners();
@@ -299,8 +249,7 @@ class BrowseController extends ChangeNotifier {
             query: _currentSearchQuery,
             page: _results.page,
             filters: _currentFilters,
-            alreadyLoaded:
-                _results.loadedCount(BrowseType.series),
+            alreadyLoaded: _results.loadedCount(BrowseType.series),
           );
 
           if (_isStale(generation, 'series')) return;
@@ -312,8 +261,7 @@ class BrowseController extends ChangeNotifier {
             query: _currentSearchQuery,
             page: _results.page,
             filters: _currentFilters,
-            alreadyLoaded:
-                _results.loadedCount(BrowseType.publishers),
+            alreadyLoaded: _results.loadedCount(BrowseType.publishers),
           );
 
           if (_isStale(generation, 'publisher')) return;
@@ -359,17 +307,12 @@ class BrowseController extends ChangeNotifier {
     }
   }
 
-  bool _isStale(
-    int generation,
-    String label,
-  ) {
+  bool _isStale(int generation, String label) {
     if (generation == _requestGeneration) {
       return false;
     }
 
-    _logger.fine(
-      'Discarding stale $label results for superseded search',
-    );
+    _logger.fine('Discarding stale $label results for superseded search');
 
     return true;
   }
@@ -384,23 +327,18 @@ class BrowseController extends ChangeNotifier {
     // no way to ask for the next one; re-check once it has been laid out.
     if (!_results.hasMore) return;
 
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => checkScroll(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => checkScroll());
   }
 
   // ─── Barcode ─────────────────────────────────────────────────────────────
 
-  static double generateRandomSeed() =>
-      Random().nextDouble();
+  static double generateRandomSeed() => Random().nextDouble();
 
   /// Looks a scanned ISBN up and searches for the title it resolves to.
   ///
   /// Returns null on success, or a localisation key naming what went wrong —
   /// the caller shows it, since only the UI knows how.
-  Future<String?> handleBarcodeScan(
-    String isbn,
-  ) async {
+  Future<String?> handleBarcodeScan(String isbn) async {
     if (isbn.isEmpty) return null;
 
     _isLoading = true;
@@ -408,10 +346,7 @@ class BrowseController extends ChangeNotifier {
 
     notifyListeners();
 
-    final failure = await _barcode.run(
-      isbn,
-      search: _searchFor,
-    );
+    final failure = await _barcode.run(isbn, search: _searchFor);
 
     if (failure == null) {
       return null;
@@ -428,9 +363,7 @@ class BrowseController extends ChangeNotifier {
   }
 
   /// Runs [title] as a search, returning whether it matched anything.
-  Future<bool> _searchFor(
-    String title,
-  ) async {
+  Future<bool> _searchFor(String title) async {
     searchController.text = title;
     _currentSearchQuery = title;
 

@@ -20,6 +20,9 @@ class HomeRail extends StatelessWidget {
   final String title;
   final List<Series> series;
   final bool loading;
+  final bool failed;
+  final bool showWhenEmpty;
+  final String? subtitle;
   final double coverWidth;
 
   /// Optional trailing arrow on the section header (e.g. "see the full list").
@@ -37,6 +40,9 @@ class HomeRail extends StatelessWidget {
     required this.title,
     required this.series,
     this.loading = false,
+    this.failed = false,
+    this.showWhenEmpty = false,
+    this.subtitle,
     this.coverWidth = 118,
     this.onViewAll,
     this.showHeader = true,
@@ -45,7 +51,9 @@ class HomeRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // A rail that resolved to nothing is dropped rather than shown empty.
-    if (!loading && series.isEmpty) return const SizedBox.shrink();
+    if (!loading && !failed && !showWhenEmpty && series.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     final itemCount = loading ? _skeletonCount : series.length;
     final scaler = MediaQuery.textScalerOf(context);
@@ -56,27 +64,51 @@ class HomeRail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showHeader) MbSectionHeader(title: title, onAction: onViewAll),
-        SizedBox(
-          height:
-              coverWidth * 1.5 + 62 + metadataGrowth.clamp(0, double.infinity),
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.horizontalPadding,
+        if (subtitle != null || failed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.horizontalPadding,
+              0,
+              AppConstants.horizontalPadding,
+              12,
             ),
-            itemCount: itemCount,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, i) {
-              if (loading) {
-                return _RailSkeleton(width: coverWidth);
-              }
-              return MbEntrance(
-                index: i,
-                child: _RailCard(series: series[i], width: coverWidth),
-              );
-            },
+            child: Text(
+              [
+                ?subtitle,
+                if (failed)
+                  LocalizationService().translate(
+                    series.isEmpty
+                        ? 'failed_to_load'
+                        : 'home_showing_saved_results',
+                  ),
+              ].join('\n'),
+              style: TextStyle(color: context.colors.textMuted),
+            ),
           ),
-        ),
+        if (itemCount > 0)
+          SizedBox(
+            height:
+                coverWidth * 1.5 +
+                62 +
+                metadataGrowth.clamp(0, double.infinity),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.horizontalPadding,
+              ),
+              itemCount: itemCount,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, i) {
+                if (loading) {
+                  return _RailSkeleton(width: coverWidth);
+                }
+                return MbEntrance(
+                  index: i,
+                  child: _RailCard(series: series[i], width: coverWidth),
+                );
+              },
+            ),
+          ),
         const SizedBox(height: 24),
       ],
     );

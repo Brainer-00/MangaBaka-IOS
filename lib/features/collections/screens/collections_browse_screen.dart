@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -399,43 +400,51 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
 
   Widget _publisherPicker(LocalizationService l10n) {
     final colors = context.colors;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        TextField(
-          controller: _query,
-          onChanged: _onQueryChanged,
-          textInputAction: TextInputAction.search,
-          style: AppTypography.sans(color: colors.text),
-          decoration: InputDecoration(
-            hintText: l10n.translate('search_publishers_hint'),
-            suffixIcon: _searching
-                ? Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.accentOn(
-                          colors.surfaceRaised,
-                          minimum: 3,
+    return ScrollToTopViewport(
+      child: ListView(
+        key: const PageStorageKey('collection-publishers'),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        children: [
+          TextField(
+            controller: _query,
+            onChanged: _onQueryChanged,
+            textInputAction: TextInputAction.search,
+            style: AppTypography.sans(color: colors.text),
+            decoration: InputDecoration(
+              hintText: l10n.translate('search_publishers_hint'),
+              suffixIcon: _searching
+                  ? Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colors.accentOn(
+                            colors.surfaceRaised,
+                            minimum: 3,
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : null,
+                    )
+                  : null,
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        if (_matches.isEmpty && _query.text.trim().isEmpty)
-          _hint(l10n.translate('collections_pick_publisher'))
-        else if (_matches.isEmpty && !_searching)
-          _hint(l10n.translate('no_results'))
-        else
-          for (final p in _matches)
-            _PublisherRow(publisher: p, onTap: () => _choosePublisher(p)),
-      ],
+          const SizedBox(height: 16),
+          if (_matches.isEmpty && _query.text.trim().isEmpty)
+            _hint(l10n.translate('collections_pick_publisher'))
+          else if (_matches.isEmpty && !_searching)
+            _hint(l10n.translate('no_results'))
+          else
+            for (final p in _matches)
+              _PublisherRow(publisher: p, onTap: () => _choosePublisher(p)),
+        ],
+      ),
     );
   }
 
@@ -624,27 +633,35 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
       ],
     );
 
-    return ListView.builder(
+    return ScrollToTopViewport(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      // Header, the collections, then one footer item for the loading, retry
-      // and empty states.
-      itemCount: shown.length + 2,
-      itemBuilder: (context, index) {
-        if (index == 0) return header;
-        if (index <= shown.length) {
-          final c = shown[index - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: CollectionCard(
-              collection: c,
-              showPublisher: false,
-              onTap: () => _openCollection(c),
-            ),
-          );
-        }
-        return _listFooter(l10n, shown.isEmpty);
-      },
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        // Header, the collections, then one footer item for the loading, retry
+        // and empty states.
+        itemCount: shown.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) return header;
+          if (index <= shown.length) {
+            final c = shown[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: CollectionCard(
+                collection: c,
+                showPublisher: false,
+                onTap: () => _openCollection(c),
+              ),
+            );
+          }
+          return _listFooter(l10n, shown.isEmpty);
+        },
+      ),
     );
   }
 
@@ -686,32 +703,40 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
     if (editions == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        if (_publisher == null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.translate('editions_pick_publisher'),
-              style: AppTypography.sans(
-                color: MbPalette.ensureContrast(
-                  colors.textMuted,
-                  colors.background,
-                  minimum: 4.5,
+    return ScrollToTopViewport(
+      child: ListView(
+        key: const PageStorageKey('collection-editions'),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        children: [
+          if (_publisher == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                l10n.translate('editions_pick_publisher'),
+                style: AppTypography.sans(
+                  color: MbPalette.ensureContrast(
+                    colors.textMuted,
+                    colors.background,
+                    minimum: 4.5,
+                  ),
+                  fontSize: 13.5,
+                  height: 1.4,
                 ),
-                fontSize: 13.5,
-                height: 1.4,
               ),
             ),
-          ),
-        for (final e in editions)
-          _EditionRow(
-            edition: e,
-            selected: _editionFilter == e.name,
-            onTap: _publisher == null ? null : () => _pickEdition(e),
-          ),
-      ],
+          for (final e in editions)
+            _EditionRow(
+              edition: e,
+              selected: _editionFilter == e.name,
+              onTap: _publisher == null ? null : () => _pickEdition(e),
+            ),
+        ],
+      ),
     );
   }
 

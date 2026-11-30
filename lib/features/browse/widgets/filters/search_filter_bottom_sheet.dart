@@ -47,7 +47,9 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   final List<String> _statuses = filterPublicationStatuses;
 
   Map<String, String> _getSortOptions(LocalizationService l10n) =>
-      widget.filterContext == SearchFilterContext.recommendations
+      widget.filterContext == SearchFilterContext.topIn
+      ? topInSortOptions(l10n)
+      : widget.filterContext == SearchFilterContext.recommendations
       ? recommendationSortOptions(l10n)
       : searchSortOptions(
           l10n,

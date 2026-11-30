@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/statistics_data_mixin.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/standout_pick_card.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/statistic_card.dart';
@@ -70,98 +71,105 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                       ),
                     ),
                   )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.translate('reading_stats').toUpperCase(),
-                          style: AppTypography.display(
-                            color: context.colors.text,
-                            fontSize: 20,
-                            letterSpacing: -0.5,
+                : ScrollToTopViewport(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(
+                        16,
+                        16,
+                        16,
+                        ScrollToTopViewport.clearance,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.translate('reading_stats').toUpperCase(),
+                            style: AppTypography.display(
+                              color: context.colors.text,
+                              fontSize: 20,
+                              letterSpacing: -0.5,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        _buildStatRow([
-                          _StatData(
-                            Icons.book,
-                            l10n.translate('total_series'),
-                            '$totalSeries',
-                          ),
-                          _StatData(
-                            Icons.article,
-                            l10n.translate('chapters_read'),
-                            '$chaptersRead',
-                          ),
-                        ]),
-                        const SizedBox(height: 16),
-                        _buildStatRow([
-                          _StatData(
-                            Icons.library_books,
-                            l10n.translate('volumes_read'),
-                            '$volumesRead',
-                          ),
-                          _StatData(
-                            Icons.check_circle,
-                            l10n.translate('completion'),
-                            '${completionRate.toStringAsFixed(1)}%',
-                          ),
-                        ]),
-                        const SizedBox(height: 16),
-                        _buildStatRow([
-                          _StatData(
-                            Icons.replay,
-                            l10n.translate('total_rereads'),
-                            '$totalRereads',
-                          ),
-                          _StatData(
-                            Icons.star,
-                            l10n.translate('mean_score'),
-                            meanScore.toStringAsFixed(1),
-                          ),
-                        ]),
-                        const SizedBox(height: 16),
-                        _buildStatRow([
-                          _StatData(
-                            Icons.flag,
-                            l10n.translate('finish_rate'),
-                            '${finishRate.toStringAsFixed(1)}%',
-                          ),
-                        ]),
-                        const SizedBox(height: 32),
-                        Text(
-                          l10n.translate('standout_picks').toUpperCase(),
-                          style: AppTypography.display(
-                            color: context.colors.text,
-                            fontSize: 20,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (highestRated?.series != null)
-                          StandoutPickCard(
-                            icon: Icons.star_rounded,
-                            label: l10n.translate('highest_rated'),
-                            title: highestRated!.series!.title,
-                            value:
-                                '${l10n.translate('score')}: ${highestRated!.entry.rating ?? 0}',
-                            onTap: () => _openSeriesDetail(highestRated!),
-                          ),
-                        if (mostReread?.series != null) ...[
                           const SizedBox(height: 16),
-                          StandoutPickCard(
-                            icon: Icons.replay_rounded,
-                            label: l10n.translate('most_reread'),
-                            title: mostReread!.series!.title,
-                            value:
-                                '${mostReread!.entry.numberOfRereads} ${l10n.translate('rereads')}',
-                            onTap: () => _openSeriesDetail(mostReread!),
+                          _buildStatRow([
+                            _StatData(
+                              Icons.book,
+                              l10n.translate('total_series'),
+                              '$totalSeries',
+                            ),
+                            _StatData(
+                              Icons.article,
+                              l10n.translate('chapters_read'),
+                              '$chaptersRead',
+                            ),
+                          ]),
+                          const SizedBox(height: 16),
+                          _buildStatRow([
+                            _StatData(
+                              Icons.library_books,
+                              l10n.translate('volumes_read'),
+                              '$volumesRead',
+                            ),
+                            _StatData(
+                              Icons.check_circle,
+                              l10n.translate('completion'),
+                              '${completionRate.toStringAsFixed(1)}%',
+                            ),
+                          ]),
+                          const SizedBox(height: 16),
+                          _buildStatRow([
+                            _StatData(
+                              Icons.replay,
+                              l10n.translate('total_rereads'),
+                              '$totalRereads',
+                            ),
+                            _StatData(
+                              Icons.star,
+                              l10n.translate('mean_score'),
+                              meanScore.toStringAsFixed(1),
+                            ),
+                          ]),
+                          const SizedBox(height: 16),
+                          _buildStatRow([
+                            _StatData(
+                              Icons.flag,
+                              l10n.translate('finish_rate'),
+                              '${finishRate.toStringAsFixed(1)}%',
+                            ),
+                          ]),
+                          const SizedBox(height: 32),
+                          Text(
+                            l10n.translate('standout_picks').toUpperCase(),
+                            style: AppTypography.display(
+                              color: context.colors.text,
+                              fontSize: 20,
+                              letterSpacing: -0.5,
+                            ),
                           ),
+                          const SizedBox(height: 16),
+                          if (highestRated?.series != null)
+                            StandoutPickCard(
+                              icon: Icons.star_rounded,
+                              label: l10n.translate('highest_rated'),
+                              title: highestRated!.series!.title,
+                              value:
+                                  '${l10n.translate('score')}: ${highestRated!.entry.rating ?? 0}',
+                              onTap: () => _openSeriesDetail(highestRated!),
+                            ),
+                          if (mostReread?.series != null) ...[
+                            const SizedBox(height: 16),
+                            StandoutPickCard(
+                              icon: Icons.replay_rounded,
+                              label: l10n.translate('most_reread'),
+                              title: mostReread!.series!.title,
+                              value:
+                                  '${mostReread!.entry.numberOfRereads} ${l10n.translate('rereads')}',
+                              onTap: () => _openSeriesDetail(mostReread!),
+                            ),
+                          ],
+                          const SizedBox(height: 32),
                         ],
-                        const SizedBox(height: 32),
-                      ],
+                      ),
                     ),
                   ),
           ),

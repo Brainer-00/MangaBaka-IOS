@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
@@ -196,30 +197,37 @@ class _ProfileScreenState extends State<ProfileScreen> with ProfileDataMixin {
       );
     }
 
-    return MbPullToRefresh(
-      onRefresh: bootstrap,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 16),
-            ProfileStatisticsSection(
-              totalSeries: totalSeries,
-              chaptersRead: chaptersRead,
-              volumesRead: volumesRead,
-              meanScore: meanScore,
-            ),
-            const SizedBox(height: 24),
-            ProfileSnapshotSection(
-              recentlyChanged: recentlyChanged,
-              hasMoreChanged: hasMoreChanged,
-              onFetchMoreChanged: () => fetchRecentlyChanged(),
-              recentlyAdded: recentlyAdded,
-              hasMoreAdded: hasMoreAdded,
-              onFetchMoreAdded: () => fetchRecentlyAdded(),
-            ),
-          ],
+    return ScrollToTopViewport(
+      child: MbPullToRefresh(
+        onRefresh: bootstrap,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            ScrollToTopViewport.clearance,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 16),
+              ProfileStatisticsSection(
+                totalSeries: totalSeries,
+                chaptersRead: chaptersRead,
+                volumesRead: volumesRead,
+                meanScore: meanScore,
+              ),
+              const SizedBox(height: 24),
+              ProfileSnapshotSection(
+                recentlyChanged: recentlyChanged,
+                hasMoreChanged: hasMoreChanged,
+                onFetchMoreChanged: () => fetchRecentlyChanged(),
+                recentlyAdded: recentlyAdded,
+                hasMoreAdded: hasMoreAdded,
+                onFetchMoreAdded: () => fetchRecentlyAdded(),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -13,6 +13,7 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 class HomeTrendingSection extends StatelessWidget {
   final List<Series> series;
   final bool loading;
+  final bool failed;
 
   /// API `type` value, or null for every type.
   final String? selectedType;
@@ -28,6 +29,7 @@ class HomeTrendingSection extends StatelessWidget {
     super.key,
     required this.series,
     required this.loading,
+    this.failed = false,
     required this.selectedType,
     required this.window,
     required this.onTypeChanged,
@@ -98,6 +100,7 @@ class HomeTrendingSection extends StatelessWidget {
           showHeader: false,
           series: series,
           loading: loading,
+          failed: failed,
         ),
       ],
     );

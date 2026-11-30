@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -176,13 +177,15 @@ void main() {
       visibleIds,
     );
     expect(scroll.position.pixels, before);
-    final fab = tester.widget<FloatingActionButton>(
-      find.byType(FloatingActionButton),
+    final arrow = find.descendant(
+      of: find.byType(ScrollToTopAction),
+      matching: find.byIcon(Icons.arrow_upward_rounded),
     );
-    expect(fab.backgroundColor, palette.value.accent);
+    final icon = tester.widget<Icon>(arrow);
+    expect(icon.color, palette.value.text);
     expect(
-      MbPalette.contrastRatio(fab.foregroundColor!, fab.backgroundColor!),
-      greaterThanOrEqualTo(4.5),
+      MbPalette.contrastRatio(icon.color!, palette.value.background),
+      greaterThanOrEqualTo(3),
     );
     expect(tester.takeException(), isNull);
   });

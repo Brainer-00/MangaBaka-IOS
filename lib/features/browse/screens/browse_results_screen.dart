@@ -66,7 +66,6 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
   late double _currentRandomSeed;
 
   String? _error;
-  bool _showBackToTop = false;
 
   @override
   void initState() {
@@ -98,13 +97,6 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
         'Near end of scroll in results, loading page: ${_currentPage + 1}',
       );
       _fetchResults(initial: false);
-    }
-
-    final showBackToTop = _scrollController.offset > 500;
-    if (showBackToTop != _showBackToTop) {
-      setState(() {
-        _showBackToTop = showBackToTop;
-      });
     }
   }
 
@@ -228,14 +220,6 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
     );
   }
 
-  void _scrollToTop() {
-    _scrollController.animateTo(
-      0,
-      duration: AppConstants.mediumAnimationDuration,
-      curve: Curves.easeInOut,
-    );
-  }
-
   /// Computes the app-bar title text from the screen's parameters.
   String _buildTitleText() {
     final l10n = LocalizationService();
@@ -318,16 +302,6 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
               );
             },
           ),
-          floatingActionButton: _showBackToTop
-              ? FloatingActionButton(
-                  onPressed: _scrollToTop,
-                  backgroundColor: context.colors.accent,
-                  child: Icon(
-                    Icons.arrow_upward,
-                    color: context.colors.onAccent,
-                  ),
-                )
-              : null,
         );
       },
     );

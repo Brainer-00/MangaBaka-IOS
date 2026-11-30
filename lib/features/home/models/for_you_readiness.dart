@@ -17,6 +17,9 @@ class ForYouReadiness {
 
   factory ForYouReadiness.fromJson(Map<String, dynamic> json) {
     final data = (json['data'] as Map?)?.cast<String, dynamic>() ?? json;
+    if (data['cold_start'] is! bool || data['profile_stale'] is! bool) {
+      throw const FormatException('Invalid For You readiness');
+    }
     return ForYouReadiness(
       coldStart: data['cold_start'] == true,
       profileStale: data['profile_stale'] == true,

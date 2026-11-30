@@ -1,6 +1,7 @@
 import '../../support/library_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_status_widgets.dart';
@@ -196,39 +197,42 @@ void main() {
     expect(mockSearchService.wasCalled, isTrue);
   });
 
-  testWidgets('BrowseResultsScreen shows back to top button after scrolling', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.reset());
+  testWidgets(
+    'BrowseResultsScreen shows the shared center arrow after scrolling',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.reset());
 
-    mockSearchService.response = List.generate(
-      20,
-      (i) => Series.fromJson({'id': '$i', 'title': 'Result $i'}),
-    );
+      mockSearchService.response = List.generate(
+        20,
+        (i) => Series.fromJson({'id': '$i', 'title': 'Result $i'}),
+      );
 
-    await tester.pumpWidget(createWidgetUnderTest());
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(createWidgetUnderTest());
+      await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.arrow_upward), findsNothing);
+      final arrow = find.byType(ScrollToTopAction);
+      expect(arrow, findsNothing);
 
-    final scrollableFinder = find.byType(Scrollable);
-    await tester.runAsync(() async {
-      await tester.fling(scrollableFinder, const Offset(0, -1000), 1000);
-    });
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+      final scrollableFinder = find.byType(Scrollable);
+      await tester.runAsync(() async {
+        await tester.fling(scrollableFinder, const Offset(0, -1000), 1000);
+      });
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(arrow, findsOneWidget);
+      expect(tester.getCenter(arrow).dx, 200);
 
-    await tester.runAsync(() async {
-      await tester.tap(find.byType(FloatingActionButton));
-    });
-    await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(arrow);
+      });
+      await tester.pumpAndSettle();
 
-    final ScrollableState scrollable = tester.state(find.byType(Scrollable));
-    expect(scrollable.position.pixels, 0.0);
-  });
+      final ScrollableState scrollable = tester.state(find.byType(Scrollable));
+      expect(scrollable.position.pixels, 0.0);
+    },
+  );
 }

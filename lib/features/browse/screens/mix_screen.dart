@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
@@ -150,27 +151,29 @@ class _MixScreenState extends State<MixScreen> {
   Widget _buildPortrait(LocalizationService l10n) {
     return Scaffold(
       backgroundColor: context.colors.background,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            backgroundColor: context.colors.background,
-            surfaceTintColor: Colors.transparent,
-            leading: _backButton(),
-            title: _title(l10n),
-            centerTitle: true,
-            pinned: true,
-            actions: _actions(),
-          ),
-          SliverToBoxAdapter(child: _seedSection(l10n)),
-          SliverToBoxAdapter(child: _optionsSection(l10n)),
-          if (_controller.dna.isNotEmpty)
-            SliverToBoxAdapter(child: _dnaSection(l10n)),
-          if (_showResultsHeader)
-            SliverToBoxAdapter(child: _resultsHeader(l10n)),
-          _resultsSliver(l10n),
-          // Clears the bottom navigation bar.
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
-        ],
+      body: ScrollToTopViewport(
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              backgroundColor: context.colors.background,
+              surfaceTintColor: Colors.transparent,
+              leading: _backButton(),
+              title: _title(l10n),
+              centerTitle: true,
+              pinned: true,
+              actions: _actions(),
+            ),
+            SliverToBoxAdapter(child: _seedSection(l10n)),
+            SliverToBoxAdapter(child: _optionsSection(l10n)),
+            if (_controller.dna.isNotEmpty)
+              SliverToBoxAdapter(child: _dnaSection(l10n)),
+            if (_showResultsHeader)
+              SliverToBoxAdapter(child: _resultsHeader(l10n)),
+            _resultsSliver(l10n),
+            // Clears the bottom navigation bar.
+            const SliverToBoxAdapter(child: SizedBox(height: 80)),
+          ],
+        ),
       ),
     );
   }
@@ -213,13 +216,17 @@ class _MixScreenState extends State<MixScreen> {
           ),
           VerticalDivider(width: 1, thickness: 1, color: context.colors.border),
           Expanded(
-            child: CustomScrollView(
-              slivers: [
-                if (_showResultsHeader)
-                  SliverToBoxAdapter(child: _resultsHeader(l10n)),
-                _resultsSliver(l10n),
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
-              ],
+            child: ScrollToTopViewport(
+              child: CustomScrollView(
+                slivers: [
+                  if (_showResultsHeader)
+                    SliverToBoxAdapter(child: _resultsHeader(l10n)),
+                  _resultsSliver(l10n),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: ScrollToTopViewport.clearance),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

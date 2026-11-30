@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
@@ -36,42 +37,46 @@ class LibraryGridList extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
 
-    return MbPullToRefresh(
-      onRefresh: onRefresh,
-      child: items.isEmpty
-          ? CustomScrollView(
-              controller: scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 48,
-                          color: context.colors.textMuted,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          l10n.translate('no_results'),
-                          style: AppTypography.sans(
-                            color: MbPalette.ensureContrast(
-                              context.colors.textMuted,
-                              context.colors.background,
-                              minimum: 4.5,
-                            ),
-                            fontSize: 16,
+    return ScrollToTopViewport(
+      controller: scrollController,
+      enabled: items.isNotEmpty,
+      child: MbPullToRefresh(
+        onRefresh: onRefresh,
+        child: items.isEmpty
+            ? CustomScrollView(
+                controller: scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 48,
+                            color: context.colors.textMuted,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.translate('no_results'),
+                            style: AppTypography.sans(
+                              color: MbPalette.ensureContrast(
+                                context.colors.textMuted,
+                                context.colors.background,
+                                minimum: 4.5,
+                              ),
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )
-          : _buildList(context),
+                ],
+              )
+            : _buildList(context),
+      ),
     );
   }
 
@@ -121,7 +126,12 @@ class LibraryGridList extends StatelessWidget {
               return DynamicRowHeightGrid(
                 controller: scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  ScrollToTopViewport.clearance,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -140,7 +150,12 @@ class LibraryGridList extends StatelessWidget {
             return GridView.builder(
               controller: scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                ScrollToTopViewport.clearance,
+              ),
               gridDelegate: columns > 0
                   ? SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
@@ -193,7 +208,12 @@ class LibraryGridList extends StatelessWidget {
         final list = ListView.builder(
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(
+            12,
+            0,
+            12,
+            ScrollToTopViewport.clearance,
+          ),
           itemCount: items.length,
           itemBuilder: (context, index) => MbEntrance(
             index: index,

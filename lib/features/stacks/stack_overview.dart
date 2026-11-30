@@ -95,29 +95,35 @@ class StackOverviewState extends State<StackOverview> {
         return Center(child: Text(_t('stack_session_changed')));
       }
       final query = widget.search.text.text.trim().toLowerCase();
-      return MbPullToRefresh(
-        visible: widget.active,
-        onRefresh: refresh,
-        child: ListView(
-          key: const PageStorageKey('stack_overview'),
-          padding: const EdgeInsets.only(top: 8, bottom: 28),
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
-            if (access == null || !_controller.canRead)
-              _StackPermission(_controller, owner)
-            else ...[
-              if (_controller.hasGatewayLimit)
-                _StackNotice(_t('stack_rate_limited'), retry: refresh),
-              if (_controller.statusError case final error?
-                  when error != 'stack_rate_limited')
-                _StackNotice(_t(error), retry: refresh),
-              if (!_controller.canWrite)
-                _StackPermission(_controller, owner, write: true),
-              for (final section in StackSection.values)
-                _section(context, access, section, query),
+      return ScrollToTopViewport(
+        enabled: widget.active,
+        child: MbPullToRefresh(
+          visible: widget.active,
+          onRefresh: refresh,
+          child: ListView(
+            key: const PageStorageKey('stack_overview'),
+            padding: const EdgeInsets.only(
+              top: 8,
+              bottom: ScrollToTopViewport.clearance,
+            ),
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
+              if (access == null || !_controller.canRead)
+                _StackPermission(_controller, owner)
+              else ...[
+                if (_controller.hasGatewayLimit)
+                  _StackNotice(_t('stack_rate_limited'), retry: refresh),
+                if (_controller.statusError case final error?
+                    when error != 'stack_rate_limited')
+                  _StackNotice(_t(error), retry: refresh),
+                if (!_controller.canWrite)
+                  _StackPermission(_controller, owner, write: true),
+                for (final section in StackSection.values)
+                  _section(context, access, section, query),
+              ],
             ],
-          ],
+          ),
         ),
       );
     },

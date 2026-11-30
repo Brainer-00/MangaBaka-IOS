@@ -204,190 +204,202 @@ class _CollectionDetailState extends State<_CollectionDetail> {
         );
         final width =
             (constraints.maxWidth - 24 - 10 * (columns - 1)) / columns;
-        return CustomScrollView(
-          key: PageStorageKey('collection-detail-${list.id}'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: _ListHeading(list)),
-                        IconButton(
-                          color: context.colors.accentForeground,
-                          tooltip: _t('collection_edit_list'),
-                          onPressed: canWrite && !_selecting
-                              ? () => _editList(context, _catalog, list: list)
-                              : null,
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                      ],
-                    ),
-                    Text(_count(list.seriesCount)),
-                    const SizedBox(height: 8),
-                    if (_selecting)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+        return ScrollToTopViewport(
+          enabled: !_selecting,
+          child: CustomScrollView(
+            key: PageStorageKey('collection-detail-${list.id}'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              _t(
-                                'collection_selected',
-                              ).replaceAll('{count}', '${selected.length}'),
-                            ),
+                          Expanded(child: _ListHeading(list)),
+                          IconButton(
+                            color: context.colors.accentForeground,
+                            tooltip: _t('collection_edit_list'),
+                            onPressed: canWrite && !_selecting
+                                ? () => _editList(context, _catalog, list: list)
+                                : null,
+                            icon: const Icon(Icons.edit_outlined),
                           ),
-                          TextButton(
-                            onPressed: !canSelect || entries.isEmpty
-                                ? null
-                                : () => setState(() {
-                                    _selected.clear();
-                                    if (selected.length != entries.length) {
-                                      _selected.addAll(
-                                        entries.map((entry) => entry.series.id),
-                                      );
-                                    }
-                                  }),
-                            child: Text(
-                              _t(
-                                entries.isNotEmpty &&
-                                        selected.length == entries.length
-                                    ? 'collection_deselect_all'
-                                    : 'select_all',
+                        ],
+                      ),
+                      Text(_count(list.seriesCount)),
+                      const SizedBox(height: 8),
+                      if (_selecting)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _t(
+                                  'collection_selected',
+                                ).replaceAll('{count}', '${selected.length}'),
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: _submitting
-                                ? null
-                                : () => setState(() {
-                                    _selecting = false;
-                                    _selected.clear();
-                                  }),
-                            child: Text(_t('cancel')),
-                          ),
-                          TextButton(
-                            style: _destructiveStyle(context),
-                            onPressed: !canSelect || selected.isEmpty
-                                ? null
-                                : () => _removeTitles(collection),
-                            child: Text(_t('collection_remove_from_list')),
-                          ),
-                        ],
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          TextButton.icon(
-                            onPressed: canSelect
-                                ? () =>
-                                      _addTitles(context, _catalog, collection)
-                                : null,
-                            icon: const Icon(Icons.add),
-                            label: Text(_t('collection_add_titles')),
-                          ),
-                          TextButton.icon(
-                            onPressed: !canSelect || entries.isEmpty
-                                ? null
-                                : () => setState(() => _selecting = true),
-                            icon: const Icon(Icons.checklist),
-                            label: Text(_t('collection_select')),
-                          ),
-                        ],
-                      ),
-                    if (_catalog.busy || _submitting)
-                      const LinearProgressIndicator(),
-                    if (collection.membersStale && entries.isNotEmpty)
-                      _CollectionMessage(
-                        _t('collection_members_stale'),
-                        onRetry: _catalog.refreshFromServer,
-                      ),
-                    if (_catalog.failed)
-                      _CollectionMessage(
-                        _t('collection_refresh_failed'),
-                        onRetry: _catalog.refreshFromServer,
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _CollectionMessage(
-                  _t(
-                    collection.membersStale
-                        ? 'collection_members_stale'
-                        : collection.members == null
-                        ? 'collection_list_incomplete'
-                        : list.seriesCount == 0
-                        ? 'collection_no_titles'
-                        : _search.text.text.trim().isNotEmpty
-                        ? 'no_results'
-                        : 'collection_no_visible_titles',
+                            TextButton(
+                              onPressed: !canSelect || entries.isEmpty
+                                  ? null
+                                  : () => setState(() {
+                                      _selected.clear();
+                                      if (selected.length != entries.length) {
+                                        _selected.addAll(
+                                          entries.map(
+                                            (entry) => entry.series.id,
+                                          ),
+                                        );
+                                      }
+                                    }),
+                              child: Text(
+                                _t(
+                                  entries.isNotEmpty &&
+                                          selected.length == entries.length
+                                      ? 'collection_deselect_all'
+                                      : 'select_all',
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () => setState(() {
+                                      _selecting = false;
+                                      _selected.clear();
+                                    }),
+                              child: Text(_t('cancel')),
+                            ),
+                            TextButton(
+                              style: _destructiveStyle(context),
+                              onPressed: !canSelect || selected.isEmpty
+                                  ? null
+                                  : () => _removeTitles(collection),
+                              child: Text(_t('collection_remove_from_list')),
+                            ),
+                          ],
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            TextButton.icon(
+                              onPressed: canSelect
+                                  ? () => _addTitles(
+                                      context,
+                                      _catalog,
+                                      collection,
+                                    )
+                                  : null,
+                              icon: const Icon(Icons.add),
+                              label: Text(_t('collection_add_titles')),
+                            ),
+                            TextButton.icon(
+                              onPressed: !canSelect || entries.isEmpty
+                                  ? null
+                                  : () => setState(() => _selecting = true),
+                              icon: const Icon(Icons.checklist),
+                              label: Text(_t('collection_select')),
+                            ),
+                          ],
+                        ),
+                      if (_catalog.busy || _submitting)
+                        const LinearProgressIndicator(),
+                      if (collection.membersStale && entries.isNotEmpty)
+                        _CollectionMessage(
+                          _t('collection_members_stale'),
+                          onRetry: _catalog.refreshFromServer,
+                        ),
+                      if (_catalog.failed)
+                        _CollectionMessage(
+                          _t('collection_refresh_failed'),
+                          onRetry: _catalog.refreshFromServer,
+                        ),
+                    ],
                   ),
                 ),
               ),
-            if (entries.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.all(12),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    mainAxisExtent: _cardHeight(context, width),
+              if (entries.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _CollectionMessage(
+                    _t(
+                      collection.membersStale
+                          ? 'collection_members_stale'
+                          : collection.members == null
+                          ? 'collection_list_incomplete'
+                          : list.seriesCount == 0
+                          ? 'collection_no_titles'
+                          : _search.text.text.trim().isNotEmpty
+                          ? 'no_results'
+                          : 'collection_no_visible_titles',
+                    ),
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final entry = entries[index];
-                      void toggle() {
-                        if (!canSelect || !_catalog.canWrite) return;
-                        setState(() {
-                          if (!_selected.add(entry.series.id)) {
-                            _selected.remove(entry.series.id);
-                          }
-                        });
-                      }
+                ),
+              if (entries.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.all(12),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: _cardHeight(context, width),
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final entry = entries[index];
+                        void toggle() {
+                          if (!canSelect || !_catalog.canWrite) return;
+                          setState(() {
+                            if (!_selected.add(entry.series.id)) {
+                              _selected.remove(entry.series.id);
+                            }
+                          });
+                        }
 
-                      return _CollectionCard(
-                        key: ValueKey(entry.series.id),
-                        entry: entry,
-                        binding: _catalog.snapshotBinding,
-                        prefix: 'collection_detail_${list.id}',
-                        selected: _selecting
-                            ? selected.contains(entry.series.id)
-                            : null,
-                        onTap: _selecting
-                            ? toggle
-                            : () {
-                                if (_catalog.live) {
-                                  _openSeries(context, entry.series);
-                                }
-                              },
-                      );
-                    },
-                    childCount: entries.length,
-                    findChildIndexCallback: (key) {
-                      final index = entries.indexWhere(
-                        (entry) =>
-                            entry.series.id == (key as ValueKey<String>).value,
-                      );
-                      return index < 0 ? null : index;
-                    },
+                        return _CollectionCard(
+                          key: ValueKey(entry.series.id),
+                          entry: entry,
+                          binding: _catalog.snapshotBinding,
+                          prefix: 'collection_detail_${list.id}',
+                          selected: _selecting
+                              ? selected.contains(entry.series.id)
+                              : null,
+                          onTap: _selecting
+                              ? toggle
+                              : () {
+                                  if (_catalog.live) {
+                                    _openSeries(context, entry.series);
+                                  }
+                                },
+                        );
+                      },
+                      childCount: entries.length,
+                      findChildIndexCallback: (key) {
+                        final index = entries.indexWhere(
+                          (entry) =>
+                              entry.series.id ==
+                              (key as ValueKey<String>).value,
+                        );
+                        return index < 0 ? null : index;
+                      },
+                    ),
                   ),
                 ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: ScrollToTopViewport.clearance),
               ),
-          ],
+            ],
+          ),
         );
       },
     );

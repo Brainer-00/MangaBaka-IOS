@@ -335,6 +335,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final action = find.byType(FloatingSearchAction);
+      expect(find.byType(TextField), findsNothing);
       expect(tester.getSize(action), const Size.square(60));
       final original = tester.getBottomRight(action);
       expect(original.dx, lessThanOrEqualTo(320 - 16));
@@ -436,16 +437,24 @@ void main() {
         requests.where((uri) => uri.queryParameters['q'] == 'title'),
         hasLength(1),
       );
-      await tester.tap(action);
+      final resultScroll = find.descendant(
+        of: find.byType(BrowseResultsList),
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(resultScroll.first, const Offset(0, -200));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
+        'title',
       );
       expect(
         tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
         isFalse,
       );
+      expect(tester.widget<FloatingSearchAction>(action).active, isTrue);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
       expect(
         find.descendant(
           of: action,
@@ -459,6 +468,16 @@ void main() {
             .queryParameters['type'],
         'manga',
       );
+      tester.view.resetViewInsets();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.drag(resultScroll.first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.widget<FloatingSearchAction>(action).active, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
@@ -815,6 +834,8 @@ void main() {
       replacement = true;
       switch (change) {
         case 'query':
+          await tester.tap(find.byType(FloatingSearchAction));
+          await tester.pumpAndSettle();
           await tester.enterText(find.byType(TextField), 'new query');
           await tester.pump(const Duration(milliseconds: 400));
         case 'sort':

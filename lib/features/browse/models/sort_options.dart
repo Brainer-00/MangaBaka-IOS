@@ -48,7 +48,16 @@ Map<String, String> searchSortOptions(
   };
 }
 
-enum SearchFilterContext { browse, library, recommendations }
+enum SearchFilterContext { browse, library, recommendations, topIn }
+
+Map<String, String> topInSortOptions(LocalizationService l10n) => {
+  ...searchSortOptions(l10n)
+    ..remove('name_asc')
+    ..remove('name_desc')
+    ..remove('random'),
+  'score_desc': l10n.translate('home_score_high'),
+  'score_asc': l10n.translate('home_score_low'),
+};
 
 Map<String, String> recommendationSortOptions(LocalizationService l10n) => {
   '': l10n.translate('recommendations_sort_default'),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
@@ -313,68 +314,74 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
           CustomSemanticsAction(label: _t('sync_now')):
               catalog.refreshFromServer,
         },
-        child: MbPullToRefresh(
-          visible: widget.active && !_stacks,
-          onRefresh: catalog.refreshFromServer,
-          child: CustomScrollView(
-            key: const PageStorageKey('my-lists-overview'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(child: controls),
-              if (catalog.busy && all != null)
-                const SliverToBoxAdapter(child: LinearProgressIndicator()),
-              if (all == null && catalog.busy)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              if (catalog.failed || incomplete)
-                SliverToBoxAdapter(
-                  child: _CollectionMessage(
-                    _t(
-                      catalog.failed
-                          ? 'collection_refresh_failed'
-                          : 'collection_members_incomplete',
-                    ),
-                    onRetry: catalog.refreshFromServer,
+        child: ScrollToTopViewport(
+          enabled: widget.active && !_stacks,
+          child: MbPullToRefresh(
+            visible: widget.active && !_stacks,
+            onRefresh: catalog.refreshFromServer,
+            child: CustomScrollView(
+              key: const PageStorageKey('my-lists-overview'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(child: controls),
+                if (catalog.busy && all != null)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                if (all == null && catalog.busy)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: CircularProgressIndicator()),
                   ),
-                ),
-              if (all != null &&
-                  shown.isEmpty &&
-                  !catalog.failed &&
-                  !(all.isEmpty && incomplete))
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _CollectionMessage(
-                    _t(
-                      all.isEmpty
-                          ? 'collection_no_lists'
-                          : incomplete && query.isNotEmpty
-                          ? 'collection_no_loaded_matches'
-                          : 'no_results',
+                if (catalog.failed || incomplete)
+                  SliverToBoxAdapter(
+                    child: _CollectionMessage(
+                      _t(
+                        catalog.failed
+                            ? 'collection_refresh_failed'
+                            : 'collection_members_incomplete',
+                      ),
+                      onRetry: catalog.refreshFromServer,
                     ),
                   ),
+                if (all != null &&
+                    shown.isEmpty &&
+                    !catalog.failed &&
+                    !(all.isEmpty && incomplete))
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _CollectionMessage(
+                      _t(
+                        all.isEmpty
+                            ? 'collection_no_lists'
+                            : incomplete && query.isNotEmpty
+                            ? 'collection_no_loaded_matches'
+                            : 'no_results',
+                      ),
+                    ),
+                  ),
+                SliverList.builder(
+                  itemCount: shown.length,
+                  itemBuilder: (context, index) {
+                    final (collection, entries, filtered) = shown[index];
+                    return _listSection(
+                      context,
+                      catalog,
+                      collection,
+                      entries,
+                      filtered,
+                    );
+                  },
+                  findChildIndexCallback: (key) {
+                    final index = shown.indexWhere(
+                      (row) => row.$1.list.id == (key as ValueKey<int>).value,
+                    );
+                    return index == -1 ? null : index;
+                  },
                 ),
-              SliverList.builder(
-                itemCount: shown.length,
-                itemBuilder: (context, index) {
-                  final (collection, entries, filtered) = shown[index];
-                  return _listSection(
-                    context,
-                    catalog,
-                    collection,
-                    entries,
-                    filtered,
-                  );
-                },
-                findChildIndexCallback: (key) {
-                  final index = shown.indexWhere(
-                    (row) => row.$1.list.id == (key as ValueKey<int>).value,
-                  );
-                  return index == -1 ? null : index;
-                },
-              ),
-            ],
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: ScrollToTopViewport.clearance),
+                ),
+              ],
+            ),
           ),
         ),
       );

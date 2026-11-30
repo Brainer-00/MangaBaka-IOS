@@ -108,7 +108,7 @@ class DiscoveryQueueController extends ChangeNotifier {
       }
 
       _isReady = true;
-      final items = await _homeService.fetchForYou(limit: limit);
+      final items = await _homeService.fetchForYou(limit: limit) ?? const [];
       if (!_current(generation)) return;
       _queue = items;
       _currentIndex = 0;

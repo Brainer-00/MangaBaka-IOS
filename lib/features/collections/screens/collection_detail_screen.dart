@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -120,74 +121,81 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       appBar: mbScreenAppBar(title: l10n.translate('tab_collections')),
       body: WidgetUtils.responsiveConstraint(
         maxWidth: 1100,
-        CustomScrollView(
+        ScrollToTopViewport(
           controller: _scroll,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CollectionCard(collection: col),
-                    if (col.seriesId.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: _opening ? null : _openSeries,
-                          child: Text(
-                            l10n.translate('open_series').toUpperCase(),
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CollectionCard(collection: col),
+                      if (col.seriesId.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: _opening ? null : _openSeries,
+                            child: Text(
+                              l10n.translate('open_series').toUpperCase(),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
-                ),
-              ),
-            ),
-            if (_works.isEmpty && !_loading && !_failed)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text(
-                    l10n.translate('no_works_available'),
-                    style: AppTypography.sans(color: colors.textMuted),
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 156,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 14,
-                    childAspectRatio: 0.5,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => _WorkTile(work: _works[i]),
-                    childCount: _works.length,
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: _loading
-                      ? const CircularProgressIndicator()
-                      : _failed
-                      ? TextButton(
-                          onPressed: _loadMore,
-                          child: Text(l10n.translate('retry')),
-                        )
-                      : const SizedBox.shrink(),
+              if (_works.isEmpty && !_loading && !_failed)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      l10n.translate('no_works_available'),
+                      style: AppTypography.sans(color: colors.textMuted),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 156,
+                          mainAxisSpacing: 18,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 0.5,
+                        ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => _WorkTile(work: _works[i]),
+                      childCount: _works.length,
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: _loading
+                        ? const CircularProgressIndicator()
+                        : _failed
+                        ? TextButton(
+                            onPressed: _loadMore,
+                            child: Text(l10n.translate('retry')),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SliverToBoxAdapter(
+                child: SizedBox(height: ScrollToTopViewport.clearance),
+              ),
+            ],
+          ),
         ),
       ),
     );

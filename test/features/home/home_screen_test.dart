@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +8,18 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/desktop/screens/home/desktop_home_screen.dart';
+import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
+import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
+import 'package:mangabaka_app/core/network/backend_health_service.dart';
 import 'package:mangabaka_app/core/database/database.dart'
     show LibraryCacheLease;
 import 'package:mangabaka_app/features/home/screens/home_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
+import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
@@ -174,6 +182,7 @@ class _ControlledHomeService extends Fake implements HomeService {
   int hiddenGemsFetches = 0;
   int newReleasesFetches = 0;
   int topGenreFetches = 0;
+  final topGenreLimits = <int>[];
   int topInGenreFetches = 0;
   int requestCount = 0;
   int _readyBatch = -1;
@@ -249,6 +258,7 @@ class _ControlledHomeService extends Fake implements HomeService {
   Future<List<TopGenre>> fetchTopGenres({int limit = 3}) async {
     requestCount++;
     topGenreFetches++;
+    topGenreLimits.add(limit);
     if (!holdTopGenres) return immediateTopGenres;
     final completer = Completer<List<TopGenre>>();
     topGenreRequests.add(completer);
@@ -294,6 +304,12 @@ const _ready = ForYouReadiness(
   libraryCount: 10,
 );
 
+const _cold = ForYouReadiness(
+  coldStart: true,
+  profileStale: false,
+  libraryCount: 0,
+);
+
 void main() {
   setUpAll(prepareWidgetLibraryIdentity);
   setUp(() async {
@@ -336,6 +352,547 @@ void main() {
     });
 
     testWidgets(
+      'malformed category and partial hydration retain the cache until authoritative empty',
+      (tester) async {
+        var phase = 0;
+        var now = DateTime(2026, 11, 30);
+        final probes = <String>[];
+        String body(Object data) => jsonEncode({'data': data});
+        Map<String, Object> title(int id) => {
+          'id': id,
+          'title': 'Fixture $id',
+          'content_rating': 'safe',
+        };
+        final service = HomeService(
+          auth: auth,
+          client: MockClient((request) async {
+            final path = request.url.path;
+            if (path.endsWith('/status')) {
+              return http.Response(
+                '{"cold_start":false,"profile_stale":false}',
+                200,
+              );
+            }
+            if (path.endsWith('/top-genres')) {
+              final results = switch (phase) {
+                0 => [
+                  {
+                    'tag_id': 11,
+                    'tag_name': 'Fixture genre',
+                    'affinity_score': 1,
+                  },
+                ],
+                1 => [
+                  {'tag_id': 14, 'tag_name': 'Incomplete'},
+                ],
+                _ => [],
+              };
+              return http.Response(jsonEncode({'results': results}), 200);
+            }
+            if (path.endsWith('/recommendations')) {
+              return http.Response(
+                jsonEncode({
+                  'results': [
+                    if (phase == 0) {'id': 1},
+                    if (phase == 1) ...[
+                      {'id': 2},
+                      {'id': 3},
+                    ],
+                  ],
+                }),
+                200,
+              );
+            }
+            if (path.endsWith('/batch')) {
+              return http.Response(body([title(phase == 0 ? 1 : 2)]), 200);
+            }
+            if (path.endsWith('/series/3')) {
+              probes.add(path);
+              return http.Response(body({...title(3), 'state': 'active'}), 200);
+            }
+            return http.Response(body([]), 200);
+          }),
+        );
+        final controller = HomeController(service, auth, now: () => now);
+        addTearDown(controller.dispose);
+        await tester.pump();
+        expect(controller.selection.single.tagId, 11);
+        expect(controller.preview.single.id, '1');
+
+        phase = 1;
+        now = now.add(const Duration(minutes: 6));
+        await controller.refresh();
+        expect(controller.topInFailed, isTrue);
+        expect(controller.selection.single.tagId, 11);
+        expect(controller.forYou.failed, isTrue);
+        expect(controller.preview.single.id, '1');
+        expect(probes, ['/v2/series/3']);
+
+        phase = 2;
+        await controller.refresh();
+        expect(controller.topInFailed, isFalse);
+        expect(controller.selection, isEmpty);
+        expect(controller.forYou.failed, isFalse);
+        expect(controller.preview, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'expanded Rising retries the selected duration and labels stale results',
+      (tester) async {
+        await tester.runAsync(() => LocalizationService().init());
+        addTearDown(LocalizationService.resetForTesting);
+        auth.loggedIn = false;
+        final requested = <Uri>[];
+        var fail = false;
+        final service = HomeService(
+          auth: auth,
+          client: MockClient((request) async {
+            requested.add(request.url);
+            if (!request.url.path.endsWith('/rising')) {
+              return http.Response('{"data":[]}', 200);
+            }
+            if (fail) return http.Response('{}', 503);
+            return http.Response(
+              '{"data":[{"id":17,"title":"Still Rising","content_rating":"safe"}]}',
+              200,
+            );
+          }),
+        );
+        final controller = HomeController(service, auth);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomeDiscoveryScreen(
+              home: controller,
+              discovery: HomeDiscovery.rising,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('30 days'));
+        await tester.pumpAndSettle();
+        fail = true;
+        await controller.refresh();
+        await tester.pumpAndSettle();
+        final calls = requested.length;
+        final retry = find.text(LocalizationService().translate('retry'));
+        expect(find.text('Still Rising'), findsOneWidget);
+        expect(
+          find.text(
+            LocalizationService().translate('home_showing_saved_results'),
+          ),
+          findsOneWidget,
+        );
+        expect(retry, findsOneWidget);
+        fail = false;
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(
+          requested.skip(calls).single.queryParameters['window_days'],
+          '30',
+        );
+        expect(requested.last.path, '/v2/series/discover/rising');
+        expect(
+          find.text('Most added to libraries over the last 30 days'),
+          findsOneWidget,
+        );
+        expect(retry, findsNothing);
+
+        fail = true;
+        await tester.tap(find.text('90 days'));
+        await tester.pumpAndSettle();
+        expect(find.text('Still Rising'), findsNothing);
+        expect(retry, findsOneWidget);
+        fail = false;
+        final emptyCalls = requested.length;
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(
+          requested.skip(emptyCalls).single.queryParameters['window_days'],
+          '90',
+        );
+        expect(find.text('Still Rising'), findsOneWidget);
+      },
+    );
+
+    testWidgets('offline Home reloads public rails after backend recovery', (
+      tester,
+    ) async {
+      var online = false;
+      var risingCalls = 0;
+      final health = getIt<BackendHealthService>();
+      final service = HomeService(
+        auth: auth,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/rising')) {
+            risingCalls++;
+            if (online) {
+              return http.Response(
+                '{"data":[{"id":17,"title":"Recovered Rising","content_rating":"safe"}]}',
+                200,
+              );
+            }
+          }
+          return online
+              ? http.Response('{"data":[],"results":[]}', 200)
+              : throw http.ClientException('offline');
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: HomeScreen(homeService: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(health.status.value, BackendHealthStatus.down);
+      final beforeRecovery = risingCalls;
+
+      online = true;
+      health.reportSuccess();
+      await tester.pumpAndSettle();
+
+      expect(risingCalls, beforeRecovery + 1);
+      expect(_homeText('Recovered Rising'), findsOneWidget);
+    });
+
+    testWidgets('manual refresh repairs a failed real readiness probe', (
+      tester,
+    ) async {
+      var ready = false;
+      var previewCalls = 0;
+      final service = HomeService(
+        auth: auth,
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/recommendations/status')) {
+            return ready
+                ? http.Response(
+                    '{"data":{"cold_start":false,"profile_stale":false,"library_count":10}}',
+                    200,
+                  )
+                : http.Response('{}', 503);
+          }
+          if (path.endsWith('/top-genres')) {
+            return ready
+                ? http.Response('{"results":[]}', 200)
+                : http.Response('{}', 503);
+          }
+          if (path.endsWith('/recommendations')) previewCalls++;
+          return http.Response('{"data":[],"results":[]}', 200);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: HomeScreen(homeService: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(previewCalls, 0);
+
+      ready = true;
+      final refreshed = tester
+          .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+          .onRefresh();
+      await tester.pumpAndSettle();
+      await refreshed;
+
+      expect(previewCalls, 1);
+      expect(_forYouRail, findsOneWidget);
+    });
+
+    testWidgets(
+      'distinct recoveries retry the failing rail once per generation',
+      (tester) async {
+        home
+          ..immediateRising = [_series('Cached Rising')]
+          ..immediateHiddenGems = [_series('Current Gem')];
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
+        home.readinessRequests.single.complete(_cold);
+        await tester.pumpAndSettle();
+        final health = getIt<BackendHealthService>();
+        health.reportServerFailure(context: 'test', immediate: true);
+        home.holdRising = true;
+        final refresh = tester
+            .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+            .onRefresh();
+        final joined = tester
+            .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+            .onRefresh();
+        await tester.pump();
+        expect(home.risingRequests, hasLength(1));
+        expect(_homeText('Cached Rising'), findsOneWidget);
+
+        health.reportSuccess();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        home.risingRequests[0].completeError(
+          StateError('first request was offline'),
+        );
+        await tester.pump();
+        expect(home.risingRequests, hasLength(2));
+        expect(_homeText('Cached Rising'), findsOneWidget);
+        expect(_homeText('Current Gem'), findsOneWidget);
+
+        health.reportServerFailure(context: 'test', immediate: true);
+        health.reportSuccess();
+        await tester.pump();
+        home.risingRequests[1].completeError(StateError('retry was offline'));
+        await tester.pump();
+        expect(home.risingRequests, hasLength(3));
+        // With no further recovery, a failure stays stale and stops retrying.
+        home.risingRequests[2].completeError(StateError('still unavailable'));
+        home.readinessRequests.last.complete(_cold);
+        await Future.wait([refresh, joined]);
+        await tester.pumpAndSettle();
+        expect(_homeText('Cached Rising'), findsOneWidget);
+        expect(home.risingRequests, hasLength(3));
+        expect(home.hiddenGemsFetches, 2);
+        final emptyRefresh = tester
+            .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+            .onRefresh();
+        home.risingRequests.last.complete([]);
+        home.readinessRequests.last.complete(null);
+        await emptyRefresh;
+        await tester.pumpAndSettle();
+        expect(_homeText('Cached Rising'), findsNothing);
+      },
+    );
+
+    testWidgets('desktop settles public results before readiness and recovers', (
+      tester,
+    ) async {
+      var online = false;
+      final readiness = Completer<http.Response>();
+      var risingCalls = 0;
+      final health = getIt<BackendHealthService>();
+      final service = HomeService(
+        auth: auth,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/recommendations/status')) {
+            return readiness.future;
+          }
+          if (request.url.path.endsWith('/rising')) risingCalls++;
+          if (!online) throw http.ClientException('offline');
+          if (request.url.path.endsWith('/rising')) {
+            return http.Response(
+              '{"data":[{"id":12,"title":"Desktop recovered","content_rating":"safe"}]}',
+              200,
+            );
+          }
+          return http.Response('{"data":[],"results":[]}', 200);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: DesktopHomeScreen(homeService: service)),
+        ),
+      );
+      await tester.pump();
+      expect(health.isDown, isTrue);
+      online = true;
+      health.reportSuccess();
+      await tester.pumpAndSettle();
+      expect(readiness.isCompleted, isFalse);
+      expect(risingCalls, 2);
+      expect(_homeText('Desktop recovered'), findsOneWidget);
+      readiness.complete(
+        http.Response(
+          '{"cold_start":true,"profile_stale":false,"library_count":0}',
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Top In rotates only the three newly selected previews', (
+      tester,
+    ) async {
+      home.immediateTopGenres = [
+        for (var id = 1; id <= 10; id++) _genre(id, 'Category $id'),
+        _genre(2, 'Duplicate'),
+        _genre(0, 'Invalid'),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(homeService: home, random: Random(5)),
+        ),
+      );
+      home.readinessRequests.single.complete(null);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TopInHeader>(find.byType(TopInHeader))
+          .home;
+      Set<int> selection() =>
+          controller.selection.map((tag) => tag.tagId).toSet();
+      final original = selection();
+      expect(original, hasLength(3));
+      expect(original, isNot(contains(0)));
+      expect(home.topGenreLimits, [10]);
+      expect(home.topInGenreFetches, 3);
+
+      final regular = controller.refresh();
+      home.readinessRequests.last.complete(null);
+      await regular;
+      await tester.pumpAndSettle();
+      expect(selection(), original);
+      expect(home.topGenreLimits, [10]);
+
+      home.holdTopInGenre = true;
+      final rotation = controller.rotateTopIn();
+      final repeatedTap = controller.rotateTopIn();
+      await tester.pump();
+      expect(home.topInGenreRequests, hasLength(3));
+      expect(selection(), original);
+      expect(home.risingFetches, 2);
+      for (final request in home.topInGenreRequests) {
+        request.completer.complete([_series('Preview ${request.tagId}')]);
+      }
+      await Future.wait([rotation, repeatedTap]);
+      await tester.pumpAndSettle();
+      expect(selection().intersection(original), isEmpty);
+      expect(
+        selection(),
+        home.topInGenreRequests.map((row) => row.tagId).toSet(),
+      );
+      for (final tag in selection()) {
+        expect(controller.genre(tag).value!.single.title, 'Preview $tag');
+      }
+    });
+
+    test(
+      'Top In minimizes unavoidable overlap and deduplicates canonical IDs',
+      () {
+        final pool = [
+          for (var id = 1; id <= 5; id++) _genre(id, 'Tag $id'),
+          _genre(2, 'Duplicate'),
+          _genre(-1, 'Invalid'),
+        ];
+        final previous = pool.take(3).toList();
+        final next = HomeController.chooseTopGenres(pool, previous, Random(9));
+        final ids = next.map((tag) => tag.tagId).toSet();
+        expect(ids, hasLength(3));
+        expect(ids.intersection({1, 2, 3}), hasLength(1));
+        expect(ids, containsAll([4, 5]));
+      },
+    );
+
+    testWidgets(
+      'permission loss invalidates category previews and recommendations',
+      (tester) async {
+        home
+          ..holdTopInGenre = true
+          ..holdForYou = true;
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
+        home.readinessRequests.single.complete(_ready);
+        await tester.pump();
+        final oldPreviews = home.topInGenreRequests.toList();
+        final oldForYou = home.forYouRequests.single;
+        expect(oldPreviews, hasLength(3));
+        auth.setLibraryRead(false);
+        await tester.pump();
+        expect(find.byType(TopInHeader), findsNothing);
+        expect(_forYouRail, findsNothing);
+
+        home.immediateTopGenres = [_genre(9, 'Authorized category')];
+        auth.setLibraryRead(true);
+        home.readinessRequests.last.complete(_ready);
+        await tester.pump();
+        home.forYouRequests.last.complete([_series('Authorized result')]);
+        home.topInGenreRequests.last.completer.complete([
+          _series('Authorized category result'),
+        ]);
+        for (final request in oldPreviews) {
+          request.completer.complete([_series('Obsolete category result')]);
+        }
+        oldForYou.complete([_series('Obsolete recommendation')]);
+        await tester.pumpAndSettle();
+        expect(_topGenreRail(9), findsOneWidget);
+        expect(_homeText('Authorized result'), findsOneWidget);
+        expect(_homeText('Obsolete category result'), findsNothing);
+        expect(_homeText('Obsolete recommendation'), findsNothing);
+        expect(home.risingFetches, 1);
+      },
+    );
+
+    testWidgets(
+      'Rising period stays synchronized with Home and discards a late duration',
+      (tester) async {
+        await tester.runAsync(() => LocalizationService().init());
+        addTearDown(LocalizationService.resetForTesting);
+        auth.loggedIn = false;
+        final dialogs = <int, Completer<http.Response>>{};
+        final requests = <int>[];
+        http.Response response(int days) => http.Response(
+          jsonEncode({
+            'data': [
+              {'id': days, 'title': 'Rising $days', 'content_rating': 'safe'},
+            ],
+          }),
+          200,
+        );
+        final service = HomeService(
+          auth: auth,
+          client: MockClient((request) async {
+            if (!request.url.path.endsWith('/rising')) {
+              return http.Response('{"data":[]}', 200);
+            }
+            expect(request.url.queryParameters['page'], isNull);
+            final days = int.parse(request.url.queryParameters['window_days']!);
+            requests.add(days);
+            if (days == 7) return response(days);
+            return (dialogs[days] = Completer<http.Response>()).future;
+          }),
+        );
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: service)),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Most added to libraries over the last 7 days'),
+          findsOneWidget,
+        );
+        final rising = tester.widget<HomeRail>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is HomeRail && widget.title == 'Rising in Libraries',
+          ),
+        );
+        rising.onViewAll!();
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeDiscoveryScreen), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        await tester.tap(find.text('30 days'));
+        await tester.pump();
+        await tester.tap(find.text('90 days'));
+        await tester.pump();
+        dialogs[90]!.complete(response(90));
+        await tester.pumpAndSettle();
+        dialogs[30]!.complete(response(30));
+        await tester.pumpAndSettle();
+        expect(requests, [7, 30, 90]);
+        expect(find.text('Rising 90'), findsOneWidget);
+        expect(find.text('Rising 30'), findsNothing);
+        expect(
+          find.text('Most added to libraries over the last 90 days'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Most added to libraries over the last 90 days'),
+          findsOneWidget,
+        );
+        expect(requests, [7, 30, 90]);
+      },
+    );
+
+    testWidgets(
       'rapid same-context triggers coalesce one actual ten-request fan-out',
       (tester) async {
         var actualRequests = 0;
@@ -349,9 +906,9 @@ void main() {
             return http.Response(
               jsonEncode({
                 'results': [
-                  {'tag_id': 1, 'tag_name': 'Action'},
-                  {'tag_id': 2, 'tag_name': 'Drama'},
-                  {'tag_id': 3, 'tag_name': 'Fantasy'},
+                  {'tag_id': 1, 'tag_name': 'Action', 'affinity_score': 1},
+                  {'tag_id': 2, 'tag_name': 'Drama', 'affinity_score': 1},
+                  {'tag_id': 3, 'tag_name': 'Fantasy', 'affinity_score': 1},
                 ],
               }),
               200,
@@ -371,9 +928,9 @@ void main() {
         auth.notifyAuthChanged();
         await tester.pump();
 
-        // The public rails, readiness, and genre metadata start together.
-        // Personalized and per-genre content waits only for structure.
-        expect(actualRequests, 6);
+        // The four public rails and three resolved category previews are
+        // independent of the held readiness probe.
+        expect(actualRequests, 9);
 
         heldReadiness.complete(
           http.Response(
@@ -393,28 +950,45 @@ void main() {
       },
     );
 
-    testWidgets('older delayed generation cannot overwrite newer results', (
-      tester,
-    ) async {
-      home.readyBatchLabels.addAll(['New Result', 'Old Result']);
-      await tester.pumpWidget(MaterialApp(home: HomeScreen(homeService: home)));
+    testWidgets(
+      'A/B/A rejects readiness and category results from obsolete generations',
+      (tester) async {
+        home
+          ..holdTopGenres = true
+          ..readyBatchLabels.addAll(['New Result', 'Old Result']);
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
 
-      auth.userId = 'user-b';
-      auth.notifyAuthChanged();
-      await tester.pump();
-      expect(home.readinessRequests, hasLength(2));
+        auth.userId = 'user-b';
+        auth.notifyAuthChanged();
+        auth.userId = 'user-a';
+        auth.notifyAuthChanged();
+        await tester.pump();
+        expect(home.readinessRequests, hasLength(3));
+        expect(home.topGenreRequests, hasLength(3));
 
-      home.readinessRequests[1].complete(_ready);
-      await tester.pumpAndSettle();
-      expect(find.text('New Result'), findsOneWidget);
+        home.readinessRequests.last.complete(_ready);
+        home.topGenreRequests.last.complete([_genre(3, 'Current')]);
+        await tester.pumpAndSettle();
+        expect(find.text('New Result'), findsOneWidget);
+        expect(_topGenreRail(3), findsOneWidget);
 
-      home.readinessRequests[0].complete(_ready);
-      await tester.pumpAndSettle();
+        home.readinessRequests[0].complete(_ready);
+        home.readinessRequests[1].complete(_ready);
+        home.topGenreRequests[0].complete([_genre(1, 'Stale first A')]);
+        home.topGenreRequests[1].complete([_genre(2, 'Stale B')]);
+        await tester.pumpAndSettle();
 
-      expect(home.requestCount, 16);
-      expect(find.text('New Result'), findsOneWidget);
-      expect(find.text('Old Result'), findsNothing);
-    });
+        expect(home.risingFetches, 1);
+        expect(home.forYouRequests, isEmpty);
+        expect(home._readyBatch, 0);
+        expect(find.text('New Result'), findsOneWidget);
+        expect(find.text('Old Result'), findsNothing);
+        expect(_topGenreRail(1), findsNothing);
+        expect(_topGenreRail(2), findsNothing);
+      },
+    );
 
     testWidgets('auth generation changes discard stale personalized data', (
       tester,
@@ -431,14 +1005,13 @@ void main() {
         ..userId = 'user-b'
         ..notifyAuthChanged();
       await tester.pump();
-      expect(home.readinessRequests, hasLength(3));
+      expect(home.readinessRequests, hasLength(2));
 
-      home.readinessRequests[2].complete(_ready);
+      home.readinessRequests[1].complete(_ready);
       await tester.pumpAndSettle();
       expect(find.text('New Account'), findsOneWidget);
 
       home.readinessRequests[0].complete(_ready);
-      home.readinessRequests[1].complete(null);
       await tester.pumpAndSettle();
 
       expect(find.text('New Account'), findsOneWidget);
@@ -516,7 +1089,7 @@ void main() {
       expect(_forYouRail, findsNothing);
     });
 
-    testWidgets('structure failure establishes a public-only fallback', (
+    testWidgets('readiness failure keeps public data available', (
       tester,
     ) async {
       home.immediateRising = [_series('Public Rising')];
@@ -536,13 +1109,16 @@ void main() {
       expect(_homeText('Public Rising'), findsOneWidget);
     });
 
-    testWidgets('fallback refresh retries and upgrades the structure', (
+    testWidgets('refresh retries failed readiness and category metadata', (
       tester,
     ) async {
-      home.immediateRising = [_series('Public Rising')];
+      home
+        ..immediateRising = [_series('Public Rising')]
+        ..holdTopGenres = true;
       await tester.pumpWidget(MaterialApp(home: HomeScreen(homeService: home)));
       await tester.pump();
 
+      home.topGenreRequests.single.completeError(StateError('category pool'));
       home.readinessRequests.single.completeError(StateError('readiness'));
       await tester.pump();
       await tester.pump();
@@ -561,10 +1137,10 @@ void main() {
       expect(find.byKey(const ValueKey('home-initial-shell')), findsNothing);
       expect(_homeText('Public Rising'), findsOneWidget);
       expect(home.readinessRequests, hasLength(2));
-      expect(home.topGenreRequests, hasLength(1));
+      expect(home.topGenreRequests, hasLength(2));
 
       home.readinessRequests[1].complete(_ready);
-      home.topGenreRequests.single.complete([_genre(7, 'Upgraded Genre')]);
+      home.topGenreRequests.last.complete([_genre(7, 'Upgraded Genre')]);
       await tester.pump();
       await tester.pump();
 
@@ -606,7 +1182,7 @@ void main() {
     });
 
     testWidgets(
-      'public content waits for the initial structure instead of shifting later',
+      'public content renders while readiness and category metadata are pending',
       (tester) async {
         home
           ..immediateRising = [_series('Fast Rising')]
@@ -617,15 +1193,13 @@ void main() {
         );
         await tester.pump();
 
-        expect(
-          find.byKey(const ValueKey('home-initial-shell')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('home-initial-shell')), findsNothing);
         expect(
           find.byKey(const ValueKey('home-established-content')),
-          findsNothing,
+          findsOneWidget,
         );
-        expect(find.text('Fast Rising'), findsNothing);
+        expect(_homeText('Fast Rising'), findsOneWidget);
+        expect(_forYouRail, findsNothing);
         home.readinessRequests.single.complete(_ready);
         home.topGenreRequests.single.complete([_genre(1, 'Action')]);
         await tester.pumpAndSettle();
@@ -660,9 +1234,15 @@ void main() {
       },
     );
 
-    testWidgets('not-ready readiness keeps For You absent', (tester) async {
+    testWidgets('confirmed cold profile keeps For You absent', (tester) async {
       await tester.pumpWidget(MaterialApp(home: HomeScreen(homeService: home)));
-      home.readinessRequests.single.complete(null);
+      home.readinessRequests.single.complete(
+        const ForYouReadiness(
+          coldStart: true,
+          profileStale: false,
+          libraryCount: 0,
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(_forYouRail, findsNothing);
@@ -701,11 +1281,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
 
         expect(home.topInGenreRequests, hasLength(3));
-        expect(home.topInGenreRequests.map((request) => request.tagId), [
-          1,
-          2,
-          3,
-        ]);
+        expect(
+          home.topInGenreRequests.map((request) => request.tagId),
+          unorderedEquals([1, 2, 3]),
+        );
         expect(_topGenreRail(1), findsOneWidget);
         expect(_topGenreRail(2), findsOneWidget);
       },
@@ -743,7 +1322,7 @@ void main() {
     });
 
     testWidgets(
-      'public content remains in the structural shell while readiness is pending',
+      'settled Trending is visible while readiness and Rising are pending',
       (tester) async {
         home
           ..immediateTrending = [_series('Fast Trending')]
@@ -756,7 +1335,7 @@ void main() {
 
         expect(home.readinessRequests.single.isCompleted, isFalse);
         expect(home.risingRequests.single.isCompleted, isFalse);
-        expect(find.text('Fast Trending'), findsNothing);
+        expect(_homeText('Fast Trending'), findsOneWidget);
       },
     );
 
@@ -847,6 +1426,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(_topGenreRail(1), findsOneWidget);
 
+      for (final request in home.topInGenreRequests) {
+        request.completer.complete(const []);
+      }
+      await tester.pumpAndSettle();
       home.immediateTopGenres = [_genre(99, 'Science')];
       final refresh = tester
           .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
@@ -865,7 +1448,7 @@ void main() {
     });
 
     testWidgets(
-      'stale public rail results cannot overwrite a newer generation',
+      'stale public results cannot overwrite newer content preferences',
       (tester) async {
         home.holdRising = true;
         await tester.pumpWidget(
@@ -874,12 +1457,13 @@ void main() {
         await tester.pump();
         expect(home.risingRequests, hasLength(1));
 
-        auth.userId = 'user-b';
-        auth.notifyAuthChanged();
+        final previous = List<String>.of(SettingsManager().contentPreferences);
+        await SettingsManager().setContentPreferences(['safe']);
+        addTearDown(() => SettingsManager().setContentPreferences(previous));
         await tester.pump();
         expect(home.risingRequests, hasLength(2));
 
-        home.readinessRequests[1].complete(null);
+        home.readinessRequests.single.complete(null);
         await tester.pump();
         home.risingRequests[1].complete([_series('Current Rising')]);
         await tester.pump();
@@ -959,41 +1543,42 @@ void main() {
       expect(find.text('Full Trending'), findsNothing);
     });
 
-    testWidgets('newer full generation supersedes targeted Trending reload', (
-      tester,
-    ) async {
-      home
-        ..readyBatchLabels.addAll(['Initial For You', 'New For You'])
-        ..immediateTrending = [_series('Initial Trending')];
-      await tester.pumpWidget(MaterialApp(home: HomeScreen(homeService: home)));
-      home.readinessRequests.single.complete(_ready);
-      await tester.pumpAndSettle();
+    testWidgets(
+      'manual refresh coalesces with the current Trending selection',
+      (tester) async {
+        home
+          ..readyBatchLabels.addAll(['Initial For You', 'New For You'])
+          ..immediateTrending = [_series('Initial Trending')];
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(homeService: home)),
+        );
+        home.readinessRequests.single.complete(_ready);
+        await tester.pumpAndSettle();
 
-      home.holdTrending = true;
-      final section = tester.widget<HomeTrendingSection>(
-        find.byType(HomeTrendingSection),
-      );
-      section.onTypeChanged('manga');
-      await tester.pump();
-      expect(home.trendingRequests, hasLength(1));
+        home.holdTrending = true;
+        final section = tester.widget<HomeTrendingSection>(
+          find.byType(HomeTrendingSection),
+        );
+        section.onTypeChanged('manga');
+        await tester.pump();
+        expect(home.trendingRequests, hasLength(1));
 
-      auth.userId = 'user-b';
-      auth.notifyAuthChanged();
-      await tester.pump();
-      expect(home.readinessRequests, hasLength(2));
+        final refresh = tester
+            .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+            .onRefresh();
+        await tester.pump();
+        expect(home.readinessRequests, hasLength(2));
+        expect(home.trendingRequests, hasLength(1));
 
-      home.trendingRequests[0].completer.complete([_series('Stale Targeted')]);
-      home.readinessRequests[1].complete(_ready);
-      await tester.pump();
-      expect(home.trendingRequests, hasLength(2));
-      home.trendingRequests[1].completer.complete([
-        _series('New Full Trending'),
-      ]);
-      await tester.pumpAndSettle();
-
-      expect(find.text('New Full Trending'), findsOneWidget);
-      expect(find.text('Stale Targeted'), findsNothing);
-    });
+        home.trendingRequests.single.completer.complete([
+          _series('Selected Trending'),
+        ]);
+        home.readinessRequests.last.complete(_ready);
+        await refresh;
+        await tester.pumpAndSettle();
+        expect(find.text('Selected Trending'), findsOneWidget);
+      },
+    );
 
     testWidgets('stale Trending failure cannot clear newer loading or data', (
       tester,
@@ -1061,7 +1646,8 @@ void main() {
         find.byType(HomeTrendingSection),
       );
       expect(section.loading, isFalse);
-      expect(find.text('Initial Trending'), findsOneWidget);
+      expect(find.text('Initial Trending'), findsNothing);
+      expect(section.failed, isTrue);
 
       section.onWindowChanged(30);
       await tester.pump();

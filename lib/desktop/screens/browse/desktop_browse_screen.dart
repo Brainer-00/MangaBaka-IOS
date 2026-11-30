@@ -148,26 +148,7 @@ class DesktopBrowseScreenState extends State<DesktopBrowseScreen>
                   _controller.checkScroll();
                   return false;
                 },
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: _main(l10n)),
-                    if (_controller.showBackToTop)
-                      Positioned(
-                        right: 28,
-                        bottom: 28,
-                        child: FloatingActionButton.small(
-                          heroTag: 'desktop_browse_top',
-                          tooltip: l10n.translate('back_to_top'),
-                          backgroundColor: AppConstants.accentColor,
-                          onPressed: _controller.scrollToTop,
-                          child: Icon(
-                            Icons.arrow_upward_rounded,
-                            color: AppConstants.onAccent,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: _main(l10n),
               ),
             ),
           ],

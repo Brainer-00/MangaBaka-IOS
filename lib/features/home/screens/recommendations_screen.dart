@@ -12,6 +12,8 @@ import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/models/sort_options.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
@@ -39,13 +41,13 @@ class RecommendationsScreen extends StatefulWidget {
 }
 
 class _RecommendationsScreenState extends State<RecommendationsScreen> {
-  final _query = TextEditingController();
-  final _focus = FocusNode();
+  final _search = FloatingSearchController();
+  TextEditingController get _query => _search.query;
+  FocusNode get _focus => _search.focus;
   final _scroll = ScrollController();
   static const _searchDiameter = 60.0;
   static const _bottomClearance =
       _searchDiameter + FloatingSearchAction.margin * 2;
-  bool _showScrollToTop = false;
   final _settings = SettingsManager();
   final _l10n = LocalizationService();
   late final ProfileAuthService _auth;
@@ -66,14 +68,12 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   bool _hasNext = false;
   bool _previewOnly = false;
 
-  bool get _searchActive => _focus.hasFocus || _query.text.isNotEmpty;
-
   @override
   void initState() {
     super.initState();
     _auth = getIt<ProfileAuthService>()..addListener(_onContextChange);
     _settings.addListener(_onContextChange);
-    _focus.addListener(_onFocusChange);
+    _search.addListener(_onSearchChange);
     _scroll.addListener(_onScroll);
     _owner = widget.service.recommendationOwner;
     _allowed = _filters.allowedContent(_settings.contentPreferences);
@@ -95,13 +95,12 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     _auth.removeListener(_onContextChange);
     _settings.removeListener(_onContextChange);
     _debounce?.cancel();
-    _focus.dispose();
-    _query.dispose();
+    _search.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _onFocusChange() => setState(() {});
+  void _onSearchChange() => setState(() {});
 
   void _onContextChange() {
     final owner = widget.service.recommendationOwner;
@@ -116,8 +115,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       return;
     }
     if (owner != _owner) {
-      _query.clear();
-      _focus.unfocus();
+      _search.close();
       _filters = SearchFilters();
     }
     _owner = owner;
@@ -136,7 +134,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     setState(() {
       _items.clear();
-      _showScrollToTop = false;
       _page = 0;
       _seenRows = 0;
       _total = null;
@@ -158,30 +155,12 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   void _onScroll() {
-    final show = _scroll.offset > (_showScrollToTop ? 16 : 48);
-    if (show != _showScrollToTop) setState(() => _showScrollToTop = show);
     if (_scroll.position.extentAfter < 240 &&
         _hasNext &&
         !_loading &&
         !_error) {
       unawaited(_fetch());
     }
-  }
-
-  void _scrollToTop() {
-    if (!_scroll.hasClients) return;
-    final start = _scroll.position.minScrollExtent;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _scroll.jumpTo(start);
-      return;
-    }
-    unawaited(
-      _scroll.animateTo(
-        start,
-        duration: const Duration(milliseconds: 270),
-        curve: Curves.easeOutCubic,
-      ),
-    );
   }
 
   Future<void> _fetch({bool refresh = false}) async {
@@ -301,18 +280,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   void _toggleSearch() {
-    if (!_searchActive) {
-      _focus.requestFocus();
-      return;
-    }
-    final hadQuery = _query.text.isNotEmpty;
-    _query.clear();
-    _focus.unfocus();
-    if (hadQuery) {
-      _restart();
-    } else {
-      setState(() {});
-    }
+    if (_search.toggle()) _restart();
   }
 
   void _openFilters({bool categoriesOnly = false}) {
@@ -330,30 +298,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
 
   String _text(String key) => _l10n.translate(key);
 
-  Widget _dropdown(
-    String label,
-    Map<String, String> choices,
-    ValueChanged<String> onSelected,
-  ) => PopupMenuButton<String>(
-    tooltip: label,
-    onSelected: onSelected,
-    itemBuilder: (context) => [
-      for (final choice in choices.entries)
-        PopupMenuItem(value: choice.key, child: Text(choice.value)),
-    ],
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          const SizedBox(width: 4),
-          const Icon(Icons.expand_more_rounded, size: 18),
-        ],
-      ),
-    ),
-  );
-
   Widget _quickFilters() {
     final sorts = recommendationSortOptions(_l10n);
     final formats = {
@@ -367,58 +311,69 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       ))
         rating: _text('content_rating_$rating'),
     };
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: _text('filters'),
-            icon: Badge(
-              isLabelVisible: _filters.activeFiltersCount > 0,
-              label: Text('${_filters.activeFiltersCount}'),
-              child: const Icon(Icons.tune_rounded),
+    final format = _filters.type.length == 1 && _filters.typeNot.isEmpty
+        ? _filters.type.single
+        : '';
+    final rating =
+        _filters.contentRating.length == 1 && _filters.contentRatingNot.isEmpty
+        ? _filters.contentRating.single
+        : '';
+    return MbPillStrip(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      pills: [
+        IconButton(
+          tooltip: _text('filters'),
+          icon: Badge(
+            isLabelVisible: _filters.activeFiltersCount > 0,
+            label: Text('${_filters.activeFiltersCount}'),
+            child: const Icon(Icons.tune_rounded),
+          ),
+          onPressed: _openFilters,
+        ),
+        QuickFilterMenu(
+          label: sorts[_filters.sortBy ?? '']!,
+          value: _filters.sortBy ?? '',
+          options: sorts,
+          active: _filters.sortBy != null,
+          onSelected: (value) => _applyFilters(
+            _filters.copyWithSortBy(value.isEmpty ? null : value),
+          ),
+        ),
+        QuickFilterMenu(
+          label: format.isEmpty ? _text('filter_format') : formats[format]!,
+          value: format,
+          options: formats,
+          active: _filters.type.isNotEmpty || _filters.typeNot.isNotEmpty,
+          onSelected: (value) => _applyFilters(
+            _filters.copyWith(type: value.isEmpty ? [] : [value], typeNot: []),
+          ),
+        ),
+        QuickFilterMenu(
+          label: rating.isEmpty
+              ? _text('content_rating')
+              : ratings[rating] ?? _text('content_rating'),
+          value: ratings.containsKey(rating) ? rating : '',
+          options: ratings,
+          active:
+              _filters.contentRating.isNotEmpty ||
+              _filters.contentRatingNot.isNotEmpty,
+          onSelected: (value) => _applyFilters(
+            _filters.copyWith(
+              contentRating: value.isEmpty ? [] : [value],
+              contentRatingNot: [],
             ),
-            onPressed: _openFilters,
           ),
-          _dropdown(
-            sorts[_filters.sortBy ?? '']!,
-            sorts,
-            (value) => _applyFilters(
-              _filters.copyWithSortBy(value.isEmpty ? null : value),
-            ),
-          ),
-          _dropdown(
-            _filters.type.length == 1 && _filters.typeNot.isEmpty
-                ? formats[_filters.type.single] ?? _text('filter_format')
-                : _text('filter_format'),
-            formats,
-            (value) => _applyFilters(
-              _filters.copyWith(
-                type: value.isEmpty ? [] : [value],
-                typeNot: [],
-              ),
-            ),
-          ),
-          _dropdown(
-            _filters.contentRating.length == 1 &&
-                    _filters.contentRatingNot.isEmpty
-                ? ratings[_filters.contentRating.single] ??
-                      _text('content_rating')
-                : _text('content_rating'),
-            ratings,
-            (value) => _applyFilters(
-              _filters.copyWith(
-                contentRating: value.isEmpty ? [] : [value],
-                contentRatingNot: [],
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => _openFilters(categoriesOnly: true),
-            child: Text(_text('genres_and_tags')),
-          ),
-        ],
-      ),
+        ),
+        QuickFilterPill(
+          label: _text('genres_and_tags'),
+          active:
+              _filters.genre.isNotEmpty ||
+              _filters.genreNot.isNotEmpty ||
+              _filters.tag.isNotEmpty ||
+              _filters.tagNot.isNotEmpty,
+          onPressed: () => _openFilters(categoriesOnly: true),
+        ),
+      ],
     );
   }
 
@@ -515,24 +470,25 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
-                      controller: _query,
-                      focusNode: _focus,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (_) => _restart(debounce: true),
-                      onSubmitted: (_) {
-                        if (_debounce?.isActive ?? false) _restart();
-                      },
-                      decoration: InputDecoration(
-                        hintText: _text('recommendations_search_hint'),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    if (_search.visible)
+                      TextField(
+                        controller: _query,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (_) => _restart(debounce: true),
+                        onSubmitted: (_) {
+                          if (_debounce?.isActive ?? false) _restart();
+                        },
+                        decoration: InputDecoration(
+                          hintText: _text('recommendations_search_hint'),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          filled: true,
+                          fillColor: context.colors.surfaceRaised,
+                          isDense: true,
                         ),
-                        filled: true,
-                        fillColor: context.colors.surfaceRaised,
-                        isDense: true,
                       ),
-                    ),
                     _quickFilters(),
                     if (!_filters.isEmpty &&
                         MediaQuery.viewInsetsOf(context).bottom == 0)
@@ -591,40 +547,28 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          _results(),
-                          if (_showScrollToTop &&
-                              MediaQuery.viewInsetsOf(context).bottom == 0)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom:
-                                  FloatingSearchAction.margin +
-                                  (_searchDiameter -
-                                          ScrollToTopAction.targetSize) /
-                                      2,
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  const minimumWidth =
-                                      2 * _searchDiameter +
-                                      ScrollToTopAction.targetSize +
-                                      16;
-                                  if (constraints.maxWidth < minimumWidth) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Center(
-                                    child: ScrollToTopAction(
-                                      onPressed: _scrollToTop,
-                                    ),
-                                  );
-                                },
-                              ),
+                          ScrollToTopViewport(
+                            controller: _scroll,
+                            bottom:
+                                FloatingSearchAction.margin +
+                                (_searchDiameter -
+                                        ScrollToTopAction.targetSize) /
+                                    2,
+                            minimumWidth:
+                                2 * _searchDiameter +
+                                ScrollToTopAction.targetSize +
+                                16,
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _search.handleResultsScroll,
+                              child: _results(),
                             ),
+                          ),
                           Positioned(
                             right: 0,
                             bottom: FloatingSearchAction.margin,
                             child: FloatingSearchAction(
                               diameter: _searchDiameter,
-                              active: _searchActive,
+                              active: _search.visible,
                               onPressed: _toggleSearch,
                             ),
                           ),

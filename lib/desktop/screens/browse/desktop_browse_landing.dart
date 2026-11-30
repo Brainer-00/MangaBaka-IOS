@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -35,76 +36,74 @@ class DesktopBrowseLanding extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        DesktopTokens.pagePadding,
-        14,
-        DesktopTokens.pagePadding,
-        40,
-      ),
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 720;
-            final queueCard = _DiscoveryQueueCard(onTap: onDiscoveryQueue);
-            final mixCard = _MixCard(onTap: onMix);
-            if (isWide) {
-              return Row(
-                children: [
-                  Expanded(child: queueCard),
-                  const SizedBox(width: 16),
-                  Expanded(child: mixCard),
-                ],
-              );
-            }
-            return Column(
-              children: [
-                queueCard,
-                const SizedBox(height: 12),
-                mixCard,
-              ],
-            );
-          },
+    return ScrollToTopViewport(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          DesktopTokens.pagePadding,
+          14,
+          DesktopTokens.pagePadding,
+          ScrollToTopViewport.clearance,
         ),
-        const SizedBox(height: DesktopTokens.sectionGap),
-        DesktopSectionTitle(title: l10n.translate('discover')),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 16.0;
-            final columns = (constraints.maxWidth / 250).floor().clamp(2, 5);
-            final width =
-                (constraints.maxWidth - gap * (columns - 1)) / columns;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final (type, key) in _types)
-                  SizedBox(
-                    width: width,
-                    child: _TypeCard(
-                      title: l10n.translate(key),
-                      onPopular: () => onNavigate(
-                        l10n.translate('most_popular'),
-                        'popularity_asc',
-                        type: type,
-                      ),
-                      onTopRated: () => onNavigate(
-                        l10n.translate('top_rated'),
-                        'score_desc',
-                        type: type,
-                      ),
-                      onRandom: () => onNavigate(
-                        l10n.translate('random'),
-                        'random',
-                        type: type,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 720;
+              final queueCard = _DiscoveryQueueCard(onTap: onDiscoveryQueue);
+              final mixCard = _MixCard(onTap: onMix);
+              if (isWide) {
+                return Row(
+                  children: [
+                    Expanded(child: queueCard),
+                    const SizedBox(width: 16),
+                    Expanded(child: mixCard),
+                  ],
+                );
+              }
+              return Column(
+                children: [queueCard, const SizedBox(height: 12), mixCard],
+              );
+            },
+          ),
+          const SizedBox(height: DesktopTokens.sectionGap),
+          DesktopSectionTitle(title: l10n.translate('discover')),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 16.0;
+              final columns = (constraints.maxWidth / 250).floor().clamp(2, 5);
+              final width =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final (type, key) in _types)
+                    SizedBox(
+                      width: width,
+                      child: _TypeCard(
+                        title: l10n.translate(key),
+                        onPopular: () => onNavigate(
+                          l10n.translate('most_popular'),
+                          'popularity_asc',
+                          type: type,
+                        ),
+                        onTopRated: () => onNavigate(
+                          l10n.translate('top_rated'),
+                          'score_desc',
+                          type: type,
+                        ),
+                        onRandom: () => onNavigate(
+                          l10n.translate('random'),
+                          'random',
+                          type: type,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -252,18 +251,9 @@ class _TypeCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _Link(
-            label: l10n.translate('most_popular'),
-            onTap: onPopular,
-          ),
-          _Link(
-            label: l10n.translate('top_rated'),
-            onTap: onTopRated,
-          ),
-          _Link(
-            label: l10n.translate('random'),
-            onTap: onRandom,
-          ),
+          _Link(label: l10n.translate('most_popular'), onTap: onPopular),
+          _Link(label: l10n.translate('top_rated'), onTap: onTopRated),
+          _Link(label: l10n.translate('random'), onTap: onRandom),
         ],
       ),
     );
@@ -274,10 +264,7 @@ class _Link extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _Link({
-    required this.label,
-    required this.onTap,
-  });
+  const _Link({required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
