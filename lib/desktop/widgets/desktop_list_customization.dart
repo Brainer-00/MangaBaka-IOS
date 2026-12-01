@@ -3,6 +3,7 @@ import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
@@ -61,16 +62,25 @@ class _DesktopListCustomizationState extends State<DesktopListCustomization> {
               appearance,
               const SizedBox(height: _columnGap),
               behaviour,
+              const SizedBox(height: _columnGap),
+              const DiscoveryStackSettings(),
             ],
           );
         }
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(flex: 11, child: appearance),
-            const SizedBox(width: _columnGap),
-            Expanded(flex: 9, child: behaviour),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 11, child: appearance),
+                const SizedBox(width: _columnGap),
+                Expanded(flex: 9, child: behaviour),
+              ],
+            ),
+            const SizedBox(height: _columnGap),
+            const DiscoveryStackSettings(),
           ],
         );
       },
@@ -95,8 +105,16 @@ class _DesktopListCustomizationState extends State<DesktopListCustomization> {
               child: DesktopSegmented<ListScopeTab>(
                 value: _tab,
                 segments: [
-                  (ListScopeTab.library, _l10n.translate('start_page_library'), null),
-                  (ListScopeTab.browse, _l10n.translate('start_page_browse'), null),
+                  (
+                    ListScopeTab.library,
+                    _l10n.translate('start_page_library'),
+                    null,
+                  ),
+                  (
+                    ListScopeTab.browse,
+                    _l10n.translate('start_page_browse'),
+                    null,
+                  ),
                 ],
                 onChanged: (tab) => setState(() => _tab = tab),
               ),
@@ -248,7 +266,9 @@ class _DesktopListCustomizationState extends State<DesktopListCustomization> {
                   alignment: Alignment.centerLeft,
                   child: DesktopPillButton(
                     label: _l10n.translate(
-                      scope.tab.isLibrary ? 'copy_to_browse' : 'copy_to_library',
+                      scope.tab.isLibrary
+                          ? 'copy_to_browse'
+                          : 'copy_to_library',
                     ),
                     icon: Icons.copy_all_outlined,
                     onPressed: () {

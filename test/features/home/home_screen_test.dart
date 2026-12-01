@@ -29,6 +29,8 @@ import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
+import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import '../../support/library_identity.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
@@ -399,6 +401,202 @@ void main() {
       getIt.unregister<ProfileAuthService>();
       getIt.registerSingleton<ProfileAuthService>(auth);
     });
+
+    for (final (layout, width) in [
+      ('phone', 390.0),
+      ('iPad', 834.0),
+      ('desktop', 1080.0),
+    ]) {
+      for (final signedIn in [true, false]) {
+        testWidgets(
+          '$layout Home orders Publishers during loading and after settlement (signed in $signedIn)',
+          (tester) async {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = Size(width, 4500);
+            addTearDown(tester.view.resetDevicePixelRatio);
+            addTearDown(tester.view.resetPhysicalSize);
+
+            auth.loggedIn = signedIn;
+            auth.notifyAuthChanged();
+            home
+              ..readyBatchLabels.add('Recommendation fixture')
+              ..immediateTrending = [_series('Trending fixture')]
+              ..immediateRising = [_series('Rising fixture')]
+              ..immediateHiddenGems = [_series('Gems fixture')]
+              ..immediateNewReleases = [_series('New release fixture')];
+            final publisherResponse = Completer<http.Response>();
+            final requests = <http.Request>[];
+            final discovery = PublisherDiscoveryService(
+              client: MockClient((request) {
+                requests.add(request);
+                return publisherResponse.future;
+              }),
+            );
+            final reader = _emptyStackReader();
+            final desktop = layout == 'desktop';
+            await tester.pumpWidget(
+              MaterialApp(
+                home: desktop
+                    ? DesktopHomeScreen(
+                        homeService: home,
+                        publicStacks: reader,
+                        publisherDiscovery: discovery,
+                      )
+                    : HomeScreen(
+                        homeService: home,
+                        publicStacks: reader,
+                        publisherDiscovery: discovery,
+                      ),
+              ),
+            );
+            if (signedIn) home.readinessRequests.single.complete(_ready);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 250));
+
+            expect(requests.single.url.queryParameters, {
+              'page': '1',
+              'limit': '10',
+              'sort_by': 'series_count_desc',
+            });
+            expect(
+              requests.single.headers.containsKey('Authorization'),
+              isFalse,
+            );
+            final publishers = find.byKey(
+              const ValueKey('home-publishers-rail'),
+            );
+            expect(
+              tester.widget<PublisherHomeRail>(publishers).loading,
+              isTrue,
+            );
+            final translation = LocalizationService();
+            Finder heading(String key) => find.byWidgetPredicate(
+              (widget) =>
+                  widget is Text &&
+                  widget.data?.toUpperCase() ==
+                      translation.translate(key).toUpperCase(),
+            );
+
+            void verifyOrder() {
+              final ordered = [
+                if (signedIn) heading('recommendations_for_you'),
+                publishers,
+                if (signedIn) find.byType(TopInHeader),
+                heading('trending'),
+                heading('collection_stacks'),
+                heading('rising_in_libraries'),
+                heading('hidden_gems'),
+                heading('new_releases'),
+              ];
+              if (!signedIn) {
+                expect(heading('recommendations_for_you'), findsNothing);
+                expect(find.byType(TopInHeader), findsNothing);
+              }
+              for (var index = 1; index < ordered.length; index++) {
+                expect(
+                  tester.getTopLeft(ordered[index - 1].first).dy,
+                  lessThan(tester.getTopLeft(ordered[index].first).dy),
+                  reason: '${ordered[index - 1]} before ${ordered[index]}',
+                );
+              }
+            }
+
+            verifyOrder();
+            publisherResponse.complete(
+              http.Response(
+                jsonEncode({
+                  'data': [
+                    {'id': 32, 'name': 'Publisher fixture', 'series_count': 23},
+                  ],
+                  'pagination': {
+                    'page': 1,
+                    'limit': 10,
+                    'count': 1,
+                    'next': null,
+                  },
+                }),
+                200,
+              ),
+            );
+            await tester.pumpAndSettle();
+            verifyOrder();
+            expect(find.text('Publisher fixture'), findsOneWidget);
+            expect(
+              tester
+                  .widget<PublisherHomeRail>(publishers)
+                  .items
+                  .single
+                  .seriesCount,
+              23,
+            );
+            expect(requests, hasLength(1));
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'Home retains public publishers through refresh failure and reloads on recovery',
+      (tester) async {
+        auth.loggedIn = false;
+        auth.notifyAuthChanged();
+        final backend = getIt<BackendHealthService>();
+        final requests = <Completer<http.Response>>[];
+        final discovery = PublisherDiscoveryService(
+          client: MockClient((_) {
+            final completion = Completer<http.Response>();
+            requests.add(completion);
+            return completion.future;
+          }),
+        );
+        final controller = HomeController(
+          home,
+          auth,
+          publisherDiscovery: discovery,
+        );
+        addTearDown(controller.dispose);
+
+        http.Response result(String name) => http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 32, 'name': name},
+            ],
+            'pagination': {'page': 1, 'limit': 10, 'count': 1, 'next': null},
+          }),
+          200,
+        );
+
+        await tester.pump();
+        requests.single.complete(result('Saved fixture'));
+        await tester.pump();
+        expect(controller.publishers.value!.single.name, 'Saved fixture');
+
+        unawaited(controller.refresh());
+        await tester.pump();
+        expect(requests, hasLength(2));
+        expect(controller.publishers.value!.single.name, 'Saved fixture');
+        requests.last.complete(http.Response('Service unavailable', 503));
+        await tester.pump();
+        expect(controller.publishers.failed, isTrue);
+        expect(controller.publishers.value!.single.name, 'Saved fixture');
+
+        backend.reportServerFailure(
+          context: 'fixture',
+          statusCode: 503,
+          immediate: true,
+        );
+        await controller.refresh();
+        await tester.pump();
+        expect(requests, hasLength(2));
+        backend.reportSuccess();
+        await tester.pump();
+        expect(requests, hasLength(3));
+        requests.last.complete(result('Recovered fixture'));
+        await tester.pump();
+        expect(controller.publishers.value!.single.name, 'Recovered fixture');
+        expect(controller.publishers.failed, isFalse);
+      },
+    );
 
     testWidgets(
       'malformed category and partial hydration retain the cache until authoritative empty',

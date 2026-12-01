@@ -13,13 +13,12 @@ void _openPublicStack(
   );
 }
 
-double _publicCardHeight(BuildContext context, double width) {
-  final theme = Theme.of(context).textTheme;
-  return (width - 36) * 3 / 8 +
-      45 +
-      _lineHeight(context, theme.titleMedium!) * 2 +
-      _lineHeight(context, theme.bodySmall!) * 3;
-}
+double _publicCardHeight(BuildContext context, double width) =>
+    StackCardPresentation.height(
+      context,
+      width,
+      SettingsManager().discoveryStackStyle,
+    );
 
 class PublicStackRail extends StatelessWidget {
   const PublicStackRail({
@@ -29,6 +28,8 @@ class PublicStackRail extends StatelessWidget {
     required this.loading,
     required this.failed,
     required this.trustedCovers,
+    this.publisherId,
+    this.canViewAll = true,
   });
 
   final PublicStackReader reader;
@@ -36,9 +37,16 @@ class PublicStackRail extends StatelessWidget {
   final bool loading;
   final bool failed;
   final bool trustedCovers;
+  final bool canViewAll;
+  final int? publisherId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: SettingsManager(),
+    builder: (context, _) => _buildRail(context),
+  );
+
+  Widget _buildRail(BuildContext context) {
     final controller = getIt<StackController>();
     const width = 196.0;
     final title = _t('collection_stacks');
@@ -49,14 +57,17 @@ class PublicStackRail extends StatelessWidget {
         children: [
           MbSectionHeader(
             title: title,
-            onAction: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PublicStackDirectory(
-                  reader: reader,
-                  controller: controller,
-                ),
-              ),
-            ),
+            onAction: !canViewAll
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PublicStackDirectory(
+                        reader: reader,
+                        controller: controller,
+                        publisherId: publisherId,
+                      ),
+                    ),
+                  ),
           ),
           if (failed || items.isEmpty)
             Padding(
@@ -167,6 +178,8 @@ class _PublicStackDirectoryState extends State<PublicStackDirectory> {
     if (!setEquals(_ratings, next)) {
       _ratings = next;
       _restart();
+    } else {
+      setState(() {});
     }
   }
 

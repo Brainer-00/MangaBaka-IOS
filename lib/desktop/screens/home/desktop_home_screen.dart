@@ -15,6 +15,8 @@ import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
 import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
+import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
@@ -27,10 +29,16 @@ class DesktopHomeScreen extends StatefulWidget {
   static final GlobalKey<DesktopHomeScreenState> stateKey =
       GlobalKey<DesktopHomeScreenState>();
 
-  const DesktopHomeScreen({super.key, this.homeService, this.publicStacks});
+  const DesktopHomeScreen({
+    super.key,
+    this.homeService,
+    this.publicStacks,
+    this.publisherDiscovery,
+  });
 
   final HomeService? homeService;
   final PublicStackReader? publicStacks;
+  final PublisherDiscoveryService? publisherDiscovery;
 
   @override
   State<DesktopHomeScreen> createState() => DesktopHomeScreenState();
@@ -47,6 +55,12 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
     _home = HomeController(
       widget.homeService ?? HomeService(),
       getIt<ProfileAuthService>(),
+      publisherDiscovery:
+          widget.publisherDiscovery ??
+          (widget.homeService == null &&
+                  getIt.isRegistered<PublisherDiscoveryService>()
+              ? getIt<PublisherDiscoveryService>()
+              : null),
       publicStacks:
           widget.publicStacks ??
           (widget.homeService == null && getIt.isRegistered<StackController>()
@@ -126,6 +140,15 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
                           ),
                         ),
                       ),
+                    ),
+                  if (_home.publisherDiscovery case final discovery?)
+                    PublisherHomeRail(
+                      key: const ValueKey('home-publishers-rail'),
+                      service: discovery,
+                      items: _home.publishers.value ?? const [],
+                      loading: _home.publishers.loading,
+                      failed: _home.publishers.failed,
+                      onRetry: _home.retryPublishers,
                     ),
                   if (_home.selection.isNotEmpty) ...[
                     const SizedBox(height: 8),

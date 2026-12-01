@@ -311,6 +311,21 @@ class _StackCard extends StatelessWidget {
       for (final entry in detail?.entries ?? const <StackEntry>[])
         if (ratings.contains(entry.series?.contentRating)) entry.id,
     };
+    if (discovery) {
+      return StackCardPresentation(
+        style: SettingsManager().discoveryStackStyle,
+        width: width,
+        title: stack.title,
+        creator: stack.ownerName,
+        metadata: _stackCardMetadata(stack, viewer, discovery: true),
+        covers: [
+          if (showCovers)
+            for (final cover in stack.covers)
+              if (trustedPreview || safeIds.contains(cover.seriesId)) cover,
+        ],
+        onTap: onTap,
+      );
+    }
     return SizedBox(
       width: width,
       child: Card(
@@ -360,16 +375,9 @@ class _StackCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
-                if (discovery && stack.ownerName.isNotEmpty)
-                  Text(
-                    stack.ownerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
                 Flexible(
                   child: Text(
-                    _stackCardMetadata(stack, viewer, discovery: discovery),
+                    _stackCardMetadata(stack, viewer),
                     style: Theme.of(context).textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 4,
@@ -391,7 +399,12 @@ String _stackCardMetadata(
 }) => [
   if (!discovery) _t('stack_${stack.visibility.name}'),
   _count('stack_series_count', stack.entryCount),
-  _count('stack_save_count', viewer?.saveCount ?? stack.saveCount),
+  _count(
+    discovery && (viewer?.saveCount ?? stack.saveCount) == 1
+        ? 'stack_one_save'
+        : 'stack_save_count',
+    viewer?.saveCount ?? stack.saveCount,
+  ),
   if (!discovery)
     if (viewer?.libraryCount case final count?)
       _count('stack_in_library', count),

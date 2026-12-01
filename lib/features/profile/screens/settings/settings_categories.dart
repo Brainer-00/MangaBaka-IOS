@@ -141,7 +141,7 @@ class SettingsCategories {
   ) {
     showOrNavigate(
       context,
-      title: l10n.translate('list_customization'),
+      title: l10n.translate('customizations'),
       listenable: SettingsManager(),
       buildChildren: (_) => [ListCustomizationSettings(l10n: l10n)],
     );

@@ -16,6 +16,8 @@ import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
+import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
@@ -29,11 +31,13 @@ class HomeScreen extends StatefulWidget {
     this.homeService,
     this.random,
     this.publicStacks,
+    this.publisherDiscovery,
   });
 
   /// Optional for deterministic tests. Ownership transfers to this screen.
   final HomeService? homeService;
   final PublicStackReader? publicStacks;
+  final PublisherDiscoveryService? publisherDiscovery;
   final Random? random;
 
   @override
@@ -50,6 +54,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _home = HomeController(
       widget.homeService ?? HomeService(),
       getIt<ProfileAuthService>(),
+      publisherDiscovery:
+          widget.publisherDiscovery ??
+          (widget.homeService == null &&
+                  getIt.isRegistered<PublisherDiscoveryService>()
+              ? getIt<PublisherDiscoveryService>()
+              : null),
       publicStacks:
           widget.publicStacks ??
           (widget.homeService == null && getIt.isRegistered<StackController>()
@@ -109,6 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: Listenable.merge([l10n, _home]),
       builder: (context, _) {
         final initial =
+            _home.publisherDiscovery == null &&
             _home.selection.isEmpty &&
             !_home.showForYou &&
             (_home.publicStacks == null ||
@@ -175,6 +186,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                               ),
+                            ),
+                          if (_home.publisherDiscovery case final discovery?)
+                            PublisherHomeRail(
+                              key: const ValueKey('home-publishers-rail'),
+                              service: discovery,
+                              items: _home.publishers.value ?? const [],
+                              loading: _home.publishers.loading,
+                              failed: _home.publishers.failed,
+                              onRetry: _home.retryPublishers,
                             ),
                           if (_home.selection.isNotEmpty) ...[
                             TopInHeader(home: _home),

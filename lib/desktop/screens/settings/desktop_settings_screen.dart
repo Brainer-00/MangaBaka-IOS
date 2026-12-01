@@ -115,8 +115,8 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
     _Category.lists => (
       Icons.grid_view_rounded,
       AppConstants.infoColor,
-      'list_customization',
-      'list_customization_subtitle',
+      'customizations',
+      'customizations_subtitle',
     ),
     _Category.content => (
       Icons.library_books_outlined,

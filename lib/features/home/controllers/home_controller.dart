@@ -13,6 +13,8 @@ import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/publisher/models/publisher_discovery.dart';
+import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/stacks/stack_models.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
@@ -47,6 +49,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     this.service,
     this.auth, {
     this.publicStacks,
+    this.publisherDiscovery,
     Random? random,
     DateTime Function()? now,
   }) : _random = random ?? Random(),
@@ -67,12 +70,14 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
   final HomeService service;
   final ProfileAuthService auth;
   final PublicStackReader? publicStacks;
+  final PublisherDiscoveryService? publisherDiscovery;
   final BackendHealthService? _health;
   final Random _random;
   final DateTime Function() _now;
   final _settings = SettingsManager();
   static final _logger = LoggingService.logger;
 
+  final publishers = HomeLoad<List<PublisherCard>>();
   final trending = HomeLoad<List<Series>>();
   final rising = HomeLoad<List<Series>>();
   final stacks = HomeLoad<List<StackSummary>>();
@@ -212,6 +217,7 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
         load._failed = true;
       }
       if (publicStacks != null) stacks._failed = true;
+      if (publisherDiscovery != null) publishers._failed = true;
       notifyListeners();
       // Global Retry and the existing health probe own offline recovery.
       return Future.value();
@@ -319,8 +325,21 @@ class HomeController extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _loadPublishers({required bool staleOnly}) {
+    final discovery = publisherDiscovery;
+    if (discovery == null) return Future.value();
+    return _run(
+      publishers,
+      () async => (await discovery.directory(limit: 10)).items,
+      staleOnly: staleOnly,
+    );
+  }
+
+  Future<void> retryPublishers() => _loadPublishers(staleOnly: true);
+
   Future<void> _loadRails({required bool staleOnly}) async {
     unawaited(_loadStacks(staleOnly: staleOnly));
+    unawaited(_loadPublishers(staleOnly: staleOnly));
     await Future.wait([
       _run(trending, _fetchTrending, staleOnly: staleOnly),
       _run(rising, _fetchRising, staleOnly: staleOnly),

@@ -18,6 +18,8 @@ import '../../core/exceptions/app_exceptions.dart';
 import '../../core/localization/localization_service.dart';
 import '../../core/logging/logging_service.dart';
 import '../../core/settings/settings_manager.dart';
+import '../../core/settings/settings_enums.dart';
+import '../../core/utils/external_url_launcher.dart';
 import '../../core/theme/theme_context.dart';
 import '../../core/widgets/app_snack_bar.dart';
 import '../../core/widgets/design/detailed_editor_field.dart';
@@ -40,6 +42,7 @@ import 'stack_service.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 part 'stack_overview.dart';
+part 'stack_card_presentation.dart';
 part 'public_stack_directory.dart';
 part 'stack_detail_page.dart';
 part 'stack_editor.dart';

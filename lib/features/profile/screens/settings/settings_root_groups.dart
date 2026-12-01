@@ -43,8 +43,8 @@ List<Widget> buildSettingsGroups(
     const SizedBox(height: 16),
     _category(
       icon: Icons.grid_view,
-      title: l10n.translate('list_customization'),
-      subtitle: l10n.translate('list_customization_subtitle'),
+      title: l10n.translate('customizations'),
+      subtitle: l10n.translate('customizations_subtitle'),
       onTap: () => SettingsCategories.listCustomization(context, l10n),
     ),
     const SizedBox(height: 16),

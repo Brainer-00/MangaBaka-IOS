@@ -38,6 +38,11 @@ class SettingsManager extends ChangeNotifier {
     SettingsKeys.manualLogoColor,
     EirenYuPalette.crimsonMoon.toARGB32(),
   );
+  final _discoveryStackStyle = EnumSetting(
+    SettingsKeys.discoveryStackStyle,
+    DiscoveryStackStyle.fanned,
+    DiscoveryStackStyle.values,
+  );
   final _currentListStyle = EnumSetting(
     SettingsKeys.listStylePref,
     AppListStyle.compactGrid,
@@ -171,6 +176,7 @@ class SettingsManager extends ChangeNotifier {
     _accentOverride,
     _matchLogoToAccent,
     _manualLogoColor,
+    _discoveryStackStyle,
     _currentListStyle,
     _libraryListStyle,
     _browseListStyle,
@@ -295,6 +301,10 @@ class SettingsManager extends ChangeNotifier {
       : _manualLogoColor.defaultValue;
 
   // ─── List styles ─────────────────────────────────────────────────────────
+
+  DiscoveryStackStyle get discoveryStackStyle => _discoveryStackStyle.value;
+  Future<void> setDiscoveryStackStyle(DiscoveryStackStyle style) =>
+      _apply(_discoveryStackStyle, style);
 
   AppListStyle get currentListStyle => _currentListStyle.value;
   Future<void> setListStyle(AppListStyle style) =>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/profile/widgets/dialogs/list_style_dialogs.dart';
@@ -152,6 +153,8 @@ class _ListCustomizationSettingsState extends State<ListCustomizationSettings>
             child: _buildTabContent(context, scope),
           ),
         ),
+        const SizedBox(height: 24),
+        const DiscoveryStackSettings(),
       ],
     );
   }
