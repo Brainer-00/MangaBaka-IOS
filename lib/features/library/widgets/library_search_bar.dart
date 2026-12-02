@@ -31,6 +31,7 @@ class LibrarySearchBar extends StatefulWidget {
   final VoidCallback? onBackTap;
   final bool showFilterButton;
   final String initialQuery;
+  final GhostTextEditingController? controller;
 
   const LibrarySearchBar({
     super.key,
@@ -43,6 +44,7 @@ class LibrarySearchBar extends StatefulWidget {
     this.onBackTap,
     this.showFilterButton = true,
     this.initialQuery = '',
+    this.controller,
   });
 
   @override
@@ -51,7 +53,9 @@ class LibrarySearchBar extends StatefulWidget {
 
 class _LibrarySearchBarState extends State<LibrarySearchBar> {
   final LibraryAutocompleteService _autocomplete = LibraryAutocompleteService();
-  late final _text = GhostTextEditingController()..text = widget.initialQuery;
+  late final _text =
+      widget.controller ??
+      (GhostTextEditingController()..text = widget.initialQuery);
 
   StreamSubscription<List<LibraryEntry>>? _entriesSubscription;
   LibraryAutocompleteIndex _autocompleteIndex =
@@ -72,7 +76,8 @@ class _LibrarySearchBarState extends State<LibrarySearchBar> {
   @override
   void dispose() {
     _entriesSubscription?.cancel();
-    _text.dispose();
+    _text.clearGhost();
+    if (widget.controller == null) _text.dispose();
     super.dispose();
   }
 
@@ -115,6 +120,7 @@ class _LibrarySearchBarState extends State<LibrarySearchBar> {
       onFilterApplied: widget.onFilterApplied,
       showLibrarySorts: true,
       showFilterButton: widget.showFilterButton,
+      floatingAction: widget.controller != null,
       requestSuggestions: _requestSuggestions,
       suggestionsEnabled: () => SettingsManager().autoSuggestLibrary,
       rebuildOn: SettingsManager(),

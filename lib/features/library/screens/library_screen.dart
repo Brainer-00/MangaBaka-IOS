@@ -20,6 +20,9 @@ import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/widgets/library_app_bar.dart';
 import 'package:mangabaka_app/features/library/widgets/library_body.dart';
+import 'package:mangabaka_app/features/library/widgets/library_search_bar.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
 import 'package:mangabaka_app/features/library/widgets/library_collections_panel.dart';
 import 'package:mangabaka_app/features/library/widgets/library_status_banners.dart';
 import 'package:mangabaka_app/features/library/widgets/library_tab_bar.dart';
@@ -63,21 +66,15 @@ class LibraryScreenState extends State<LibraryScreen>
 
   final collectionSearch = CollectionHeaderSearch();
   var _collectionsKey = GlobalKey<LibraryCollectionsPanelState>();
-  final FocusNode _searchFocusNode = FocusNode();
+  final _searchText = GhostTextEditingController();
+  late final _search = FloatingSearchController(query: _searchText);
 
   String _query = '';
   SearchFilters _filters = SearchFilters();
-  bool _isSearching = false;
   bool _showCollections = false;
   bool _openedCollections = false;
 
-  // ─── Public surface, driven by MainScreen's shared top nav bar ───────────
-
-  FocusNode get searchFocusNode => _searchFocusNode;
-  Stream<List<LibraryEntry>>? get entriesStream => _session.entriesStream;
   SearchFilters get filters => _filters;
-  String get query => _query;
-  bool get showingCollections => _showCollections;
 
   void _selectSection(int index) {
     if (_showCollections == (index == 1)) return;
@@ -86,22 +83,26 @@ class LibraryScreenState extends State<LibraryScreen>
       _showCollections = index == 1;
       _openedCollections = true;
     });
-    context.findAncestorStateOfType<MainScreenState>()?.updateTopNavBar();
   }
 
   void enterSearchMode() {
+    if (_session.lease == null) return;
     if (_showCollections) {
-      collectionSearch.open();
-      return;
+      _collectionsKey.currentState?.openSearch();
+    } else {
+      _search.open();
     }
-    setState(() => _isSearching = true);
-    _searchFocusNode.requestFocus();
   }
 
   void updateQuery(String value) {
+    if (_query == value) return;
     setState(() => _query = value);
     _tabs.setQuery(value);
-    _tabs.autoSwitch();
+    if (value.isNotEmpty) _tabs.autoSwitch();
+  }
+
+  void _searchVisibilityChanged() {
+    if (!_search.visible) updateQuery('');
   }
 
   void updateFilters(SearchFilters filters) {
@@ -140,12 +141,7 @@ class LibraryScreenState extends State<LibraryScreen>
     _observedLease = _session.lease;
     _session.addListener(_onSessionChanged);
 
-    // The shared top nav bar hosts this screen's search field on wide
-    // layouts, and can only pick it up once this screen is mounted.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.findAncestorStateOfType<MainScreenState>()?.updateTopNavBar();
-    });
+    _search.addListener(_searchVisibilityChanged);
   }
 
   @override
@@ -158,7 +154,7 @@ class LibraryScreenState extends State<LibraryScreen>
       controller.dispose();
     }
     collectionSearch.dispose();
-    _searchFocusNode.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -180,7 +176,8 @@ class LibraryScreenState extends State<LibraryScreen>
       _observedLease = _session.lease;
       _collectionsKey = GlobalKey<LibraryCollectionsPanelState>();
       collectionSearch.reset();
-      collectionSearch.setAvailable(true);
+      _search.close();
+      updateQuery('');
     }
     setState(() {});
   }
@@ -206,18 +203,13 @@ class LibraryScreenState extends State<LibraryScreen>
   void _exitSearch() {
     if (_showCollections) {
       collectionSearch.close();
-      return;
+    } else {
+      _search.close();
     }
-    _searchFocusNode.unfocus();
-    setState(() {
-      _isSearching = false;
-      _query = '';
-      _filters = SearchFilters();
-    });
-    _tabs.reset();
   }
 
   void _navigateToSeriesDetail(api.Series series) {
+    _search.focus.unfocus();
     Navigator.of(
       context,
     ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
@@ -232,18 +224,19 @@ class LibraryScreenState extends State<LibraryScreen>
         LocalizationService(),
         SettingsManager(),
         collectionSearch,
+        _search,
       ]),
       builder: (context, _) {
         final isGrid = SettingsManager().resolvedLibraryListStyle.isGrid;
 
+        final searching = _showCollections
+            ? collectionSearch.expanded
+            : _search.visible;
         return PopScope(
           // Back leaves search before it leaves the tab.
-          canPop: _showCollections ? !collectionSearch.expanded : !_isSearching,
+          canPop: !searching,
           onPopInvokedWithResult: (didPop, _) {
-            if (didPop || (_showCollections && !collectionSearch.expanded)) {
-              return;
-            }
-            _exitSearch();
+            if (!didPop && searching) _exitSearch();
           },
           child: StreamBuilder<List<LibraryEntry>>(
             // A new account must never inherit the previous stream snapshot.
@@ -256,84 +249,92 @@ class LibraryScreenState extends State<LibraryScreen>
               return Scaffold(
                 backgroundColor: context.colors.background,
                 appBar: _buildAppBar(context),
-                body: Column(
-                  children: [
-                    if (MainScreen.showSearchBarInTopNavBar(context))
-                      _sectionSelector(),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _showCollections ? 1 : 0,
-                        sizing: StackFit.expand,
-                        children: [
-                          ExcludeFocus(
-                            excluding: _showCollections,
-                            child: TickerMode(
-                              enabled: !_showCollections,
-                              child: Column(
-                                children: [
-                                  _statusTabs(context, result),
-                                  Expanded(
-                                    child:
-                                        ValueListenableBuilder<
-                                          LibrarySyncStatus
-                                        >(
-                                          valueListenable:
-                                              _libraryService.syncStatus,
-                                          builder: (context, status, _) => Actions(
-                                            actions: <Type, Action<Intent>>{
-                                              SearchIntent:
-                                                  CallbackAction<SearchIntent>(
-                                                    onInvoke: (_) {
-                                                      enterSearchMode();
-                                                      return null;
-                                                    },
-                                                  ),
-                                              RefreshIntent:
-                                                  CallbackAction<RefreshIntent>(
-                                                    onInvoke: (_) {
-                                                      _session.refresh();
-                                                      return null;
-                                                    },
-                                                  ),
-                                            },
-                                            child:
-                                                WidgetUtils.responsiveConstraint(
-                                                  _buildContent(
-                                                    status,
-                                                    snapshot,
-                                                    result,
-                                                  ),
-                                                  maxWidth: isGrid
-                                                      ? double.infinity
-                                                      : _maxListWidth,
+                body: Actions(
+                  actions: {
+                    SearchIntent: CallbackAction<SearchIntent>(
+                      onInvoke: (_) {
+                        enterSearchMode();
+                        return null;
+                      },
+                    ),
+                  },
+                  child: Column(
+                    children: [
+                      if (MainScreen.showSearchBarInTopNavBar(context))
+                        _sectionSelector(),
+                      Expanded(
+                        child: IndexedStack(
+                          index: _showCollections ? 1 : 0,
+                          sizing: StackFit.expand,
+                          children: [
+                            ExcludeFocus(
+                              excluding: _showCollections,
+                              child: TickerMode(
+                                enabled: !_showCollections,
+                                child: Column(
+                                  children: [
+                                    _statusTabs(context, result),
+                                    Expanded(
+                                      child:
+                                          ValueListenableBuilder<
+                                            LibrarySyncStatus
+                                          >(
+                                            valueListenable:
+                                                _libraryService.syncStatus,
+                                            builder: (context, status, _) =>
+                                                Actions(
+                                                  actions:
+                                                      <Type, Action<Intent>>{
+                                                        RefreshIntent:
+                                                            CallbackAction<
+                                                              RefreshIntent
+                                                            >(
+                                                              onInvoke: (_) {
+                                                                _session
+                                                                    .refresh();
+                                                                return null;
+                                                              },
+                                                            ),
+                                                      },
+                                                  child:
+                                                      WidgetUtils.responsiveConstraint(
+                                                        _buildContent(
+                                                          status,
+                                                          snapshot,
+                                                          result,
+                                                        ),
+                                                        maxWidth: isGrid
+                                                            ? double.infinity
+                                                            : _maxListWidth,
+                                                      ),
                                                 ),
                                           ),
-                                        ),
-                                  ),
-                                ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          ExcludeFocus(
-                            excluding: !_showCollections,
-                            child: TickerMode(
-                              enabled: _showCollections,
-                              child: _openedCollections
-                                  ? LibraryCollectionsPanel(
-                                      key: _collectionsKey,
-                                      search: collectionSearch,
-                                      lease: _session.lease,
-                                      active: _showCollections,
-                                      loggedIn: _session.isLoggedIn,
-                                      onLogin: _login,
-                                    )
-                                  : const SizedBox.shrink(),
+                            ExcludeFocus(
+                              excluding: !_showCollections,
+                              child: TickerMode(
+                                enabled: _showCollections,
+                                child: _openedCollections
+                                    ? LibraryCollectionsPanel(
+                                        key: _collectionsKey,
+                                        search: collectionSearch,
+                                        lease: _session.lease,
+                                        active: _showCollections,
+                                        loggedIn: _session.isLoggedIn,
+                                        onLogin: _login,
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -365,47 +366,42 @@ class LibraryScreenState extends State<LibraryScreen>
           ),
         ),
         Expanded(
-          child: LibraryBody(
-            loggedIn: _session.isLoggedIn,
-            hasEntriesStream: _session.entriesStream != null,
-            snapshot: snapshot,
-            result: result,
-            tabController: _tabController,
-            scrollControllers: _scrollControllers,
-            onRefresh: _session.refresh,
-            onLogin: _login,
-            onItemTap: _navigateToSeriesDetail,
+          child: FloatingSearchViewport(
+            controller: _search,
+            enabled: !_showCollections && _session.lease != null,
+            field: LibrarySearchBar(
+              controller: _searchText,
+              focusNode: _search.focus,
+              entriesStream: _session.entriesStream,
+              onResultSelected: handleResultSelected,
+              onChanged: updateQuery,
+              initialFilters: _filters,
+              onFilterApplied: updateFilters,
+            ),
+            child: LibraryBody(
+              loggedIn: _session.isLoggedIn,
+              hasEntriesStream: _session.entriesStream != null,
+              snapshot: snapshot,
+              result: result,
+              tabController: _tabController,
+              scrollControllers: _scrollControllers,
+              onRefresh: _session.refresh,
+              onLogin: _login,
+              onItemTap: _navigateToSeriesDetail,
+              onResultsScroll: _search.handleResultsScroll,
+            ),
           ),
         ),
       ],
     );
   }
 
-  /// Null when the shared top nav bar is hosting the search field instead —
-  /// two search fields on one screen would be a confusing duplicate.
   PreferredSizeWidget? _buildAppBar(BuildContext context) {
     if (MainScreen.showSearchBarInTopNavBar(context)) return null;
 
     return LibraryAppBar(
-      isSearching: _showCollections ? collectionSearch.expanded : _isSearching,
-      searchAvailable: !_showCollections || collectionSearch.available,
-      contextualSearch: _showCollections
-          ? CollectionSearchField(
-              search: collectionSearch,
-              label: LocalizationService().translate(collectionSearch.labelKey),
-            )
-          : null,
       showLibraryActions: !_showCollections,
       isLandscape: MediaQuery.orientationOf(context) == Orientation.landscape,
-      searchFocusNode: _searchFocusNode,
-      entriesStream: _session.entriesStream,
-      filters: _filters,
-      query: _query,
-      onEnterSearch: enterSearchMode,
-      onExitSearch: _exitSearch,
-      onQueryChanged: updateQuery,
-      onFiltersChanged: updateFilters,
-      onResultSelected: handleResultSelected,
       bottom: PreferredSize(
         preferredSize: Size.fromHeight(
           MediaQuery.textScalerOf(context).scale(16) + 32,

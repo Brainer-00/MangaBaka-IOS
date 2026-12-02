@@ -129,7 +129,11 @@ class DesktopShellState extends State<DesktopShell> {
   /// a destination root.
   bool popContent() {
     final navigator = _contentNavigatorKey.currentState;
-    if (navigator == null || !navigator.canPop()) return false;
+    if (navigator == null || !navigator.canPop()) {
+      return _index.value == NavTabs.library &&
+          (DesktopLibraryScreen.stateKey.currentState?.closeSearchIfOpen() ??
+              false);
+    }
     navigator.maybePop();
     return true;
   }

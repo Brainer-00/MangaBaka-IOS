@@ -35,6 +35,8 @@ import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/review_capture.dart' show fixturePortraitArtwork;
+
 import 'publisher_discovery_service_test.dart'
     show pagination, publisher, response;
 
@@ -58,19 +60,25 @@ Future<void> _size(WidgetTester tester, Size size) async {
   addTearDown(tester.view.resetPhysicalSize);
 }
 
-Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
-  RepaintBoundary(
-    key: _captureKey,
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
-      home: child,
-    ),
-  ),
-);
+Future<void> _pump(WidgetTester tester, Widget child, {MbPalette? palette}) =>
+    tester.pumpWidget(
+      RepaintBoundary(
+        key: _captureKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: palette ?? EirenYuPalette.dark,
+          ),
+          home: child,
+        ),
+      ),
+    );
 
 Future<void> _capture(WidgetTester tester, String name) async {
-  final output = Platform.environment['EIRENYU_STAGE63C_SCREENSHOTS'];
+  final output =
+      Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'] ??
+      Platform.environment['EIRENYU_STAGE63C_SCREENSHOTS'];
   if (output == null) return;
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(_captureKey),
@@ -83,63 +91,13 @@ Future<void> _capture(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> _fixtureArtwork(
-  WidgetTester tester,
-  List<String> urls,
-  List<int?> decodeWidths, {
-  Size size = const Size(64, 96),
-}) async {
-  await tester.runAsync(() async {
-    final colors = [
-      const Color(0xff51638d),
-      const Color(0xffa75346),
-      const Color(0xff416b64),
-      const Color(0xff9c7651),
-    ];
-    for (final (index, url) in urls.indexed) {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      final w = size.width;
-      final h = size.height;
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = colors[index % colors.length],
-      );
-      canvas.drawCircle(
-        Offset(w * .65, h * .56),
-        w * .29,
-        Paint()..color = const Color(0xffd3bda6),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(w * .13, h * .13, w * .64, h * .06),
-        Paint()..color = const Color(0xfff0e4d7),
-      );
-      final picture = recorder.endRecording();
-      final artwork = await picture.toImage(w.toInt(), h.toInt());
-      picture.dispose();
-      for (final width in decodeWidths) {
-        final provider = ResizeImage.resizeIfNeeded(
-          width,
-          null,
-          CachedNetworkImageProvider(url),
-        );
-        final key = await provider.obtainKey(ImageConfiguration.empty);
-        PaintingBinding.instance.imageCache.putIfAbsent(
-          key,
-          () => OneFrameImageStreamCompleter(
-            Future.value(ImageInfo(image: artwork.clone())),
-          ),
-        );
-      }
-      artwork.dispose();
-    }
-  });
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    if (Platform.environment['EIRENYU_STAGE63C_SCREENSHOTS'] == null) return;
+    if (Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'] == null &&
+        Platform.environment['EIRENYU_STAGE63C_SCREENSHOTS'] == null) {
+      return;
+    }
     for (final (family, paths) in [
       ('BakbakOne', ['assets/fonts/BakbakOne-Regular.ttf']),
       (
@@ -202,7 +160,7 @@ void main() {
           ], pagination: pagination(uri, count: 2));
         }),
       );
-      await _fixtureArtwork(
+      await fixturePortraitArtwork(
         tester,
         [
           'https://cdn.mangabaka.dev/imgproxy/plain/x150@1/${base64Url.encode(utf8.encode('https://uploads.mangabaka.org/publisher-logo/example.svg')).replaceAll('=', '')}.webp',
@@ -273,7 +231,9 @@ void main() {
   testWidgets(
     'detail keeps bounded publisher shelves, lazy statistics and genuine sharing',
     (tester) async {
-      await _size(tester, const Size(834, 1194));
+      await _size(tester, const Size(834, 1440));
+      const hiddenCover = 'https://covers.example.test/literary-gem.jpg';
+      await fixturePortraitArtwork(tester, [hiddenCover], [300]);
       final pending = <({Uri uri, Completer<http.Response> completion})>[];
       final requests = <Uri>[];
       final stats = Completer<http.Response>();
@@ -339,7 +299,17 @@ void main() {
           expect(request.uri.queryParameters['publisher_id'], '32');
           request.completion.complete(
             response(
-              [],
+              hidden
+                  ? [
+                      {
+                        'id': 70721,
+                        'state': 'active',
+                        'title': 'Moonlit Archive',
+                        'content_rating': 'safe',
+                        'cover': {'x350': hiddenCover},
+                      },
+                    ]
+                  : [],
               pagination: hidden ? null : pagination(request.uri, count: 0),
             ),
           );
@@ -352,6 +322,32 @@ void main() {
         requests.where((uri) => uri.path == '/v2/publishers/32'),
         hasLength(1),
       );
+      final headings = tester
+          .widgetList<MbSectionHeader>(find.byType(MbSectionHeader))
+          .toList();
+      expect(headings.map((heading) => heading.title), [
+        'All Series',
+        'Newest publications',
+        'Stacks',
+        'Popular',
+        'Highest Rated',
+        'Trending',
+        'Hidden Gems',
+      ]);
+      expect(
+        headings.take(6).every((heading) => heading.onAction != null),
+        isTrue,
+      );
+      expect(headings.last.onAction, isNull);
+      expect(find.text('Moonlit Archive'), findsOneWidget);
+      expect(find.byType(Divider), findsNWidgets(6));
+      expect(
+        find.text('Reader lists containing series from this publisher.'),
+        findsOneWidget,
+      );
+      for (final shelf in PublisherShelf.values) {
+        expect(find.textContaining(shelf.description), findsOneWidget);
+      }
       await _capture(tester, 'publisher-series-ipad');
 
       final stacks = find.widgetWithText(MbSectionHeader, 'STACKS');
@@ -426,6 +422,255 @@ void main() {
       await _capture(tester, 'publisher-info-ipad');
     },
   );
+
+  for (final (name, palette) in [
+    ('light', EirenYuPalette.light),
+    ('dark', EirenYuPalette.dark),
+  ]) {
+    testWidgets(
+      'Info shows exact distributions and expandable relationships in $name',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _size(tester, const Size(1024, 1140));
+        final requests = <Uri>[];
+        final service = PublisherDiscoveryService(
+          client: MockClient((request) async {
+            final uri = request.url;
+            requests.add(uri);
+            if (uri.path.endsWith('/stats')) {
+              if (uri.path == '/v2/publishers/105/stats') {
+                return response({
+                  'series_count': null,
+                  'media_type': [
+                    {'key': 'novel', 'count': 0},
+                    {'key': 'unclassified', 'count': 7},
+                  ],
+                });
+              }
+              return response({
+                'series_count': 200,
+                'tagged_count': 100,
+                'has_anime': 0,
+                'score': {'average': null},
+                'popularity': {'median_rank': 123.4, 'ranked_count': 201},
+                'years': {'first': 1975, 'last': 2025},
+                'media_type': [
+                  {'key': 'manga', 'count': 145},
+                  {'key': 'manhua', 'count': 20},
+                  {'key': 'novel', 'count': 10},
+                  {'key': 'other', 'count': 0},
+                ],
+                'status': [
+                  {'key': 'completed', 'count': 139},
+                  {'key': 'releasing', 'count': 50},
+                  {'key': 'hiatus', 'count': 9},
+                  {'key': 'unknown', 'count': 2},
+                ],
+                'content_rating': [
+                  {'key': 'safe', 'count': 140},
+                  {'key': 'suggestive', 'count': 34},
+                  {'key': 'erotica', 'count': 19},
+                  {'key': 'pornographic', 'count': 7},
+                ],
+                'decades': [
+                  {'decade': 2010, 'count': 50},
+                  {'decade': 1990, 'count': 24},
+                  {'decade': 2020, 'count': 72},
+                  {'decade': 1970, 'count': 5},
+                  {'decade': 2000, 'count': 31},
+                ],
+                'known_for': [
+                  {
+                    'name': 'Coming of age',
+                    'count': 35,
+                    'share': .35,
+                    'catalog_share': .14,
+                  },
+                  {
+                    'name': 'City life',
+                    'count': 26,
+                    'share': .26,
+                    'catalog_share': .09,
+                  },
+                ],
+                'genres': [
+                  {
+                    'name': 'Drama',
+                    'count': 78,
+                    'share': .78,
+                    'catalog_share': .45,
+                  },
+                  {
+                    'name': 'Mystery',
+                    'count': 49,
+                    'share': .49,
+                    'catalog_share': .18,
+                  },
+                ],
+                'audience': [
+                  {
+                    'name': 'Seinen',
+                    'count': 59,
+                    'share': .59,
+                    'catalog_share': .35,
+                  },
+                  {
+                    'name': 'Josei',
+                    'count': 23,
+                    'share': .23,
+                    'catalog_share': .16,
+                  },
+                ],
+                'shares_with': [
+                  for (var i = 1; i <= 8; i++)
+                    {
+                      'id': 100 + i,
+                      'name': 'Related publisher $i',
+                      'languages': ['en'],
+                      'shared_count': 16 - i,
+                    },
+                ],
+              });
+            }
+            if (uri.path.endsWith('/similar')) return response([]);
+            if (uri.path.startsWith('/v2/publishers/')) {
+              final id = int.parse(uri.pathSegments.last);
+              return response(
+                publisher(
+                  id,
+                  name: id == 32
+                      ? 'Aurora Press'
+                      : 'Related publisher ${id - 100}',
+                ),
+              );
+            }
+            return response(
+              [],
+              pagination: uri.path.endsWith('hidden-gems')
+                  ? null
+                  : pagination(uri, count: 0),
+            );
+          }),
+        );
+        await _pump(
+          tester,
+          PublisherDetailPage(
+            card: PublisherCard.fromJson(publisher(32, name: 'Aurora Press')),
+            service: service,
+          ),
+          palette: palette,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Info'));
+        await tester.pumpAndSettle();
+        expect(find.text('1975–2025'), findsOneWidget);
+        expect(find.text('Unavailable'), findsNWidgets(2));
+        expect(find.text('0'), findsWidgets);
+        expect(find.text('78%'), findsOneWidget);
+        expect(find.text('49%'), findsOneWidget);
+        expect(find.text('72.5%'), findsNothing);
+        expect(find.text('145 · 72.5%'), findsOneWidget);
+        expect(find.text('Not classified in this response'), findsOneWidget);
+        expect(find.text('70%'), findsNothing);
+        expect(
+          find.bySemanticsLabel(
+            'Drama, 78 series, 78% of publisher tagged series, 45% of catalogue tagged series',
+          ),
+          findsOneWidget,
+        );
+        semantics.dispose();
+        expect(
+          tester.getTopLeft(find.text('1970s')).dx,
+          lessThan(tester.getTopLeft(find.text('1990s')).dx),
+        );
+        final ratingColors = [
+          for (final color in [0xFF22C55E, 0xFFFACC15, 0xFFF97316, 0xFFEF4444])
+            MbPalette.ensureContrast(Color(color), palette.surfaceRaised),
+        ];
+        expect(ratingColors.toSet(), hasLength(4));
+        for (final color in ratingColors) {
+          expect(
+            MbPalette.contrastRatio(color, palette.surfaceRaised),
+            greaterThanOrEqualTo(3),
+          );
+          final segment = find.byWidgetPredicate(
+            (widget) => widget is ColoredBox && widget.color == color,
+          );
+          expect(segment, findsWidgets);
+          expect(tester.getSize(segment.first).height, 10);
+        }
+        final firstSegment = find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is ColoredBox && widget.color == ratingColors.first,
+            )
+            .first;
+        final ratingBar = find
+            .ancestor(of: firstSegment, matching: find.byType(Row))
+            .first;
+        expect(
+          tester.getSize(firstSegment).width / tester.getSize(ratingBar).width,
+          closeTo(.70, .001),
+        );
+        await _capture(tester, 'publisher-info-$name');
+
+        final more = find.widgetWithText(TextButton, 'Show more');
+        final info = find.byKey(const ValueKey(('publisher-info', 32)));
+        final vertical = find
+            .descendant(
+              of: info,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Scrollable &&
+                    widget.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first;
+        await tester.scrollUntilVisible(more, 256, scrollable: vertical);
+        await tester.pumpAndSettle();
+        expect(find.text('Shares series with'), findsOneWidget);
+        expect(find.text('Related publisher 5'), findsOneWidget);
+        expect(find.text('Related publisher 6'), findsNothing);
+        expect(find.text('15 shared · Languages: English'), findsOneWidget);
+        await _capture(tester, 'publisher-relationships-$name-collapsed');
+        final before = requests.length;
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final less = find.widgetWithText(TextButton, 'Show less');
+        await tester.ensureVisible(less);
+        await tester.pumpAndSettle();
+        expect(find.text('Related publisher 8'), findsOneWidget);
+        expect(requests, hasLength(before));
+        await _capture(tester, 'publisher-relationships-$name-expanded');
+        await tester.tap(less);
+        await tester.pumpAndSettle();
+        expect(find.text('Related publisher 8'), findsNothing);
+        final related = find.widgetWithText(ListTile, 'Related publisher 5');
+        await tester.ensureVisible(related);
+        await tester.tap(related);
+        await tester.pumpAndSettle();
+        expect(requests.any((uri) => uri.path == '/v2/publishers/105'), isTrue);
+        tester.view.physicalSize = const Size(350, 780);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Info'));
+        await tester.pumpAndSettle();
+        final relatedInfo = find.byKey(const ValueKey(('publisher-info', 105)));
+        final relatedScroll = find
+            .descendant(of: relatedInfo, matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Reported counts · catalogue share unavailable'),
+          200,
+          scrollable: relatedScroll,
+        );
+        expect(find.text('Unclassified'), findsOneWidget);
+        expect(find.text('0'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'merged publisher scopes previews and expanded navigation to the replacement',
@@ -774,7 +1019,15 @@ void main() {
         for (var index = 0; index < 4; index++)
           'https://covers.example.test/$index.jpg',
       ];
-      await _fixtureArtwork(tester, fixtureUrls, [45]);
+      await fixturePortraitArtwork(tester, fixtureUrls, [
+        58,
+      ], size: const Size(88, 132));
+      await fixturePortraitArtwork(
+        tester,
+        [fixtureUrls.last],
+        [58],
+        size: const Size(96, 116),
+      );
       for (var count = 0; count <= 4; count++) {
         final covers = [
           for (var index = 0; index < count; index++)
@@ -799,6 +1052,30 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(CachedNetworkImage), findsNWidgets(count));
+        for (final image in tester.widgetList<CachedNetworkImage>(
+          find.byType(CachedNetworkImage),
+        )) {
+          expect(image.fit, BoxFit.cover);
+          expect(image.height! / image.width!, closeTo(1.5, .01));
+          expect(
+            find.ancestor(
+              of: find.byWidget(image),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ClipRRect &&
+                    widget.borderRadius != BorderRadius.zero,
+              ),
+            ),
+            findsWidgets,
+          );
+          final raw = tester.widgetList<RawImage>(
+            find.descendant(
+              of: find.byWidget(image),
+              matching: find.byType(RawImage),
+            ),
+          );
+          expect(raw.any((widget) => widget.image != null), isTrue);
+        }
         expect(tester.takeException(), isNull);
       }
       await _capture(tester, 'stack-fanned-compact');
@@ -833,7 +1110,11 @@ void main() {
           },
         ],
       });
-      await _fixtureArtwork(tester, [stack.covers.single.url!], [40, 65]);
+      await fixturePortraitArtwork(
+        tester,
+        [stack.covers.single.url!],
+        [54, 101],
+      );
       final rail = PublicStackRail(
         reader: controller.service.publicReads,
         items: [stack],
@@ -883,9 +1164,9 @@ void main() {
       SettingsManager.resetForTesting();
       await SettingsManager().init();
       final settings = SettingsManager();
-      await _fixtureArtwork(tester, DiscoveryStackSettings.previewUrls, [
+      await fixturePortraitArtwork(tester, DiscoveryStackSettings.previewUrls, [
         30,
-        50,
+        63,
       ]);
       await _pump(
         tester,

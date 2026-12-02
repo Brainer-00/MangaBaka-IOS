@@ -24,6 +24,7 @@ class LibraryBody extends StatelessWidget {
   final RefreshCallback onRefresh;
   final VoidCallback onLogin;
   final Function(api.Series) onItemTap;
+  final NotificationListenerCallback<ScrollNotification>? onResultsScroll;
 
   const LibraryBody({
     super.key,
@@ -36,6 +37,7 @@ class LibraryBody extends StatelessWidget {
     required this.onRefresh,
     required this.onLogin,
     required this.onItemTap,
+    this.onResultsScroll,
   });
 
   Widget _buildErrorState(
@@ -148,14 +150,20 @@ class LibraryBody extends StatelessWidget {
     return TabBarView(
       controller: tabController,
       children: [
-        for (final tab in LibraryScreenConstants.tabs)
-          LibraryGridList(
-            key: PageStorageKey(tab.key),
-            items: result!.getByTab(tab.key),
-            tabKey: tab.key,
-            scrollController: scrollControllers[tab.key]!,
-            onRefresh: onRefresh,
-            onItemTap: onItemTap,
+        for (final (index, tab) in LibraryScreenConstants.tabs.indexed)
+          NotificationListener<ScrollNotification>(
+            key: ValueKey(tab.key),
+            onNotification: (notification) =>
+                tabController.index == index &&
+                (onResultsScroll?.call(notification) ?? false),
+            child: LibraryGridList(
+              key: PageStorageKey(tab.key),
+              items: result!.getByTab(tab.key),
+              tabKey: tab.key,
+              scrollController: scrollControllers[tab.key]!,
+              onRefresh: onRefresh,
+              onItemTap: onItemTap,
+            ),
           ),
       ],
     );

@@ -20,22 +20,40 @@ class StackCardPresentation extends StatelessWidget {
   final Iterable<StackCover> covers;
   final VoidCallback? onTap;
 
+  static double railWidth(double availableWidth, double inset) =>
+      (availableWidth - inset * 2).clamp(48.0, 252.0);
+
+  static double _artworkWidth(double width) => math.min(width, 304.0);
+  static double _fanHeight(double width) => _artworkWidth(width) * .68;
+  static String _classicMetadata(String creator, String metadata) =>
+      creator.isEmpty ? metadata : '$creator · $metadata';
+
   static double height(
     BuildContext context,
     double width,
-    DiscoveryStackStyle style,
-  ) {
+    DiscoveryStackStyle style, {
+    required String title,
+    required String creator,
+    required String metadata,
+  }) {
     final text = Theme.of(context).textTheme;
-    final artwork = style == DiscoveryStackStyle.fanned
-        ? _fanHeight(width)
-        : (width - 36) * 3 / 8;
+    final fanned = style == DiscoveryStackStyle.fanned;
+    final textWidth = width - (fanned ? 8 : 24);
+    final artwork = fanned ? _fanHeight(width) : (textWidth - 12) * 3 / 8;
     return artwork +
-        (style == DiscoveryStackStyle.fanned ? 24 : 45) +
-        _lineHeight(context, text.titleMedium!) * 2 +
-        _lineHeight(context, text.bodySmall!) * 3;
+        (fanned ? 20 : 36) +
+        _measureText(context, title, text.titleMedium!, textWidth, 2) +
+        (!fanned || creator.isEmpty
+            ? 0
+            : _measureText(context, creator, text.bodySmall!, textWidth, 1)) +
+        _measureText(
+          context,
+          fanned ? metadata : _classicMetadata(creator, metadata),
+          text.bodySmall!,
+          textWidth,
+          4,
+        );
   }
-
-  static double _fanHeight(double width) => (width * .57).clamp(66.0, 128.0);
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +104,7 @@ class StackCardPresentation extends StatelessWidget {
             style: theme.titleMedium,
           ),
           const SizedBox(height: 4),
-          if (creator.isNotEmpty)
+          if (fanned && creator.isNotEmpty)
             Text(
               creator,
               maxLines: 1,
@@ -94,83 +112,95 @@ class StackCardPresentation extends StatelessWidget {
               style: theme.bodySmall,
             ),
           Text(
-            metadata,
-            maxLines: 2,
+            fanned ? metadata : _classicMetadata(creator, metadata),
+            maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: theme.bodySmall,
           ),
         ],
       ),
     );
+    final child = InkWell(onTap: onTap, child: content);
     return SizedBox(
       width: width,
-      child: Material(
-        color: fanned ? Colors.transparent : context.colors.surfaceRaised,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: onTap, child: content),
-      ),
+      child: fanned
+          ? Material(type: MaterialType.transparency, child: child)
+          : Card(
+              color: context.colors.surfaceRaised,
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
     );
   }
 
   Widget _fan(BuildContext context, List<StackCover> available) {
-    final height = _fanHeight(width);
-    final baseHeight = height - 14;
-    final baseWidth = baseHeight / 1.5;
-    if (available.isEmpty) {
-      return SizedBox(
-        height: height,
-        child: Center(child: _cover(context, null, baseWidth, baseHeight)),
-      );
-    }
-
-    final step = math
-        .min(baseWidth * .48, (width - baseWidth - 24) / 3)
-        .clamp(0.0, baseWidth);
-    final count = available.length;
-    return SizedBox(
-      height: height,
-      child: LayoutBuilder(
-        builder: (context, bounds) => Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.none,
-          children: [
-            for (var i = count - 1; i >= 0; i--)
-              Positioned(
-                left:
-                    (bounds.maxWidth - baseWidth + step * (count - 1)) / 2 -
-                    step * i,
-                top: 5 + i * 1.4,
-                width: baseWidth,
-                height: baseHeight,
-                child: Transform.rotate(
-                  angle: -i * .055,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(7),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.colors.text.withValues(alpha: .18),
-                          blurRadius: 3,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: MbCover(
-                      url: available[i].url!,
-                      width: baseWidth,
-                      height: baseHeight,
-                      radius: 7,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: _artworkWidth(width - 8),
+        height: _fanHeight(width),
+        child: _FannedStackArtwork(covers: available),
       ),
     );
   }
+}
+
+class _FannedStackArtwork extends StatelessWidget {
+  const _FannedStackArtwork({required this.covers});
+
+  final List<StackCover> covers;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final height = bounds.maxHeight;
+      final width = bounds.maxWidth;
+      final coverWidth = math.min(width * .56, height * .59);
+      final coverHeight = coverWidth * 1.5;
+      final count = math.min(4, covers.length);
+      final step = (width - coverWidth) * .28;
+      final radius = math.min(7.0, coverWidth * .11);
+      final shape = BorderRadius.circular(radius);
+      final color = context.colors.text.withValues(alpha: .18);
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = math.max(1, count) - 1; i >= 0; i--)
+            PositionedDirectional(
+              start: width * .055 + step * (math.max(1, count) - 1 - i),
+              top: (height - coverHeight) * (.25 + i * .14),
+              width: coverWidth,
+              height: coverHeight,
+              child: Transform.rotate(
+                angle:
+                    (i == 0 ? .025 : -i * .065) *
+                    (Directionality.of(context) == TextDirection.rtl ? -1 : 1),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: shape,
+                    boxShadow: [
+                      BoxShadow(
+                        color: color,
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: MbCover(
+                    url: count == 0 ? '' : covers[i].url ?? '',
+                    width: coverWidth,
+                    height: coverHeight,
+                    radius: radius,
+                    backgroundColor: count == 0 ? null : Colors.transparent,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class DiscoveryStackSettings extends StatelessWidget {

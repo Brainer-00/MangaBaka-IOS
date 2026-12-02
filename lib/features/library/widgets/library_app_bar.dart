@@ -6,58 +6,17 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/widgets/library_search_bar.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 
-/// The library's app bar, in its two states: the title with its actions, and
-/// the search field that replaces them.
-///
-/// Both keep the same [bottom], so switching into search does not make the
-/// tabs jump.
 class LibraryAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final bool isSearching;
   final bool isLandscape;
-
-  final FocusNode searchFocusNode;
-  final Stream<List<LibraryEntry>>? entriesStream;
-  final SearchFilters filters;
-  final String query;
   final bool showLibraryActions;
-  final bool searchAvailable;
-  final Widget? contextualSearch;
-
-  final VoidCallback onEnterSearch;
-  final VoidCallback onExitSearch;
-  final ValueChanged<String> onQueryChanged;
-  final ValueChanged<SearchFilters> onFiltersChanged;
-  final ValueChanged<AutocompleteSeriesResult> onResultSelected;
-
-  /// The tab bar, shared by both states.
   final PreferredSizeWidget bottom;
-
-  /// Caps the search field on a wide window; a full-width field over a centred
-  /// list looks detached from it.
-  static const double _maxSearchWidth = 800;
 
   const LibraryAppBar({
     super.key,
-    required this.isSearching,
     required this.isLandscape,
-    required this.searchFocusNode,
-    required this.entriesStream,
-    required this.filters,
-    this.query = '',
-    this.showLibraryActions = true,
-    this.searchAvailable = true,
-    this.contextualSearch,
-    required this.onEnterSearch,
-    required this.onExitSearch,
-    required this.onQueryChanged,
-    required this.onFiltersChanged,
-    required this.onResultSelected,
+    required this.showLibraryActions,
     required this.bottom,
   });
 
@@ -67,48 +26,12 @@ class LibraryAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return isSearching ? _buildSearching(context) : _buildTitle(context);
-  }
-
-  Widget _buildSearching(BuildContext context) {
-    return AppBar(
-      // The search bar carries its own back button, which also clears the
-      // query — an implied leading arrow would do neither.
-      automaticallyImplyLeading: false,
-      centerTitle: true,
-      title: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _maxSearchWidth),
-        child:
-            contextualSearch ??
-            LibrarySearchBar(
-              focusNode: searchFocusNode,
-              entriesStream: entriesStream,
-              onResultSelected: onResultSelected,
-              onChanged: onQueryChanged,
-              initialFilters: filters,
-              initialQuery: query,
-              onFilterApplied: onFiltersChanged,
-              onBackTap: onExitSearch,
-            ),
-      ),
-      bottom: bottom,
-    );
-  }
-
-  Widget _buildTitle(BuildContext context) {
     final l10n = LocalizationService();
     final settings = SettingsManager();
     final style = settings.resolvedLibraryListStyle;
 
     return AppBar(
       centerTitle: true,
-      leading: searchAvailable
-          ? IconButton(
-              tooltip: MaterialLocalizations.of(context).searchFieldLabel,
-              icon: Icon(Icons.search, color: context.colors.text),
-              onPressed: onEnterSearch,
-            )
-          : null,
       title: Text(
         l10n.translate('library').toUpperCase(),
         style: AppTypography.display(color: context.colors.text, fontSize: 20),

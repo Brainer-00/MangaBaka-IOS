@@ -23,6 +23,8 @@ class HomeRail extends StatelessWidget {
   final bool failed;
   final bool showWhenEmpty;
   final String? subtitle;
+  final String? emptyMessage;
+  final double bottomSpacing;
   final double coverWidth;
 
   /// Optional trailing arrow on the section header (e.g. "see the full list").
@@ -43,6 +45,8 @@ class HomeRail extends StatelessWidget {
     this.failed = false,
     this.showWhenEmpty = false,
     this.subtitle,
+    this.emptyMessage,
+    this.bottomSpacing = 24,
     this.coverWidth = 118,
     this.onViewAll,
     this.showHeader = true,
@@ -63,8 +67,20 @@ class HomeRail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showHeader) MbSectionHeader(title: title, onAction: onViewAll),
-        if (subtitle != null || failed)
+        if (showHeader)
+          MbSectionHeader(
+            title: title,
+            onAction: onViewAll,
+            padding: EdgeInsets.fromLTRB(
+              AppConstants.horizontalPadding,
+              0,
+              AppConstants.horizontalPadding,
+              subtitle == null ? 12 : 4,
+            ),
+          ),
+        if (subtitle != null ||
+            failed ||
+            (itemCount == 0 && emptyMessage != null))
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppConstants.horizontalPadding,
@@ -75,6 +91,7 @@ class HomeRail extends StatelessWidget {
             child: Text(
               [
                 ?subtitle,
+                if (!failed && itemCount == 0) ?emptyMessage,
                 if (failed)
                   LocalizationService().translate(
                     series.isEmpty
@@ -109,7 +126,7 @@ class HomeRail extends StatelessWidget {
               },
             ),
           ),
-        const SizedBox(height: 24),
+        SizedBox(height: bottomSpacing),
       ],
     );
   }

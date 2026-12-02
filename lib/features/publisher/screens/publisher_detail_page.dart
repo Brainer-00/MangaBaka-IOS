@@ -409,51 +409,97 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
       ),
       children: [
         if (_detailFailed) _PublisherFailure(onRetry: _loadDetail),
-        for (final shelf in PublisherShelf.values) ...[
-          HomeRail(
-            key: ValueKey(shelf),
-            title: shelf.label,
-            series: [
-              for (final series in _shelves[shelf] ?? const <Series>[])
-                if (_ratings.contains(series.contentRating)) series,
-            ],
-            loading: _loadingShelves.contains(shelf),
-            failed: _failedShelves.contains(shelf),
-            showWhenEmpty: true,
-            subtitle:
-                !_loadingShelves.contains(shelf) &&
-                    !_failedShelves.contains(shelf) &&
-                    (_shelves[shelf]?.isEmpty ?? true)
-                ? _t('no_results')
-                : null,
-            onViewAll: _detailLoading ? null : () => _openShelf(shelf),
-          ),
-          if (_failedShelves.contains(shelf))
-            _PublisherFailure(
-              onRetry: () => _retryShelf(shelf),
-              showMessage: false,
-            ),
-        ],
-        if (_reader case final reader?) ...[
-          PublicStackRail(
-            reader: reader,
-            items: _stacks,
-            loading: _stackLoading,
-            failed: _stackFailed,
-            trustedCovers: setEquals(_stackRatings, stackPreviewRatings()),
-            publisherId: _id,
-            canViewAll: !_detailLoading,
-          ),
-          if (_stackFailed)
-            _PublisherFailure(onRetry: _startStacks, showMessage: false),
+        _seriesShelf(PublisherShelf.all),
+        _shelfDivider(),
+        _seriesShelf(PublisherShelf.newest),
+        _shelfDivider(),
+        _stackShelf(),
+        for (final shelf in PublisherShelf.values.skip(2)) ...[
+          _shelfDivider(),
+          _seriesShelf(shelf),
         ],
       ],
+    ),
+  );
+
+  Widget _seriesShelf(PublisherShelf shelf) {
+    final failed = _failedShelves.contains(shelf);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        HomeRail(
+          key: ValueKey(shelf),
+          title: shelf.label,
+          subtitle: shelf.description,
+          series: [
+            for (final series in _shelves[shelf] ?? const <Series>[])
+              if (_ratings.contains(series.contentRating)) series,
+          ],
+          loading: _loadingShelves.contains(shelf),
+          failed: failed,
+          showWhenEmpty: true,
+          emptyMessage: _t('no_results'),
+          bottomSpacing: 0,
+          onViewAll: _detailLoading || shelf.finite
+              ? null
+              : () => _openShelf(shelf),
+        ),
+        if (failed)
+          _PublisherFailure(
+            onRetry: () => _retryShelf(shelf),
+            showMessage: false,
+          ),
+      ],
+    );
+  }
+
+  Widget _stackShelf() {
+    const subtitle = 'Reader lists containing series from this publisher.';
+    final reader = _reader;
+    if (reader == null) {
+      return HomeRail(
+        title: _t('collection_stacks'),
+        subtitle: subtitle,
+        series: const [],
+        failed: true,
+        bottomSpacing: 0,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PublicStackRail(
+          reader: reader,
+          items: _stacks,
+          loading: _stackLoading,
+          failed: _stackFailed,
+          trustedCovers: setEquals(_stackRatings, stackPreviewRatings()),
+          publisherId: _id,
+          canViewAll: !_detailLoading,
+          subtitle: subtitle,
+          bottomSpacing: 0,
+        ),
+        if (_stackFailed)
+          _PublisherFailure(onRetry: _startStacks, showMessage: false),
+      ],
+    );
+  }
+
+  Widget _shelfDivider() => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppConstants.horizontalPadding,
+      vertical: 16,
+    ),
+    child: Divider(
+      height: 1,
+      color: context.colors.textMuted.withValues(alpha: .24),
     ),
   );
 
   Widget _buildInfo() => ScrollToTopViewport(
     controller: _infoScroll,
     child: ListView(
+      key: ValueKey(('publisher-info', _id)),
       controller: _infoScroll,
       padding: const EdgeInsets.fromLTRB(
         16,
@@ -463,22 +509,46 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
       ),
       children: [
         if (_detailFailed) _PublisherFailure(onRetry: _loadDetail),
-        if (_detail case final detail?)
-          _PublisherAbout(detail: detail, service: widget.service),
+        if (_detail case final detail?) _PublisherAbout(detail: detail),
         if (_statsLoading || _detailLoading && _stats == null)
           const LinearProgressIndicator(),
         if (_statsFailed)
           _PublisherFailure(onRetry: () => _loadInfo(retry: true)),
-        if (_stats case final stats?)
-          _PublisherCharts(stats: stats, service: widget.service),
+        if (_stats case final stats?) _PublisherCharts(stats: stats),
         if (_similarFailed)
           _PublisherFailure(onRetry: () => _loadInfo(retry: true)),
-        if (_similar case final similar? when similar.isNotEmpty)
-          _PublisherRelations(
-            title: 'Similar publishers',
-            publishers: similar,
-            service: widget.service,
-          ),
+        _InfoColumns(
+          children: [
+            if (_detail?.imprints case final imprints? when imprints.isNotEmpty)
+              _PublisherRelations(
+                key: const ValueKey('imprints'),
+                title: 'Imprints',
+                publishers: imprints,
+                service: widget.service,
+              ),
+            if (_detail?.parent case final parent?)
+              _PublisherRelations(
+                key: const ValueKey('parent'),
+                title: 'Parent publisher',
+                publishers: [parent],
+                service: widget.service,
+              ),
+            if (_stats?.shared case final shared? when shared.isNotEmpty)
+              _PublisherRelations(
+                key: const ValueKey('shared'),
+                title: 'Shares series with',
+                publishers: shared,
+                service: widget.service,
+              ),
+            if (_similar case final similar? when similar.isNotEmpty)
+              _PublisherRelations(
+                key: const ValueKey('similar'),
+                title: 'Similar publishers',
+                publishers: similar,
+                service: widget.service,
+              ),
+          ],
+        ),
       ],
     ),
   );

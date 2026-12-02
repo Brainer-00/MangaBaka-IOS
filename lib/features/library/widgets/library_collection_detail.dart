@@ -12,7 +12,7 @@ class _CollectionDetail extends StatefulWidget {
 
 class _CollectionDetailState extends State<_CollectionDetail> {
   _Catalog get _catalog => widget.catalog;
-  final _search = CollectionHeaderSearch();
+  final _search = FloatingSearchController();
   bool _selecting = false;
   bool _submitting = false;
   final _selected = <String>{};
@@ -57,7 +57,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
       (collection.members ?? const <LibraryEntry>[]).where(
         (entry) =>
             _contentVisible(entry) &&
-            _matches(entry, _search.text.text.trim().toLowerCase()),
+            _matches(entry, _search.query.text.trim().toLowerCase()),
       );
 
   Future<void> _removeTitles(LibraryCollection collection) async {
@@ -117,11 +117,12 @@ class _CollectionDetailState extends State<_CollectionDetail> {
       LocalizationService(),
       SettingsManager(),
       _search,
-      _search.text,
+      _search.query,
     ]),
     builder: (context, _) {
       final collection = _catalog.find(widget.listId);
-      final searching = _search.expanded;
+      final canSearch = _catalog.live && collection != null;
+      final searching = canSearch && _search.visible;
       return PopScope(
         canPop: !searching,
         onPopInvokedWithResult: (didPop, _) {
@@ -132,6 +133,13 @@ class _CollectionDetailState extends State<_CollectionDetail> {
         },
         child: Actions(
           actions: {
+            if (canSearch)
+              SearchIntent: CallbackAction<SearchIntent>(
+                onInvoke: (_) {
+                  _search.open();
+                  return null;
+                },
+              ),
             RefreshIntent: CallbackAction<RefreshIntent>(
               onInvoke: (_) {
                 _catalog.refreshFromServer();
@@ -142,24 +150,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
           child: Focus(
             autofocus: true,
             child: Scaffold(
-              appBar: AppBar(
-                automaticallyImplyLeading: !searching,
-                title: searching
-                    ? CollectionSearchField(
-                        search: _search,
-                        label: _t('collection_search_titles'),
-                        onChanged: (_) => _clearSelection(),
-                      )
-                    : Text(_t('collection_my_lists')),
-                actions: [
-                  if (!searching && collection != null && _catalog.live)
-                    IconButton(
-                      tooltip: _t('collection_search_titles'),
-                      onPressed: _search.open,
-                      icon: const Icon(Icons.search),
-                    ),
-                ],
-              ),
+              appBar: AppBar(title: Text(_t('collection_my_lists'))),
               body: SafeArea(
                 top: false,
                 child: !_catalog.live
@@ -174,9 +165,15 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                           CustomSemanticsAction(label: _t('sync_now')):
                               _catalog.refreshFromServer,
                         },
-                        child: MbPullToRefresh(
-                          onRefresh: _catalog.refreshFromServer,
-                          child: _content(context, collection),
+                        child: FloatingSearchViewport(
+                          controller: _search,
+                          label: _t('collection_search_titles'),
+                          onChanged: (_) => _clearSelection(),
+                          onClose: _clearSelection,
+                          child: MbPullToRefresh(
+                            onRefresh: _catalog.refreshFromServer,
+                            child: _content(context, collection),
+                          ),
                         ),
                       ),
               ),
@@ -338,7 +335,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                           ? 'collection_list_incomplete'
                           : list.seriesCount == 0
                           ? 'collection_no_titles'
-                          : _search.text.text.trim().isNotEmpty
+                          : _search.query.text.trim().isNotEmpty
                           ? 'no_results'
                           : 'collection_no_visible_titles',
                     ),
@@ -396,7 +393,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                   ),
                 ),
               const SliverToBoxAdapter(
-                child: SizedBox(height: ScrollToTopViewport.clearance),
+                child: SizedBox(height: FloatingSearchAction.clearance),
               ),
             ],
           ),

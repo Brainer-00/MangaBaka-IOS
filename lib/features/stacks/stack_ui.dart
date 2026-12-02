@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show setEquals;
@@ -29,7 +30,6 @@ import '../library/constants/library_screen_constants.dart';
 import '../library/models/library_entry.dart';
 import '../library/models/library_entry_edit.dart';
 import '../library/services/library_service.dart';
-import '../library/widgets/collection_header_search.dart';
 import '../library/widgets/library_notes_editor.dart';
 import '../library/widgets/library_status_dropdown.dart';
 import '../series/models/series.dart';
@@ -50,6 +50,8 @@ part 'stack_bulk_library_editor.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 String _count(String key, int count) => _t(key).replaceAll('{count}', '$count');
+String _stackSaves(int count) =>
+    _count(count == 1 ? 'stack_one_save' : 'stack_save_count', count);
 
 const _stackEditorInsets = EdgeInsets.fromLTRB(20, 12, 20, 16);
 

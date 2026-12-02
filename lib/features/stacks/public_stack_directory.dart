@@ -13,12 +13,29 @@ void _openPublicStack(
   );
 }
 
-double _publicCardHeight(BuildContext context, double width) =>
+double _publicCardHeight(
+  BuildContext context,
+  double width,
+  Iterable<StackSummary> stacks, {
+  StackViewer? Function(int)? viewer,
+}) => stacks.fold(
+  0.0,
+  (height, stack) => math.max(
+    height,
     StackCardPresentation.height(
       context,
       width,
       SettingsManager().discoveryStackStyle,
-    );
+      title: stack.title,
+      creator: stack.ownerName,
+      metadata: _stackCardMetadata(
+        stack,
+        viewer?.call(stack.id),
+        discovery: true,
+      ),
+    ),
+  ),
+);
 
 class PublicStackRail extends StatelessWidget {
   const PublicStackRail({
@@ -30,6 +47,8 @@ class PublicStackRail extends StatelessWidget {
     required this.trustedCovers,
     this.publisherId,
     this.canViewAll = true,
+    this.subtitle,
+    this.bottomSpacing = 24,
   });
 
   final PublicStackReader reader;
@@ -39,6 +58,8 @@ class PublicStackRail extends StatelessWidget {
   final bool trustedCovers;
   final bool canViewAll;
   final int? publisherId;
+  final String? subtitle;
+  final double bottomSpacing;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -48,15 +69,20 @@ class PublicStackRail extends StatelessWidget {
 
   Widget _buildRail(BuildContext context) {
     final controller = getIt<StackController>();
-    const width = 196.0;
     final title = _t('collection_stacks');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: bottomSpacing),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MbSectionHeader(
             title: title,
+            padding: EdgeInsets.fromLTRB(
+              AppConstants.horizontalPadding,
+              0,
+              AppConstants.horizontalPadding,
+              subtitle == null ? 12 : 4,
+            ),
             onAction: !canViewAll
                 ? null
                 : () => Navigator.of(context).push<void>(
@@ -69,6 +95,19 @@ class PublicStackRail extends StatelessWidget {
                     ),
                   ),
           ),
+          if (subtitle case final description?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.horizontalPadding,
+                0,
+                AppConstants.horizontalPadding,
+                10,
+              ),
+              child: Text(
+                description,
+                style: TextStyle(color: context.colors.textMuted),
+              ),
+            ),
           if (failed || items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -88,30 +127,42 @@ class PublicStackRail extends StatelessWidget {
                     ),
             ),
           if (items.isNotEmpty)
-            SizedBox(
-              height: _publicCardHeight(context, width),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.horizontalPadding,
-                ),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final stack = items[index];
-                  return _StackCard(
-                    key: ValueKey(stack.id),
-                    width: width,
-                    stack: stack,
-                    viewer: null,
-                    detail: null,
-                    trustedPreview: trustedCovers,
-                    discovery: true,
-                    onTap: () =>
-                        _openPublicStack(context, reader, stack, controller),
-                  );
-                },
-              ),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final width = StackCardPresentation.railWidth(
+                  bounds.maxWidth,
+                  AppConstants.horizontalPadding,
+                );
+                return SizedBox(
+                  height: _publicCardHeight(context, width, items),
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppConstants.horizontalPadding,
+                    ),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final stack = items[index];
+                      return _StackCard(
+                        key: ValueKey(stack.id),
+                        width: width,
+                        stack: stack,
+                        viewer: null,
+                        detail: null,
+                        trustedPreview: trustedCovers,
+                        discovery: true,
+                        onTap: () => _openPublicStack(
+                          context,
+                          reader,
+                          stack,
+                          controller,
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
         ],
       ),
@@ -342,7 +393,7 @@ class _PublicStackDirectoryState extends State<PublicStackDirectory> {
     final items = _items.values.toList(growable: false);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 265).floor().clamp(1, 4);
+        final columns = (constraints.maxWidth / 240).floor().clamp(1, 4);
         final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
         return GridView.builder(
           controller: _scroll,
@@ -351,7 +402,14 @@ class _PublicStackDirectoryState extends State<PublicStackDirectory> {
             crossAxisCount: columns,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            mainAxisExtent: _publicCardHeight(context, width),
+            mainAxisExtent: _publicCardHeight(
+              context,
+              width,
+              items,
+              viewer: _availableAccess == null
+                  ? null
+                  : widget.controller.viewer,
+            ),
           ),
           itemCount: items.length,
           itemBuilder: (context, index) {

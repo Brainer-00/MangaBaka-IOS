@@ -16,6 +16,7 @@ class MbCover extends StatelessWidget {
   final double? height;
   final double radius;
   final BoxFit fit;
+  final Color? backgroundColor;
   final int? memCacheWidth;
   final String contentRating;
 
@@ -26,6 +27,7 @@ class MbCover extends StatelessWidget {
     this.height,
     this.radius = 14,
     this.fit = BoxFit.cover,
+    this.backgroundColor,
     this.memCacheWidth,
     this.contentRating = '',
   });
@@ -48,7 +50,7 @@ class MbCover extends StatelessWidget {
       child: Container(
         width: width,
         height: h,
-        color: context.colors.surfaceRaised,
+        color: backgroundColor ?? context.colors.surfaceRaised,
         child: WidgetUtils.networkImage(
           url: url,
           width: width,

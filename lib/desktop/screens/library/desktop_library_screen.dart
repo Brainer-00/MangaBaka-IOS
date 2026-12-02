@@ -34,6 +34,9 @@ import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart'
 import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 
 /// The library on desktop.
 ///
@@ -65,7 +68,8 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
   late final LibrarySession _session;
   final _collectionSearch = CollectionHeaderSearch();
   var _collectionsKey = GlobalKey<LibraryCollectionsPanelState>();
-  final FocusNode _searchFocus = FocusNode();
+  final _searchText = GhostTextEditingController();
+  late final _search = FloatingSearchController(query: _searchText);
   final Map<String, ScrollController> _scrollControllers = {};
 
   List<LibraryEntry>? _entries;
@@ -76,10 +80,11 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
   bool _openedCollections = false;
 
   void focusSearch() {
+    if (_session.lease == null) return;
     if (_showCollections) {
-      _collectionSearch.open();
+      _collectionsKey.currentState?.openSearch();
     } else {
-      _searchFocus.requestFocus();
+      _search.open();
     }
   }
 
@@ -100,6 +105,7 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
     _observedEntries = _session.entriesStream;
     _observedLease = _session.lease;
     _session.addListener(_onSession);
+    _search.addListener(_searchVisibilityChanged);
   }
 
   @override
@@ -110,7 +116,7 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
       c.dispose();
     }
     _collectionSearch.dispose();
-    _searchFocus.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -128,7 +134,8 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
         _observedLease = _session.lease;
         _collectionsKey = GlobalKey<LibraryCollectionsPanelState>();
         _collectionSearch.reset();
-        _collectionSearch.setAvailable(true);
+        _search.close();
+        _setQuery('');
       }
     });
   }
@@ -152,6 +159,7 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
   }
 
   void _openDetail(api.Series series) {
+    _search.focus.unfocus();
     Navigator.of(
       context,
     ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
@@ -177,9 +185,31 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
     return helper.counts;
   }
 
-  void _setQuery(String q) {
-    setState(() => _query = q);
-    _followMatches();
+  void _setQuery(String query) {
+    if (_query == query) return;
+    setState(() => _query = query);
+    if (query.isNotEmpty) _followMatches();
+  }
+
+  void _searchVisibilityChanged() {
+    if (!_search.visible) _setQuery('');
+  }
+
+  bool get _searching =>
+      _showCollections ? _collectionSearch.expanded : _search.visible;
+
+  void _closeSearch() {
+    if (_showCollections) {
+      _collectionSearch.close();
+    } else {
+      _search.close();
+    }
+  }
+
+  bool closeSearchIfOpen() {
+    if (!_searching) return false;
+    _closeSearch();
+    return true;
   }
 
   void _setFilters(SearchFilters f) {
@@ -204,7 +234,12 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([LocalizationService(), SettingsManager()]),
+      listenable: Listenable.merge([
+        LocalizationService(),
+        SettingsManager(),
+        _search,
+        _collectionSearch,
+      ]),
       builder: (context, _) {
         final l10n = LocalizationService();
 
@@ -250,46 +285,55 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
           ],
         );
         final lease = _session.lease;
-        return IndexedStack(
-          index: _showCollections ? 1 : 0,
-          sizing: StackFit.expand,
-          children: [
-            ExcludeFocus(
-              excluding: _showCollections,
-              child: MbRefreshVisibility(
-                visible: !_showCollections,
-                child: library,
-              ),
-            ),
-            ExcludeFocus(
-              excluding: !_showCollections,
-              child: Column(
-                children: [
-                  DesktopPageHeader(
-                    title: l10n.translate('library'),
-                    actions: [
-                      SizedBox(
-                        width: 240,
-                        child: CollectionSearchSlot(search: _collectionSearch),
-                      ),
+        return PopScope(
+          canPop: !_searching,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _searching) _closeSearch();
+          },
+          child: Actions(
+            actions: {
+              if (_searching)
+                BackIntent: CallbackAction<BackIntent>(
+                  onInvoke: (_) {
+                    _closeSearch();
+                    return null;
+                  },
+                ),
+            },
+            child: IndexedStack(
+              index: _showCollections ? 1 : 0,
+              sizing: StackFit.expand,
+              children: [
+                ExcludeFocus(
+                  excluding: _showCollections,
+                  child: MbRefreshVisibility(
+                    visible: !_showCollections,
+                    child: library,
+                  ),
+                ),
+                ExcludeFocus(
+                  excluding: !_showCollections,
+                  child: Column(
+                    children: [
+                      DesktopPageHeader(title: l10n.translate('library')),
+                      _sectionSelector(l10n),
+                      if (_openedCollections)
+                        Expanded(
+                          child: LibraryCollectionsPanel(
+                            key: _collectionsKey,
+                            search: _collectionSearch,
+                            lease: lease,
+                            active: _showCollections,
+                            loggedIn: true,
+                            onLogin: _login,
+                          ),
+                        ),
                     ],
                   ),
-                  _sectionSelector(l10n),
-                  if (_openedCollections)
-                    Expanded(
-                      child: LibraryCollectionsPanel(
-                        key: _collectionsKey,
-                        search: _collectionSearch,
-                        lease: lease,
-                        active: _showCollections,
-                        loggedIn: true,
-                        onLogin: _login,
-                      ),
-                    ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -358,66 +402,46 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                 DesktopTokens.pagePadding,
                 12,
               ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final searchBar = ConstrainedBox(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    DesktopSortMenu(
+                      filters: _filters,
+                      onChanged: _setFilters,
+                      library: true,
+                    ),
+                    const DesktopListStyleToggle(
+                      scope: DesktopListScope.library,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: FloatingSearchViewport(
+                controller: _search,
+                enabled: !_showCollections && _session.lease != null,
+                field: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
                     child: LibrarySearchBar(
-                      focusNode: _searchFocus,
+                      controller: _searchText,
+                      focusNode: _search.focus,
                       entriesStream: _session.entriesStream,
                       onChanged: _setQuery,
                       onResultSelected: _onResultSelected,
                       initialFilters: _filters,
                       showFilterButton: false,
                     ),
-                  );
-
-                  final rightControls = Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DesktopSortMenu(
-                        filters: _filters,
-                        onChanged: _setFilters,
-                        library: true,
-                      ),
-                      const SizedBox(width: 10),
-                      const DesktopListStyleToggle(
-                        scope: DesktopListScope.library,
-                      ),
-                    ],
-                  );
-
-                  if (constraints.maxWidth < 600) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        searchBar,
-                        const SizedBox(height: 10),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: rightControls,
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: searchBar,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      rightControls,
-                    ],
-                  );
-                },
+                  ),
+                ),
+                child: _grid(l10n, helper),
               ),
             ),
-            Expanded(child: _grid(l10n, helper)),
           ],
         );
       },

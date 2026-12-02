@@ -66,6 +66,7 @@ class SearchBarShell extends StatefulWidget {
   /// shown. Desktop layouts turn it off: their filters sit in a permanent
   /// panel beside the results instead.
   final bool showFilterButton;
+  final bool floatingAction;
 
   final SuggestionRequest requestSuggestions;
 
@@ -91,6 +92,7 @@ class SearchBarShell extends StatefulWidget {
     this.onFilterApplied,
     this.showLibrarySorts = false,
     this.showFilterButton = true,
+    this.floatingAction = false,
     this.suggestionsEnabled,
     this.rebuildOn,
   });
@@ -280,7 +282,9 @@ class _SearchBarShellState extends State<SearchBarShell> {
           ),
           fontSize: 16,
         ),
-        prefixIcon: widget.onBackTap == null
+        prefixIcon: widget.floatingAction
+            ? null
+            : widget.onBackTap == null
             ? Icon(Icons.search, color: context.colors.text)
             : IconButton(
                 icon: Icon(
@@ -296,13 +300,15 @@ class _SearchBarShellState extends State<SearchBarShell> {
           minWidth: 48,
           minHeight: 48,
         ),
-        suffixIcon: MBSearchBarSuffix(
-          controllerText: _text.text,
-          onClear: _controller.clear,
-          onScanTap: widget.onScanTap,
-          onFilterTap: widget.showFilterButton ? _openFilterSheet : null,
-          currentFilters: _filters,
-        ),
+        suffixIcon: widget.floatingAction && !widget.showFilterButton
+            ? null
+            : MBSearchBarSuffix(
+                controllerText: widget.floatingAction ? '' : _text.text,
+                onClear: _controller.clear,
+                onScanTap: widget.onScanTap,
+                onFilterTap: widget.showFilterButton ? _openFilterSheet : null,
+                currentFilters: _filters,
+              ),
         filled: true,
         fillColor: context.colors.surfaceRaised,
         border: border,

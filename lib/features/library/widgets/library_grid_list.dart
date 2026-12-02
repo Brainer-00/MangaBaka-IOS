@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
@@ -130,7 +131,7 @@ class LibraryGridList extends StatelessWidget {
                   12,
                   12,
                   12,
-                  ScrollToTopViewport.clearance,
+                  FloatingSearchAction.clearance,
                 ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
@@ -154,7 +155,7 @@ class LibraryGridList extends StatelessWidget {
                 12,
                 12,
                 12,
-                ScrollToTopViewport.clearance,
+                FloatingSearchAction.clearance,
               ),
               gridDelegate: columns > 0
                   ? SliverGridDelegateWithFixedCrossAxisCount(
@@ -212,7 +213,7 @@ class LibraryGridList extends StatelessWidget {
             12,
             0,
             12,
-            ScrollToTopViewport.clearance,
+            FloatingSearchAction.clearance,
           ),
           itemCount: items.length,
           itemBuilder: (context, index) => MbEntrance(

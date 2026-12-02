@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
@@ -143,6 +144,13 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
   final _storage = PageStorageBucket();
   final _stacksKey = GlobalKey<StackOverviewState>();
   var _stacks = false;
+
+  void openSearch() {
+    if (!widget.active || _catalog?.live != true) return;
+    if (_stacks && !getIt<StackController>().canRead) return;
+    widget.search.open();
+  }
+
   Future<void> refresh() async {
     if (_stacks) {
       await _stacksKey.currentState?.refresh();
@@ -188,9 +196,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
             if (_stacks == (index == 1)) return;
             FocusScope.of(context).unfocus();
             setState(() => _stacks = index == 1);
-            widget.search.switchContext(
-              _stacks ? 'stack_search' : 'collection_search_lists',
-            );
+            widget.search.switchContext(stacks: _stacks);
             _setActive();
           },
         ),
@@ -226,7 +232,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                     child: StackOverview(
                       key: _stacksKey,
                       controller: getIt<StackController>(),
-                      search: widget.search,
+                      search: widget.search.stacks,
                       active: widget.active && _stacks,
                     ),
                   ),
@@ -244,13 +250,13 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
     listenable: Listenable.merge([
       catalog,
       SettingsManager(),
-      widget.search.text,
+      widget.search.lists.query,
     ]),
     builder: (context, _) {
       if (!catalog.live) {
         return _CollectionMessage(_t('collection_session_changed'));
       }
-      final query = widget.search.text.text.trim().toLowerCase();
+      final query = widget.search.lists.query.text.trim().toLowerCase();
       final all = catalog.collections;
       final shown = [
         for (final collection in all ?? const <LibraryCollection>[])
@@ -314,73 +320,78 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
           CustomSemanticsAction(label: _t('sync_now')):
               catalog.refreshFromServer,
         },
-        child: ScrollToTopViewport(
+        child: FloatingSearchViewport(
+          controller: widget.search.lists,
+          label: _t('collection_search_lists'),
           enabled: widget.active && !_stacks,
-          child: MbPullToRefresh(
-            visible: widget.active && !_stacks,
-            onRefresh: catalog.refreshFromServer,
-            child: CustomScrollView(
-              key: const PageStorageKey('my-lists-overview'),
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(child: controls),
-                if (catalog.busy && all != null)
-                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
-                if (all == null && catalog.busy)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                if (catalog.failed || incomplete)
-                  SliverToBoxAdapter(
-                    child: _CollectionMessage(
-                      _t(
-                        catalog.failed
-                            ? 'collection_refresh_failed'
-                            : 'collection_members_incomplete',
-                      ),
-                      onRetry: catalog.refreshFromServer,
+          child: ScrollToTopViewport(
+            enabled: widget.active && !_stacks,
+            child: MbPullToRefresh(
+              visible: widget.active && !_stacks,
+              onRefresh: catalog.refreshFromServer,
+              child: CustomScrollView(
+                key: const PageStorageKey('my-lists-overview'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(child: controls),
+                  if (catalog.busy && all != null)
+                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  if (all == null && catalog.busy)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
                     ),
-                  ),
-                if (all != null &&
-                    shown.isEmpty &&
-                    !catalog.failed &&
-                    !(all.isEmpty && incomplete))
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _CollectionMessage(
-                      _t(
-                        all.isEmpty
-                            ? 'collection_no_lists'
-                            : incomplete && query.isNotEmpty
-                            ? 'collection_no_loaded_matches'
-                            : 'no_results',
+                  if (catalog.failed || incomplete)
+                    SliverToBoxAdapter(
+                      child: _CollectionMessage(
+                        _t(
+                          catalog.failed
+                              ? 'collection_refresh_failed'
+                              : 'collection_members_incomplete',
+                        ),
+                        onRetry: catalog.refreshFromServer,
                       ),
                     ),
+                  if (all != null &&
+                      shown.isEmpty &&
+                      !catalog.failed &&
+                      !(all.isEmpty && incomplete))
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _CollectionMessage(
+                        _t(
+                          all.isEmpty
+                              ? 'collection_no_lists'
+                              : incomplete && query.isNotEmpty
+                              ? 'collection_no_loaded_matches'
+                              : 'no_results',
+                        ),
+                      ),
+                    ),
+                  SliverList.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (context, index) {
+                      final (collection, entries, filtered) = shown[index];
+                      return _listSection(
+                        context,
+                        catalog,
+                        collection,
+                        entries,
+                        filtered,
+                      );
+                    },
+                    findChildIndexCallback: (key) {
+                      final index = shown.indexWhere(
+                        (row) => row.$1.list.id == (key as ValueKey<int>).value,
+                      );
+                      return index == -1 ? null : index;
+                    },
                   ),
-                SliverList.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (context, index) {
-                    final (collection, entries, filtered) = shown[index];
-                    return _listSection(
-                      context,
-                      catalog,
-                      collection,
-                      entries,
-                      filtered,
-                    );
-                  },
-                  findChildIndexCallback: (key) {
-                    final index = shown.indexWhere(
-                      (row) => row.$1.list.id == (key as ValueKey<int>).value,
-                    );
-                    return index == -1 ? null : index;
-                  },
-                ),
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: ScrollToTopViewport.clearance),
-                ),
-              ],
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: FloatingSearchAction.clearance),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -409,6 +420,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                 child: InkWell(
                   onTap: () {
                     if (!catalog.live) return;
+                    widget.search.lists.focus.unfocus();
                     Navigator.of(context).push(
                       AppTransitions.slideUp(
                         _CollectionDetail(catalog: catalog, listId: list.id),
@@ -488,6 +500,8 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                   child: ListView.separated(
                     key: PageStorageKey('collection-preview-${list.id}'),
                     scrollDirection: Axis.horizontal,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.manual,
                     padding: const EdgeInsets.only(top: 4),
                     itemCount: entries.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),

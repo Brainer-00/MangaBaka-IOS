@@ -9,7 +9,7 @@ class StackOverview extends StatefulWidget {
   });
 
   final StackController controller;
-  final CollectionHeaderSearch search;
+  final FloatingSearchController search;
   final bool active;
 
   @override
@@ -19,6 +19,7 @@ class StackOverview extends StatefulWidget {
 class StackOverviewState extends State<StackOverview> {
   StackController get _controller => widget.controller;
   StackAccess? _loadedFor;
+  StackAccess? _searchAccess;
   String? _loadedRatings;
   bool _refreshScheduled = false;
 
@@ -45,6 +46,11 @@ class StackOverviewState extends State<StackOverview> {
 
   void _check() {
     final access = _controller.authorization;
+    final searchAccess = _controller.canRead ? access : null;
+    if (searchAccess != _searchAccess) {
+      _searchAccess = searchAccess;
+      widget.search.close();
+    }
     if (!_controller.canRead) _loadedFor = null;
     final ratings = _previewRatings().join(',');
     if (!widget.active ||
@@ -84,7 +90,7 @@ class StackOverviewState extends State<StackOverview> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       _controller,
-      widget.search.text,
+      widget.search.query,
       SettingsManager(),
       LocalizationService(),
     ]),
@@ -94,35 +100,40 @@ class StackOverviewState extends State<StackOverview> {
       if (owner == null) {
         return Center(child: Text(_t('stack_session_changed')));
       }
-      final query = widget.search.text.text.trim().toLowerCase();
-      return ScrollToTopViewport(
-        enabled: widget.active,
-        child: MbPullToRefresh(
-          visible: widget.active,
-          onRefresh: refresh,
-          child: ListView(
-            key: const PageStorageKey('stack_overview'),
-            padding: const EdgeInsets.only(
-              top: 8,
-              bottom: ScrollToTopViewport.clearance,
-            ),
-            physics: const AlwaysScrollableScrollPhysics(),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              if (access == null || !_controller.canRead)
-                _StackPermission(_controller, owner)
-              else ...[
-                if (_controller.hasGatewayLimit)
-                  _StackNotice(_t('stack_rate_limited'), retry: refresh),
-                if (_controller.statusError case final error?
-                    when error != 'stack_rate_limited')
-                  _StackNotice(_t(error), retry: refresh),
-                if (!_controller.canWrite)
-                  _StackPermission(_controller, owner, write: true),
-                for (final section in StackSection.values)
-                  _section(context, access, section, query),
+      final query = widget.search.query.text.trim().toLowerCase();
+      return FloatingSearchViewport(
+        controller: widget.search,
+        label: _t('stack_search'),
+        enabled: widget.active && access != null && _controller.canRead,
+        child: ScrollToTopViewport(
+          enabled: widget.active,
+          child: MbPullToRefresh(
+            visible: widget.active,
+            onRefresh: refresh,
+            child: ListView(
+              key: const PageStorageKey('stack_overview'),
+              padding: const EdgeInsets.only(
+                top: 8,
+                bottom: FloatingSearchAction.clearance,
+              ),
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                if (access == null || !_controller.canRead)
+                  _StackPermission(_controller, owner)
+                else ...[
+                  if (_controller.hasGatewayLimit)
+                    _StackNotice(_t('stack_rate_limited'), retry: refresh),
+                  if (_controller.statusError case final error?
+                      when error != 'stack_rate_limited')
+                    _StackNotice(_t(error), retry: refresh),
+                  if (!_controller.canWrite)
+                    _StackPermission(_controller, owner, write: true),
+                  for (final section in StackSection.values)
+                    _section(context, access, section, query),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       );
@@ -212,39 +223,35 @@ class StackOverviewState extends State<StackOverview> {
           if (items.isNotEmpty)
             LayoutBuilder(
               builder: (context, constraints) {
-                final width = math
-                    .min(252.0, constraints.maxWidth - 32)
-                    .clamp(48.0, 252.0);
-                final textWidth = width - 24;
-                final styles = Theme.of(context).textTheme;
-                final titleStyle = styles.titleMedium!;
-                final metadataStyle = styles.bodySmall!;
-                double height = 0;
-                for (final stack in items) {
-                  final cardHeight =
-                      _measureText(
-                        context,
-                        stack.title,
-                        titleStyle,
-                        textWidth,
-                        2,
-                      ) +
-                      _measureText(
-                        context,
-                        _stackCardMetadata(stack, _controller.viewer(stack.id)),
-                        metadataStyle,
-                        textWidth,
-                        4,
-                      );
-                  height = math.max(height, cardHeight);
-                }
+                final width = StackCardPresentation.railWidth(
+                  constraints.maxWidth,
+                  16,
+                );
+                final style = SettingsManager().discoveryStackStyle;
+                final height = items.fold(
+                  0.0,
+                  (height, stack) => math.max(
+                    height,
+                    StackCardPresentation.height(
+                      context,
+                      width,
+                      style,
+                      title: stack.title,
+                      creator: '',
+                      metadata: _stackCardMetadata(
+                        stack,
+                        _controller.viewer(stack.id),
+                      ),
+                    ),
+                  ),
+                );
                 return SizedBox(
-                  height: ((textWidth - 12) / 4 * 1.5) + height + 36,
+                  height: height,
                   child: ListView.separated(
                     key: PageStorageKey('stack_section_${kind.name}'),
                     scrollDirection: Axis.horizontal,
                     keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
+                        ScrollViewKeyboardDismissBehavior.manual,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: items.length + (more ? 1 : 0),
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
@@ -304,90 +311,24 @@ class _StackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final ratings = _previewRatings();
     final showCovers = ratings.contains(stack.rating.name) && !stack.spoiler;
     final safeIds = {
       for (final entry in detail?.entries ?? const <StackEntry>[])
         if (ratings.contains(entry.series?.contentRating)) entry.id,
     };
-    if (discovery) {
-      return StackCardPresentation(
-        style: SettingsManager().discoveryStackStyle,
-        width: width,
-        title: stack.title,
-        creator: stack.ownerName,
-        metadata: _stackCardMetadata(stack, viewer, discovery: true),
-        covers: [
-          if (showCovers)
-            for (final cover in stack.covers)
-              if (trustedPreview || safeIds.contains(cover.seriesId)) cover,
-        ],
-        onTap: onTap,
-      );
-    }
-    return SizedBox(
+    return StackCardPresentation(
+      style: SettingsManager().discoveryStackStyle,
       width: width,
-      child: Card(
-        color: colors.surfaceRaised,
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  spacing: 4,
-                  children: List.generate(4, (index) {
-                    final cover = showCovers && index < stack.covers.length
-                        ? stack.covers[index]
-                        : null;
-                    final url =
-                        cover != null &&
-                            (trustedPreview || safeIds.contains(cover.seriesId))
-                        ? cover.url
-                        : null;
-                    return Expanded(
-                      child: ExcludeSemantics(
-                        child: AspectRatio(
-                          aspectRatio: 2 / 3,
-                          child: LayoutBuilder(
-                            builder: (_, constraints) => _cover(
-                              context,
-                              url,
-                              constraints.maxWidth,
-                              constraints.maxHeight,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  stack.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Flexible(
-                  child: Text(
-                    _stackCardMetadata(stack, viewer),
-                    style: Theme.of(context).textTheme.bodySmall,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      title: stack.title,
+      creator: discovery ? stack.ownerName : '',
+      metadata: _stackCardMetadata(stack, viewer, discovery: discovery),
+      covers: [
+        if (showCovers)
+          for (final cover in stack.covers)
+            if (trustedPreview || safeIds.contains(cover.seriesId)) cover,
+      ],
+      onTap: onTap,
     );
   }
 }
@@ -399,12 +340,7 @@ String _stackCardMetadata(
 }) => [
   if (!discovery) _t('stack_${stack.visibility.name}'),
   _count('stack_series_count', stack.entryCount),
-  _count(
-    discovery && (viewer?.saveCount ?? stack.saveCount) == 1
-        ? 'stack_one_save'
-        : 'stack_save_count',
-    viewer?.saveCount ?? stack.saveCount,
-  ),
+  _stackSaves(viewer?.saveCount ?? stack.saveCount),
   if (!discovery)
     if (viewer?.libraryCount case final count?)
       _count('stack_in_library', count),

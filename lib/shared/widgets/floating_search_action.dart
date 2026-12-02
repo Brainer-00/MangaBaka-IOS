@@ -6,19 +6,32 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 /// Visibility and focus for an inline field paired with the floating action.
 /// The only query value is the text field's controller.
 class FloatingSearchController extends ChangeNotifier {
-  final query = TextEditingController();
+  FloatingSearchController({TextEditingController? query})
+    : query = query ?? TextEditingController();
+
+  final TextEditingController query;
   final focus = FocusNode();
   bool _visible = false;
   bool get visible => _visible;
 
   bool toggle() {
     if (_visible) return close();
-    _visible = true;
-    notifyListeners();
+    open();
+    return false;
+  }
+
+  void open() {
+    if (_visible && focus.context != null) {
+      focus.requestFocus();
+      return;
+    }
+    if (!_visible) {
+      _visible = true;
+      notifyListeners();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_visible && focus.context != null) focus.requestFocus();
     });
-    return false;
   }
 
   bool close() {
@@ -57,16 +70,118 @@ class FloatingSearchController extends ChangeNotifier {
   }
 }
 
+/// Pairs an inline field with the single search action in its results viewport.
+/// Existing scroll-to-top and refresh controls stay inside [child].
+class FloatingSearchViewport extends StatelessWidget {
+  const FloatingSearchViewport({
+    super.key,
+    required this.controller,
+    required this.child,
+    this.label,
+    this.field,
+    this.enabled = true,
+    this.onChanged,
+    this.onClose,
+  }) : assert(label != null || field != null);
+
+  final FloatingSearchController controller;
+  final Widget child;
+  final String? label;
+  final Widget? field;
+  final bool enabled;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    child: child,
+    builder: (context, results) {
+      final visible = enabled && controller.visible;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (visible)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child:
+                  field ??
+                  TextField(
+                    controller: controller.query,
+                    focusNode: controller.focus,
+                    textInputAction: TextInputAction.search,
+                    onChanged: onChanged,
+                    onSubmitted: (_) => controller.focus.unfocus(),
+                    decoration: InputDecoration(
+                      hintText: label,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      filled: true,
+                      fillColor: context.colors.surfaceRaised,
+                      isDense: true,
+                    ),
+                  ),
+            ),
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (visible) {
+                      controller.handleResultsScroll(notification);
+                    }
+                    return false;
+                  },
+                  child: results!,
+                ),
+                if (enabled)
+                  Positioned.fill(
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          FloatingSearchAction.margin,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.bottomEnd,
+                          child: FloatingSearchAction(
+                            active: visible,
+                            onPressed: () {
+                              if (visible) {
+                                controller.close();
+                                onClose?.call();
+                              } else {
+                                controller.open();
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Place within the results viewport after applying its safe-area insets.
 class FloatingSearchAction extends StatelessWidget {
   const FloatingSearchAction({
     super.key,
     required this.active,
     required this.onPressed,
-    this.diameter = 54,
+    this.diameter = defaultDiameter,
   });
 
+  static const double defaultDiameter = 54;
   static const double margin = 12;
+  static const double clearance = defaultDiameter + margin * 2;
   final double diameter;
 
   final bool active;

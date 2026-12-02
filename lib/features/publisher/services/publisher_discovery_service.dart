@@ -20,7 +20,7 @@ enum PublisherSort {
 
 enum PublisherShelf {
   all('All Series', 'name_asc'),
-  newest('Newest', 'published_start_date_desc'),
+  newest('Newest publications', 'published_start_date_desc'),
   popular('Popular', 'popularity_asc'),
   highestRated('Highest Rated', 'score_desc'),
   trending('Trending', 'trending_7d'),
@@ -30,6 +30,15 @@ enum PublisherShelf {
   final String label;
   final String ranking;
   bool get finite => this == hiddenGems;
+
+  String get description => switch (this) {
+    all => 'Series credited to this publisher.',
+    newest => 'Series that started publishing most recently.',
+    popular => 'Most popular series from this publisher.',
+    highestRated => 'Series with the highest community scores.',
+    trending => 'Series gaining attention over the past 7 days.',
+    hiddenGems => 'Lesser-known series selected by MangaBaka.',
+  };
 }
 
 typedef PublisherPage<T> = ({List<T> items, int? nextPage, int? total});

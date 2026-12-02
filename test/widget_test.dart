@@ -23,12 +23,13 @@ import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
 import 'package:mangabaka_app/core/widgets/eirenyu_startup.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
+import 'package:mangabaka_app/desktop/screens/library/desktop_library_screen.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_window_frame.dart';
 import 'package:mangabaka_app/features/home/screens/home_screen.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/screens/library_screen.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
 import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
 import 'package:mangabaka_app/features/navigation/screens/onboarding_screen.dart';
@@ -199,27 +200,84 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
     await SettingsManager().setHasCompletedOnboarding(true);
+    auth.isLoggedIn = true;
+    final service = _PendingLibrarySync()..sync.complete();
+    await getIt.unregister<LibraryService>();
+    getIt.registerSingleton<LibraryService>(service);
+    addTearDown(service.syncStatus.dispose);
     await tester.pumpWidget(const MangaBakaApp());
     await tester.pump();
     MainScreen.setTabIndex(NavTabs.library);
     await tester.pump();
-    final library = LibraryScreen.libraryScreenKey.currentState!;
-    library.enterSearchMode();
+    await tester.tap(find.byType(FloatingSearchAction));
     await tester.pump();
-    await tester.enterText(find.byType(EditableText), 'Retained');
-    expect(library.searchFocusNode.hasFocus, isTrue);
+    final field = find.byType(EditableText);
+    final focus = tester.widget<EditableText>(field).focusNode;
+    await tester.enterText(field, 'Retained');
+    expect(focus.hasFocus, isTrue);
     MainScreen.setTabIndex(NavTabs.home);
     await tester.pump();
-    expect(library.searchFocusNode.hasFocus, isFalse);
+    expect(focus.hasFocus, isFalse);
     MainScreen.setTabIndex(NavTabs.library);
     await tester.pump();
-    expect(library.searchFocusNode.hasFocus, isFalse);
+    expect(focus.hasFocus, isFalse);
     expect(
       tester.widget<EditableText>(find.byType(EditableText)).controller.text,
       'Retained',
     );
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'Desktop search shortcut opens and closes the same Library field',
+    (tester) async {
+      DesktopLayout.debugOverride = true;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1250, 900);
+      addTearDown(() {
+        DesktopLayout.debugOverride = null;
+        tester.view.reset();
+      });
+      auth.isLoggedIn = true;
+      final library = _PendingLibrarySync()..sync.complete();
+      await getIt.unregister<LibraryService>();
+      getIt.registerSingleton<LibraryService>(library);
+      addTearDown(library.syncStatus.dispose);
+      await tester.pumpWidget(const MangaBakaApp());
+      await tester.pump();
+      MainScreen.setTabIndex(NavTabs.library);
+      await tester.pump();
+      expect(find.byType(DesktopLibraryScreen), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.byType(FloatingSearchAction), findsOneWidget);
+      Future<void> searchShortcut() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      }
+
+      await searchShortcut();
+      await tester.pump();
+      final field = find.byType(EditableText);
+      expect(field, findsOneWidget);
+      final focus = tester.widget<EditableText>(field).focusNode;
+      expect(focus.hasFocus, isTrue);
+      focus.unfocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      await searchShortcut();
+      await tester.idle();
+      expect(focus.hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(field, findsNothing);
+      expect(find.byType(FloatingSearchAction), findsOneWidget);
+      expect(find.byType(DesktopLibraryScreen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 
   testWidgets('App smoke test shows onboarding without an update check', (
     WidgetTester tester,

@@ -13,6 +13,7 @@ import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
@@ -21,7 +22,6 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/widgets/collection_header_search.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_models.dart';
@@ -33,6 +33,8 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/review_capture.dart';
 
 class _Auth extends ProfileAuthService {
   LibraryCacheLease? owner;
@@ -173,6 +175,7 @@ http.Response _response(dynamic data) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadReviewFonts);
   late AppDatabase database;
   late _Auth auth;
   late LibraryCacheLease owner;
@@ -1596,44 +1599,54 @@ void main() {
     );
   }
 
-  Future<CollectionHeaderSearch> mountOverview(
+  Future<FloatingSearchController> mountOverview(
     WidgetTester tester, {
     Size size = const Size(430, 1200),
     double scale = 1,
-    bool showSearch = false,
     TargetPlatform? platform,
+    StackSummary? publicCard,
   }) async {
     await tester.runAsync(loadStrings);
-    final search = CollectionHeaderSearch();
+    final search = FloatingSearchController();
     addTearDown(search.dispose);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(
-          showTooltips: true,
-          palette: EirenYuPalette.dark,
-        ).copyWith(platform: platform),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
-        ),
-        home: Scaffold(
-          appBar: showSearch
-              ? AppBar(
-                  title: CollectionSearchField(
-                    search: search,
-                    label: 'Search Stacks',
+      RepaintBoundary(
+        key: reviewCaptureKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ).copyWith(platform: platform),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                if (publicCard != null)
+                  PublicStackRail(
+                    reader: controller.service.publicReads,
+                    items: [publicCard],
+                    loading: false,
+                    failed: false,
+                    trustedCovers: true,
                   ),
-                )
-              : null,
-          body: StackOverview(
-            controller: controller,
-            search: search,
-            active: true,
+                Expanded(
+                  child: StackOverview(
+                    controller: controller,
+                    search: search,
+                    active: true,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1641,6 +1654,95 @@ void main() {
     await tester.pumpAndSettle();
     return search;
   }
+
+  testWidgets(
+    'Stack style updates mounted Library and public rails without reloading',
+    (tester) async {
+      getIt.registerSingleton<StackController>(controller);
+      addTearDown(() => getIt.unregister<StackController>());
+      serverState = StackRelationship.saved;
+      final urls = [
+        for (var index = 0; index < 4; index++)
+          'https://covers.example.test/decades-$index.jpg',
+      ];
+      await fixturePortraitArtwork(tester, urls, [54, 101]);
+      final stack = _stack(title: 'Manga decades')
+        ..['covers'] = [
+          for (final (index, url) in urls.indexed)
+            {
+              'series_id': index + 1,
+              'cover': {'x250': url},
+            },
+        ];
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks/saved' => _page([stack]),
+        '/v2/my/stacks' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/stacks/1' => _response(_publicDetail()),
+        _ => null,
+      };
+      await mountOverview(
+        tester,
+        size: const Size(430, 900),
+        publicCard: StackSummary.fromJson(stack),
+      );
+      final overview = find.byType(StackOverview);
+      Finder cardIn(Finder parent) => find.descendant(
+        of: parent,
+        matching: find.byType(StackCardPresentation),
+      );
+      final library = cardIn(overview);
+      final discovery = cardIn(find.byType(PublicStackRail));
+      expect(
+        tester.widget<StackCardPresentation>(library).style,
+        DiscoveryStackStyle.fanned,
+      );
+      expect(
+        tester.widget<StackCardPresentation>(discovery).style,
+        DiscoveryStackStyle.fanned,
+      );
+      expect(
+        tester.widget<StackCardPresentation>(library).metadata,
+        contains('in Library'),
+      );
+      expect(
+        tester.widget<StackCardPresentation>(discovery).metadata,
+        isNot(contains('in Library')),
+      );
+      final height = tester.getSize(library).height;
+      final before = requests.length;
+      await SettingsManager().setDiscoveryStackStyle(
+        DiscoveryStackStyle.classic,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<StackCardPresentation>(library).style,
+        DiscoveryStackStyle.classic,
+      );
+      expect(
+        tester.widget<StackCardPresentation>(discovery).style,
+        DiscoveryStackStyle.classic,
+      );
+      expect(tester.getSize(library).width, 252);
+      expect(tester.getSize(library).width, tester.getSize(discovery).width);
+      List<Size> coversIn(Finder card) => find
+          .descendant(of: card, matching: find.byType(MbCover))
+          .evaluate()
+          .map((element) => (element.findRenderObject()! as RenderBox).size)
+          .toList();
+      expect(coversIn(library), List.filled(4, const Size(54, 81)));
+      expect(coversIn(discovery), coversIn(library));
+      // The authorized Library metadata may occupy one extra line in the
+      // test font, while both cards keep the same artwork and padding.
+      expect(
+        (tester.getSize(library).height - tester.getSize(discovery).height)
+            .abs(),
+        lessThanOrEqualTo(17),
+      );
+      expect(tester.getSize(library).height, lessThan(height));
+      expect(requests, hasLength(before));
+      await captureReviewWidget(tester, 'stack-classic-matched-rails');
+    },
+  );
 
   for (final permissionCycle in [false, true]) {
     testWidgets(
@@ -1904,7 +2006,10 @@ void main() {
           await tester.tapAt(const Offset(8, 90));
           await tester.pumpAndSettle();
           expect(find.text('Sort by'), findsNothing);
-          await tester.tap(find.widgetWithText(FilterChip, 'Not in Library 1'));
+          final untracked = find.widgetWithText(FilterChip, 'Not in Library 1');
+          await tester.ensureVisible(untracked);
+          await tester.pumpAndSettle();
+          await tester.tap(untracked);
           await tester.pumpAndSettle();
           expect(find.text('Stack member'), findsNothing);
           expect(find.text('#2'), findsOneWidget);
@@ -2055,21 +2160,44 @@ void main() {
         tester,
         size: const Size(320, 740),
         scale: 2,
-        showSearch: true,
       );
-      search.open();
-      await tester.pump();
+      expect(find.byType(TextField), findsNothing);
+      await captureReviewWidget(tester, 'stack-overview-search-closed');
+      await tester.tap(find.byType(FloatingSearchAction));
+      await tester.pumpAndSettle();
       expect(search.focus.hasFocus, isTrue);
       final row = find.byKey(const PageStorageKey('stack_section_saved'));
       final metadata = find.textContaining('5 series');
       expect(
         tester.getBottomLeft(row).dy - tester.getBottomLeft(metadata).dy,
-        inInclusiveRange(11.0, 15.0),
+        inInclusiveRange(3.0, 8.0),
       );
-      await tester.ensureVisible(find.text('Manga from the 1970s'));
+      final vertical = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('stack_overview')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final position = tester.state<ScrollableState>(vertical).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Manga from the 1970s'));
       await tester.pumpAndSettle();
       expect(search.focus.hasFocus, isFalse);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byTooltip('Focus search'));
+      await tester.pumpAndSettle();
+      final field = find.byType(EditableText);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      await tester.enterText(field, 'Stack');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      expect(find.byTooltip('Sort Stack series'), findsOneWidget);
+      await captureReviewWidget(tester, 'stack-detail-search-filtered');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(find.byTooltip('Sort Stack series'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2151,7 +2279,15 @@ void main() {
       };
       await mountOverview(tester, size: const Size(320, 650), scale: 2);
       final overviewTitle = find.text('Manga from the 1970s');
-      await tester.ensureVisible(overviewTitle);
+      final vertical = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('stack_overview')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final position = tester.state<ScrollableState>(vertical).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
       await tester.tap(overviewTitle);
       await tester.pumpAndSettle();
       final sort = find.byTooltip('Sort Stack series');
@@ -2457,7 +2593,7 @@ void main() {
       'open entry note hides content when access changes ($invalidation)',
       (tester) async {
         await tester.runAsync(loadStrings);
-        final search = CollectionHeaderSearch();
+        final search = FloatingSearchController();
         addTearDown(search.dispose);
         serverState = StackRelationship.saved;
         intercept = (request) async => switch (request.url.path) {
@@ -2545,7 +2681,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(loadStrings);
-    final search = CollectionHeaderSearch();
+    final search = FloatingSearchController();
     addTearDown(search.dispose);
     serverState = StackRelationship.following;
     final created = _stack(id: 2, title: 'Reading room', owner: 'reader');
@@ -2600,7 +2736,7 @@ void main() {
     ];
     expect(positions, orderedEquals(positions.toList()..sort()));
     expect(find.byTooltip('Create stack'), findsOneWidget);
-    search.text.text = '1970s';
+    search.query.text = '1970s';
     await tester.pumpAndSettle();
     expect(find.text('Reading room'), findsNothing);
     expect(find.text('Manga from the 1970s'), findsNWidgets(2));
@@ -2642,7 +2778,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(loadStrings);
-    final search = CollectionHeaderSearch();
+    final search = FloatingSearchController();
     addTearDown(search.dispose);
     intercept = (request) async => http.Response(
       jsonEncode({

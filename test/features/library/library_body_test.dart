@@ -36,6 +36,10 @@ import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+
+import '../../support/review_capture.dart';
 
 class _Auth extends ChangeNotifier implements ProfileAuthService {
   @override
@@ -169,6 +173,7 @@ void main() {
   late _Auth auth;
 
   setUpAll(() async {
+    await loadReviewFonts();
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     try {
       firstLease = await db.ownedLibraryDao.activate(
@@ -213,20 +218,26 @@ void main() {
     auth.dispose();
   });
 
-  Future<void> mount(WidgetTester tester, {MbPalette? palette}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    MbPalette? palette,
+    bool capture = false,
+  }) async {
     tester.view.physicalSize = const Size(375, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final app = MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: palette == null
+          ? null
+          : AppTheme.build(showTooltips: true, palette: palette),
+      builder: (_, child) => AppKeyboard(child: child!),
+      scrollBehavior: const KeyboardScrollBehavior(),
+      navigatorObservers: [KeyboardRouteObserver()],
+      home: const LibraryScreen(),
+    );
     await tester.pumpWidget(
-      MaterialApp(
-        theme: palette == null
-            ? null
-            : AppTheme.build(showTooltips: true, palette: palette),
-        builder: (_, child) => AppKeyboard(child: child!),
-        scrollBehavior: const KeyboardScrollBehavior(),
-        navigatorObservers: [KeyboardRouteObserver()],
-        home: const LibraryScreen(),
-      ),
+      capture ? RepaintBoundary(key: reviewCaptureKey, child: app) : app,
     );
     await tester.pump();
   }
@@ -235,6 +246,83 @@ void main() {
     await mount(tester);
     expect(find.byType(MBLoginPrompt), findsOneWidget);
   });
+
+  testWidgets(
+    'Library floating search stays local and preserves filters and status',
+    (tester) async {
+      auth.changeAccount(firstLease);
+      await SettingsManager().setAutoSuggestLibrary(false);
+      await mount(tester, palette: EirenYuPalette.dark, capture: true);
+      library.entries.add([
+        for (var i = 1; i <= 36; i++)
+          _entry(
+            '$i',
+            'reading',
+            title: 'Night Library ${i.toString().padLeft(2, '0')}',
+          ),
+        _entry('90', 'reading', title: 'Another series'),
+      ]);
+      await tester.pumpAndSettle();
+      final state = tester.state<LibraryScreenState>(
+        find.byType(LibraryScreen),
+      );
+      final filters = SearchFilters(type: ['manga'], sortBy: 'name_asc');
+      state.updateFilters(filters);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('READING'));
+      await tester.pumpAndSettle();
+      final viewport = find
+          .byKey(const PageStorageKey('reading'))
+          .hitTestable();
+      final field = find.byType(EditableText);
+      expect(find.byType(FloatingSearchAction), findsOneWidget);
+      expect(field, findsNothing);
+      await captureReviewWidget(tester, 'library-search-closed');
+      await tester.tap(find.byTooltip('Focus search'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      await tester.enterText(field, 'Night Library');
+      await tester.pumpAndSettle();
+      expect(find.text('Another series'), findsNothing);
+      final matched = tester.widget<LibraryGridList>(viewport).items;
+      expect(matched, hasLength(36));
+      expect(matched.first.series.title, 'Night Library 01');
+      await tester.drag(viewport, const Offset(0, -265));
+      await tester.pumpAndSettle();
+      expect(field, findsOneWidget);
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      expect(find.byType(ScrollToTopAction), findsOneWidget);
+      await captureReviewWidget(tester, 'library-search-filtered');
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      expect(state.filters, same(filters));
+      await tester.tap(find.byTooltip('Focus search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '   ');
+      await tester.pumpAndSettle();
+      await tester.drag(viewport, const Offset(0, -135));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(find.byTooltip('Focus search'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Focus search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'Night');
+      final old = library.entries;
+      library.entries = StreamController<List<LibraryEntry>>.broadcast();
+      auth.changeAccount(secondLease);
+      old.add([_entry('50', 'reading', title: 'Old account late')]);
+      await tester.pump();
+      library.entries.add([_entry('51', 'reading', title: 'Current account')]);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(find.text('Old account late'), findsNothing);
+      expect(find.text('Current account'), findsOneWidget);
+      await old.close();
+    },
+  );
 
   testWidgets('All shares filtered counts and clears them on account change', (
     tester,
@@ -779,7 +867,7 @@ void main() {
       expect(find.text('Private shelf'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'All'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.search));
+      await tester.tap(find.byTooltip('Focus search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Beta');
       await tester.pumpAndSettle();
@@ -788,14 +876,14 @@ void main() {
       expect(find.text('2 titles'), findsOneWidget);
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-      expect(libraryState.collectionSearch.focus.hasFocus, isFalse);
-      expect(libraryState.collectionSearch.text.text, 'Beta');
+      expect(libraryState.collectionSearch.lists.focus.hasFocus, isFalse);
+      expect(libraryState.collectionSearch.lists.query.text, 'Beta');
       await tester.tap(find.byType(TextField));
       await tester.pumpAndSettle();
-      expect(libraryState.collectionSearch.focus.hasFocus, isTrue);
+      expect(libraryState.collectionSearch.lists.focus.hasFocus, isTrue);
       await tester.tap(find.text('Stacks'));
       await tester.pumpAndSettle();
-      expect(libraryState.collectionSearch.focus.hasFocus, isFalse);
+      expect(libraryState.collectionSearch.lists.focus.hasFocus, isFalse);
       expect(
         find.text(
           'Authorize EirenYu to read your created, saved and followed stacks.',
@@ -822,7 +910,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2 titles'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
-      await tester.tap(find.byTooltip('Search this list'));
+      await tester.tap(find.byTooltip('Focus search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Beta');
       await tester.pumpAndSettle();
@@ -950,7 +1038,9 @@ void main() {
       expect(find.byType(TextField), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Back'));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear search'));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
       await tester.pumpAndSettle();
@@ -1113,7 +1203,7 @@ void main() {
       await refreshOverview();
       expect(find.text('Alpha story'), findsNothing);
       expect(find.text('No titles added yet.'), findsWidgets);
-      await tester.tap(find.byIcon(Icons.search));
+      await tester.tap(find.byTooltip('Focus search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'shelf');
       FocusManager.instance.primaryFocus?.unfocus();

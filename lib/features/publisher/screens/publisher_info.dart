@@ -18,22 +18,13 @@ String _languageName(String code) {
 }
 
 class _PublisherAbout extends StatelessWidget {
-  const _PublisherAbout({required this.detail, required this.service});
+  const _PublisherAbout({required this.detail});
 
   final PublisherDetails detail;
-  final PublisherDiscoveryService service;
 
   @override
   Widget build(BuildContext context) {
-    final publisher = detail.card;
     final fields = <(String, String)>[
-      if (publisher.country case final country?) ('Country', country),
-      if (publisher.languages.isNotEmpty)
-        (
-          'Publication languages',
-          publisher.languages.map(_languageName).join(', '),
-        ),
-      if (detail.aliases.isNotEmpty) ('Aliases', detail.aliases.join(', ')),
       if (detail.founded case final founded?) ('Founded', founded),
       if (detail.closed case final closed?) ('Closed', closed),
       if (detail.subtype case final subtype?)
@@ -45,13 +36,29 @@ class _PublisherAbout extends StatelessWidget {
         if (fields.isNotEmpty ||
             detail.description != null ||
             detail.note != null ||
-            detail.links.isNotEmpty)
+            detail.links.isNotEmpty ||
+            detail.aliases.isNotEmpty)
           _InfoBlock(
             title: 'About',
             children: [
               if (detail.description case final description?) Text(description),
               if (detail.note case final note?) Text(note),
-              for (final (label, value) in fields) _LabeledValue(label, value),
+              if (fields.isNotEmpty)
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 8,
+                  children: [
+                    for (final (label, value) in fields)
+                      _LabeledValue(label, value),
+                  ],
+                ),
+              if (detail.aliases.isNotEmpty) ...[
+                const Text('Also known as'),
+                _ExpandableInfoList(
+                  count: detail.aliases.length,
+                  item: (_, index) => Text(detail.aliases[index]),
+                ),
+              ],
               if (detail.links.isNotEmpty)
                 Wrap(
                   spacing: 8,
@@ -75,17 +82,52 @@ class _PublisherAbout extends StatelessWidget {
                 ),
             ],
           ),
-        if (detail.parent case final parent?)
-          _PublisherRelations(
-            title: 'Parent publisher',
-            publishers: [parent],
-            service: service,
-          ),
-        if (detail.imprints.isNotEmpty)
-          _PublisherRelations(
-            title: 'Imprints',
-            publishers: detail.imprints,
-            service: service,
+      ],
+    );
+  }
+}
+
+class _ExpandableInfoList extends StatefulWidget {
+  const _ExpandableInfoList({required this.count, required this.item});
+
+  final int count;
+  final IndexedWidgetBuilder item;
+
+  @override
+  State<_ExpandableInfoList> createState() => _ExpandableInfoListState();
+}
+
+class _ExpandableInfoListState extends State<_ExpandableInfoList>
+    with AutomaticKeepAliveClientMixin<_ExpandableInfoList> {
+  static const _limit = 5;
+  bool _expanded = false;
+
+  @override
+  bool get wantKeepAlive => _expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Column(
+      spacing: 4,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (
+          var i = 0;
+          i < (_expanded ? widget.count : math.min(widget.count, _limit));
+          i++
+        )
+          widget.item(context, i),
+        if (widget.count > _limit)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () {
+                setState(() => _expanded = !_expanded);
+                updateKeepAlive();
+              },
+              child: Text(_expanded ? 'Show less' : 'Show more'),
+            ),
           ),
       ],
     );
@@ -94,6 +136,7 @@ class _PublisherAbout extends StatelessWidget {
 
 class _PublisherRelations extends StatelessWidget {
   const _PublisherRelations({
+    super.key,
     required this.title,
     required this.publishers,
     required this.service,
@@ -107,29 +150,40 @@ class _PublisherRelations extends StatelessWidget {
   Widget build(BuildContext context) => _InfoBlock(
     title: title,
     children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          for (final publisher in publishers)
-            ActionChip(
-              label: Text(
-                publisher.sharedCount == null
-                    ? publisher.name
-                    : '${publisher.name} · ${_number(publisher.sharedCount!)} shared',
-              ),
-              onPressed: () => _openPublisher(context, publisher, service),
-            ),
-        ],
+      _ExpandableInfoList(
+        count: publishers.length,
+        item: (context, index) {
+          final publisher = publishers[index];
+          final shared = publisher.sharedCount;
+          final location = [
+            ?publisher.country,
+            if (publisher.languages.isNotEmpty)
+              'Languages: ${publisher.languages.map(_languageName).join(', ')}',
+          ].join(' · ');
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(publisher.name),
+            subtitle: location.isEmpty && shared == null
+                ? null
+                : Text(
+                    [
+                      if (shared != null) '${_number(shared)} shared',
+                      if (location.isNotEmpty) location,
+                    ].join(' · '),
+                  ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openPublisher(context, publisher, service),
+          );
+        },
       ),
     ],
   );
 }
 
 class _PublisherCharts extends StatelessWidget {
-  const _PublisherCharts({required this.stats, required this.service});
+  const _PublisherCharts({required this.stats});
   final PublisherStats stats;
-  final PublisherDiscoveryService service;
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +192,6 @@ class _PublisherCharts extends StatelessWidget {
         'Total series',
         stats.total == null ? 'Unavailable' : _number(stats.total!),
       ),
-      if (stats.tagged case final tagged?) ('Tagged series', _number(tagged)),
       (
         'Average community score',
         stats.average == null
@@ -155,11 +208,20 @@ class _PublisherCharts extends StatelessWidget {
         'Ranked series',
         stats.ranked == null ? 'Unavailable' : _number(stats.ranked!),
       ),
-      if (stats.adaptations case final count?)
-        ('Series with anime adaptations', _number(count)),
-      if (stats.first case final first?)
-        ('Earliest publication start', '$first'),
-      if (stats.last case final last?) ('Latest publication start', '$last'),
+      (
+        'Series with anime adaptations',
+        stats.adaptations == null ? 'Unavailable' : _number(stats.adaptations!),
+      ),
+      (
+        'Publication start years',
+        switch ((stats.first, stats.last)) {
+          (final int first, final int last) when first == last => '$first',
+          (final int first, final int last) => '$first–$last',
+          (final int first, _) => 'From $first',
+          (_, final int last) => 'Through $last',
+          _ => 'Unavailable',
+        },
+      ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,46 +229,76 @@ class _PublisherCharts extends StatelessWidget {
         _InfoBlock(
           title: 'Catalogue overview',
           children: [
-            const Text(
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final count = (bounds.maxWidth / 142).floor().clamp(1, 3);
+                const gutter = 14.0;
+                final width = (bounds.maxWidth - gutter * (count - 1)) / count;
+                return Wrap(
+                  spacing: gutter,
+                  runSpacing: 14,
+                  children: [
+                    for (final (label, value) in values)
+                      SizedBox(
+                        width: width,
+                        child: _LabeledValue(label, value, headline: true),
+                      ),
+                  ],
+                );
+              },
+            ),
+            Text(
               'Statistics cover the whole publisher catalogue. Series shelves follow your content preferences.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            Wrap(
-              spacing: 22,
-              runSpacing: 10,
-              children: [
-                for (final (label, value) in values)
-                  SizedBox(width: 182, child: _LabeledValue(label, value)),
-              ],
-            ),
+            if (stats.tagged case final tagged?)
+              Text(
+                '${_number(tagged)} tagged series',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
-        LayoutBuilder(
-          builder: (context, bounds) {
-            final width = bounds.maxWidth >= 730
-                ? (bounds.maxWidth - 16) / 2
-                : bounds.maxWidth;
-            return Wrap(
-              spacing: 16,
-              runSpacing: 0,
-              children: [
-                for (final chart in PublisherChart.values)
-                  SizedBox(
-                    width: width,
-                    child: _PublisherChart(stats: stats, chart: chart),
-                  ),
-              ],
-            );
-          },
+        _InfoColumns(
+          children: [
+            for (final chart in [
+              PublisherChart.knownFor,
+              PublisherChart.decades,
+              PublisherChart.genres,
+              PublisherChart.audience,
+              PublisherChart.rating,
+              PublisherChart.media,
+              PublisherChart.status,
+            ])
+              _PublisherChart(stats: stats, chart: chart),
+          ],
         ),
-        if (stats.shared.isNotEmpty)
-          _PublisherRelations(
-            title: 'Shared catalogue',
-            publishers: stats.shared,
-            service: service,
-          ),
       ],
     );
   }
+}
+
+class _InfoColumns extends StatelessWidget {
+  const _InfoColumns({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+      const gap = 24.0;
+      final width = !largeText && bounds.maxWidth >= 750
+          ? (bounds.maxWidth - gap) / 2
+          : bounds.maxWidth;
+      return Wrap(
+        spacing: gap,
+        children: [
+          for (final child in children)
+            SizedBox(key: child.key, width: width, child: child),
+        ],
+      );
+    },
+  );
 }
 
 String _capitalized(String value) => value.isEmpty
@@ -235,7 +327,6 @@ class _PublisherChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buckets = stats.charts[chart];
-    final isDecades = chart == PublisherChart.decades;
     return _InfoBlock(
       title: chart.label,
       children: [
@@ -243,119 +334,274 @@ class _PublisherChart extends StatelessWidget {
           const Text('Unavailable')
         else if (buckets.isEmpty)
           const Text('No data')
-        else ...[
-          if (chart.tagged)
-            const Text(
-              'Percent of tagged series. A series may have multiple tags.',
-            ),
-          if (isDecades)
-            _DecadeBars(stats: stats, buckets: buckets)
-          else
-            for (final bucket in buckets) _bar(context, bucket, buckets),
-        ],
+        else if (chart == PublisherChart.decades)
+          _DecadeBars(buckets: buckets)
+        else if (chart.tagged) ...[
+          const Text(
+            'Share of tagged series. A series can have multiple tags.',
+          ),
+          if (buckets.any((bucket) => bucket.catalogShare != null))
+            const Text('Marker shows the MangaBaka catalogue share.'),
+          _ExpandableInfoList(
+            count: buckets.length,
+            item: (context, index) => _tagRow(context, buckets[index]),
+          ),
+        ] else
+          _distribution(context, buckets),
       ],
     );
   }
 
-  Widget _bar(
+  Widget _distribution(
     BuildContext context,
-    PublisherStatBucket bucket,
     List<PublisherStatBucket> buckets,
   ) {
-    final share = stats.share(chart, bucket);
-    final catalog = chart.tagged ? bucket.catalogShare : null;
-    final maxCount = buckets.map((item) => item.count).fold(0, math.max);
-    final proportion = share ?? (maxCount == 0 ? 0.0 : bucket.count / maxCount);
-    final label = _label(bucket);
-    final values = [
-      _number(bucket.count),
-      if (share != null) _percent(share),
-      if (catalog != null) '${_percent(catalog)} across MangaBaka',
-    ].join(' · ');
-    final colors = context.colors;
-    return Semantics(
-      label: '$label, $values',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 8,
-            children: [
-              Text(label),
-              Text(values, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              minHeight: 6,
-              value: proportion,
-              color: colors.accentOn(colors.surfaceRaised, minimum: 3),
-              backgroundColor: colors.surfaceRaised,
+    final total = stats.total;
+    final reported = buckets.fold(0, (sum, bucket) => sum + bucket.count);
+    final distinct =
+        buckets.map((bucket) => bucket.label).toSet().length == buckets.length;
+    final valid = distinct && total != null && reported <= total;
+    final remaining = valid ? total - reported : 0;
+    final track = context.colors.surfaceRaised;
+    final colors = [
+      for (final bucket in buckets)
+        MbPalette.ensureContrast(
+          _categoryColor(bucket.label),
+          track,
+          minimum: 3,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        if (valid && total > 0)
+          ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 10,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, bucket) in buckets.indexed)
+                      if (bucket.count > 0)
+                        Expanded(
+                          flex: bucket.count,
+                          child: ColoredBox(color: colors[index]),
+                        ),
+                    if (remaining > 0)
+                      Expanded(
+                        flex: remaining,
+                        child: ColoredBox(color: track),
+                      ),
+                  ],
+                ),
+              ),
             ),
+          )
+        else
+          Text(
+            valid
+                ? 'No series'
+                : 'Reported counts · catalogue share unavailable',
           ),
-        ],
+        _ExpandableInfoList(
+          count: buckets.length,
+          item: (context, index) {
+            final bucket = buckets[index];
+            final share = valid ? stats.share(chart, bucket) : null;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors[index],
+                      shape: BoxShape.circle,
+                    ),
+                    child: const SizedBox.square(dimension: 8),
+                  ),
+                ),
+                Expanded(
+                  child: _ChartLabel(
+                    _label(bucket),
+                    [
+                      _number(bucket.count),
+                      if (share != null) _percent(share),
+                    ].join(' · '),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (remaining > 0)
+          _ChartLabel('Not classified in this response', _number(remaining)),
+      ],
+    );
+  }
+
+  Color _categoryColor(String key) {
+    final value = switch (chart) {
+      PublisherChart.rating => switch (key) {
+        'safe' => 0xFF22C55E,
+        'suggestive' => 0xFFFACC15,
+        'erotica' => 0xFFF97316,
+        'pornographic' => 0xFFEF4444,
+        _ => 0xFF64748B,
+      },
+      PublisherChart.media => switch (key) {
+        'manga' => 0xFF5360D8,
+        'manhua' => 0xFF13845C,
+        'manhwa' => 0xFFD88A0C,
+        'novel' => 0xFFE55398,
+        'oel' => 0xFF169AB3,
+        'other' => 0xFF9952CF,
+        _ => 0xFF64748B,
+      },
+      _ => switch (key) {
+        'completed' => 0xFF299465,
+        'releasing' => 0xFF3185D3,
+        'upcoming' => 0xFF9460CE,
+        'hiatus' => 0xFFD98B17,
+        'cancelled' => 0xFFDC4D56,
+        _ => 0xFF64748B,
+      },
+    };
+    return Color(value);
+  }
+
+  Widget _tagRow(BuildContext context, PublisherStatBucket bucket) {
+    final share = stats.share(chart, bucket);
+    final catalogue = bucket.catalogShare;
+    final value = share == null
+        ? '${_number(bucket.count)} series'
+        : _percent(share);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: [
+        bucket.label,
+        '${_number(bucket.count)} series',
+        if (share != null) '${_percent(share)} of publisher tagged series',
+        if (catalogue != null)
+          '${_percent(catalogue)} of catalogue tagged series',
+      ].join(', '),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            _ChartLabel(bucket.label, value),
+            if (share != null || catalogue != null)
+              SizedBox(
+                height: 12,
+                child: Stack(
+                  alignment: AlignmentDirectional.centerStart,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: share ?? 0,
+                        minHeight: 6,
+                        backgroundColor: context.colors.surfaceRaised,
+                        color: context.colors.accentOn(
+                          context.colors.surfaceRaised,
+                          minimum: 3,
+                        ),
+                      ),
+                    ),
+                    if (catalogue != null)
+                      Align(
+                        alignment: AlignmentDirectional(catalogue * 2 - 1, 0),
+                        child: Container(
+                          width: 4,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: context.colors.text,
+                            border: Border.all(color: context.colors.surface),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _DecadeBars extends StatelessWidget {
-  const _DecadeBars({required this.stats, required this.buckets});
-  final PublisherStats stats;
-  final List<PublisherStatBucket> buckets;
+class _ChartLabel extends StatelessWidget {
+  const _ChartLabel(this.label, this.value);
 
-  String _decadeShare(PublisherStatBucket bucket) {
-    final share = stats.share(PublisherChart.decades, bucket);
-    return share == null ? '' : ', ${_percent(share)}';
-  }
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    spacing: 10,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(label),
+      Text(value, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+}
+
+class _DecadeBars extends StatelessWidget {
+  const _DecadeBars({required this.buckets});
+  final List<PublisherStatBucket> buckets;
 
   @override
   Widget build(BuildContext context) {
     final max = buckets.map((bucket) => bucket.count).fold(0, math.max);
     final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SingleChildScrollView(
+    final style = Theme.of(context).textTheme.bodySmall;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final minWidth = MediaQuery.textScalerOf(context).scale(46);
+        final width = math.max(minWidth, bounds.maxWidth / buckets.length);
+        return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               for (final bucket in buckets)
                 Semantics(
-                  label:
-                      '${bucket.label}, ${_number(bucket.count)} series${_decadeShare(bucket)}',
+                  label: '${bucket.label}, ${_number(bucket.count)} series',
                   excludeSemantics: true,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: SizedBox(
+                    width: width,
                     child: Column(
+                      spacing: 4,
                       children: [
                         Text(
                           _number(bucket.count),
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: style,
+                          textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 4),
                         Container(
-                          width: 23,
-                          height: max == 0 ? 0 : bucket.count / max * 86,
+                          width: math.min(width * .64, 50),
+                          height: max == 0 ? 0 : bucket.count / max * 108,
                           decoration: BoxDecoration(
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(4),
                             ),
-                            color: colors.accentOn(
-                              colors.surfaceRaised,
-                              minimum: 3,
-                            ),
+                            color: colors.accentOn(colors.surface, minimum: 3),
                           ),
                         ),
-                        const SizedBox(height: 4),
                         Text(
                           bucket.label,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: style,
+                          textAlign: TextAlign.center,
                         ),
                       ],
                     ),
@@ -363,8 +609,8 @@ class _DecadeBars extends StatelessWidget {
                 ),
             ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -376,44 +622,40 @@ class _InfoBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            ...children,
-          ],
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        Divider(
+          height: 1,
+          color: context.colors.textMuted.withValues(alpha: .24),
         ),
-      ),
+        Semantics(
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        ...children,
+      ],
     ),
   );
 }
 
 class _LabeledValue extends StatelessWidget {
-  const _LabeledValue(this.label, this.value);
+  const _LabeledValue(this.label, this.value, {this.headline = false});
   final String label;
   final String value;
+  final bool headline;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-      Text(value, style: Theme.of(context).textTheme.titleSmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(value, style: headline ? theme.titleLarge : theme.titleSmall),
+        Text(label, style: theme.bodySmall),
+      ],
+    );
+  }
 }

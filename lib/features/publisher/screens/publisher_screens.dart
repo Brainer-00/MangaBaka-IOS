@@ -12,6 +12,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/localization/localization_service.dart';
 import '../../../core/settings/settings_manager.dart';
+import '../../../core/theme/eirenyu_palette.dart';
 import '../../../core/theme/theme_context.dart';
 import '../../../core/utils/content_rating_filter.dart';
 import '../../../core/utils/external_url_launcher.dart';
