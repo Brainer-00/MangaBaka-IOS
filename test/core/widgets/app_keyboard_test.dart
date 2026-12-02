@@ -113,7 +113,8 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     LocalizationService.resetForTesting();
-    await LocalizationService().init();
+    // Larger translation assets decode in an isolate outside the fake clock.
+    await tester.runAsync(LocalizationService().init);
     final busy = ValueNotifier(false);
     addTearDown(busy.dispose);
     await tester.pumpWidget(

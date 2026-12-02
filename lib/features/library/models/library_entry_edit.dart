@@ -13,6 +13,7 @@ class LibraryEntryDraft {
   LibraryEntryDraft({
     required this.lease,
     required this.seriesId,
+    this.expectedState,
     this.state = const EntryField.omitted(),
     this.priority = const EntryField.omitted(),
     this.startDate = const EntryField.omitted(),
@@ -35,6 +36,9 @@ class LibraryEntryDraft {
 
   final LibraryCacheLease lease;
   final String seriesId;
+
+  /// A precondition for edits confirmed using a particular current state.
+  final String? expectedState;
   final EntryField<String> state, startDate, finishDate, readLink, note;
   final EntryField<num> priority;
   final EntryField<num> progressChapter,
@@ -54,6 +58,22 @@ class LibraryEntryDraft {
     'reading',
     'rereading',
   };
+
+  static bool resumesCompleted(String previous, String next) =>
+      previous == 'completed' && (next == 'reading' || next == 'rereading');
+
+  static final _chapterTotalPattern = RegExp(
+    r'^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$',
+  );
+
+  static num? completionChapter(String total) {
+    final text = total.trim();
+    if (!_chapterTotalPattern.hasMatch(text)) return null;
+    final value = num.tryParse(text);
+    return value != null && value.isFinite && value > 0 && value <= 10000
+        ? value
+        : null;
+  }
 
   static bool isValidDate(String value) {
     final date = DateTime.tryParse('${value}T00:00:00Z');

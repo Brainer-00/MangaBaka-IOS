@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 
 /// Visibility and focus for an inline field paired with the floating action.
@@ -12,6 +13,7 @@ class FloatingSearchController extends ChangeNotifier {
   final TextEditingController query;
   final focus = FocusNode();
   bool _visible = false;
+  int _focusRequest = 0;
   bool get visible => _visible;
 
   bool toggle() {
@@ -29,8 +31,14 @@ class FloatingSearchController extends ChangeNotifier {
       _visible = true;
       notifyListeners();
     }
+    final request = ++_focusRequest;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_visible && focus.context != null) focus.requestFocus();
+      if (_visible &&
+          request == _focusRequest &&
+          focus.context != null &&
+          ModalRoute.of(focus.context!)?.isCurrent != false) {
+        focus.requestFocus();
+      }
     });
   }
 
@@ -38,6 +46,7 @@ class FloatingSearchController extends ChangeNotifier {
     final hadQuery = query.text.trim().isNotEmpty;
     query.clear();
     focus.unfocus();
+    _focusRequest++;
     if (_visible) {
       _visible = false;
       notifyListeners();
@@ -101,28 +110,36 @@ class FloatingSearchViewport extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (visible)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child:
-                  field ??
-                  TextField(
-                    controller: controller.query,
-                    focusNode: controller.focus,
-                    textInputAction: TextInputAction.search,
-                    onChanged: onChanged,
-                    onSubmitted: (_) => controller.focus.unfocus(),
-                    decoration: InputDecoration(
-                      hintText: label,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      filled: true,
-                      fillColor: context.colors.surfaceRaised,
-                      isDense: true,
-                    ),
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : AppMotion.base,
+            curve: AppMotion.enter,
+            child: !visible
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child:
+                        field ??
+                        TextField(
+                          controller: controller.query,
+                          focusNode: controller.focus,
+                          textInputAction: TextInputAction.search,
+                          onChanged: onChanged,
+                          onSubmitted: (_) => controller.focus.unfocus(),
+                          decoration: InputDecoration(
+                            hintText: label,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            filled: true,
+                            fillColor: context.colors.surfaceRaised,
+                            isDense: true,
+                          ),
+                        ),
                   ),
-            ),
+          ),
           Expanded(
             child: Stack(
               fit: StackFit.expand,
@@ -189,34 +206,60 @@ class FloatingSearchAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final label = LocalizationService().translate(
       active ? 'floating_search_clear' : 'floating_search_focus',
     );
     return TextFieldTapRegion(
-      child: Tooltip(
-        message: label,
-        child: Material(
-          color: colors.surfaceRaised,
-          elevation: 3,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onPressed,
-            child: SizedBox.square(
-              dimension: diameter,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  child: Icon(
-                    active ? Icons.close_rounded : Icons.search_rounded,
-                    key: ValueKey(active),
-                    size: diameter / 2,
-                    color: colors.accentOn(colors.surfaceRaised, minimum: 3),
-                  ),
+      child: FloatingViewportAction(
+        label: label,
+        icon: active ? Icons.close_rounded : Icons.search_rounded,
+        onPressed: onPressed,
+        diameter: diameter,
+      ),
+    );
+  }
+}
+
+/// The floating action treatment used in the lower end of a results viewport.
+class FloatingViewportAction extends StatelessWidget {
+  const FloatingViewportAction({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    required this.diameter,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Tooltip(
+      message: label,
+      child: Material(
+        color: colors.surfaceRaised,
+        elevation: 3,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: diameter,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : AppMotion.fast,
+                child: Icon(
+                  icon,
+                  key: ValueKey(icon),
+                  size: diameter / 2,
+                  color: colors.accentOn(colors.surfaceRaised, minimum: 3),
                 ),
               ),
             ),

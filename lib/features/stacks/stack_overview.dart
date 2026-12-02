@@ -101,6 +101,15 @@ class StackOverviewState extends State<StackOverview> {
         return Center(child: Text(_t('stack_session_changed')));
       }
       final query = widget.search.query.text.trim().toLowerCase();
+      if (access != null &&
+          _controller.canRead &&
+          _controller.overviewInitialPending) {
+        return _StackLoading(
+          caption: _t('stack_overview_loading'),
+          visible: widget.active,
+          artworkKey: const ValueKey('stack-overview-eren'),
+        );
+      }
       return FloatingSearchViewport(
         controller: widget.search,
         label: _t('stack_search'),
@@ -215,7 +224,6 @@ class StackOverviewState extends State<StackOverview> {
           if (section.error case final error?
               when error != 'stack_rate_limited')
             _StackNotice(_t(error), retry: () => load()),
-          if (section.loading) const LinearProgressIndicator(),
           if (items.isEmpty && section.loaded && !section.stale)
             _StackNotice(
               _t(query.isEmpty ? 'stack_no_${kind.name}' : 'stack_no_matches'),
@@ -371,6 +379,7 @@ Widget _cover(
   double width,
   double height, {
   String rating = '',
+  bool neutralPlaceholder = false,
 }) => url != null && url.isNotEmpty
     ? MbCover(
         url: url,
@@ -379,6 +388,8 @@ Widget _cover(
         radius: 7,
         contentRating: rating,
       )
+    : neutralPlaceholder
+    ? const _StackCoverPlaceholder()
     : DecoratedBox(
         decoration: BoxDecoration(
           color: context.colors.surface,

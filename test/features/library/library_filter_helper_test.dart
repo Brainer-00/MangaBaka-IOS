@@ -47,6 +47,68 @@ void main() {
       series: mockSeries,
     );
 
+    test(
+      'orders genuine Library timestamps, with creation fallback and stable ties',
+      () {
+        LibraryEntry make(
+          int id,
+          String title, {
+          String? created,
+          String? updated,
+        }) => LibraryEntry(
+          id: '$id',
+          state: 'reading',
+          createdAt: created,
+          updatedAt: updated,
+          series: Series.fromJson({
+            'id': id,
+            'title': title,
+            'content_rating': 'safe',
+          }),
+        );
+        final entries = [
+          make(19, 'Alpha', updated: '2026-08-01T00:71:00Z'),
+          make(7, 'Echo', created: '2026-08-01T00:00:00Z', updated: 'invalid'),
+          make(8, 'Delta', updated: '2026-04-01T02:00:00+02:00'),
+          make(
+            5,
+            'Bravo',
+            created: '2026-09-01',
+            updated: '2026-04-01T00:00:00Z',
+          ),
+          make(12, 'Charlie', updated: '2026-02-30'),
+        ];
+        Iterable<String> order([String? sort]) => LibraryFilterHelper(
+          allEntries: entries,
+          query: '',
+          contentPreferences: ['safe'],
+          filters: SearchFilters(sortBy: sort),
+        ).getByTab('reading').map((entry) => entry.series.id);
+        expect(order(), ['7', '5', '8', '12', '19']);
+        expect(order('created_at').take(2), ['5', '7']);
+        expect(order('name_asc'), ['19', '5', '12', '8', '7']);
+      },
+    );
+
+    test(
+      'completion preserves fractional totals and rejects absent or invalid totals',
+      () {
+        expect(LibraryEntryDraft.completionChapter(' 11.5 '), 11.5);
+        expect(LibraryEntryDraft.completionChapter('10000'), 10000);
+        for (final value in [
+          '',
+          'NaN',
+          'Infinity',
+          '0',
+          '-2',
+          '10000.1',
+          '0x10',
+        ]) {
+          expect(LibraryEntryDraft.completionChapter(value), isNull);
+        }
+      },
+    );
+
     test('filters by query correctly', () {
       final helper = LibraryFilterHelper(
         allEntries: [mockEntry],

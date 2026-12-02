@@ -23,6 +23,9 @@ class SearchFilterBottomSheet extends StatefulWidget {
   final bool showLibrarySorts;
   final SearchFilterContext filterContext;
   final bool categoriesOnly;
+  final ({List<Map<String, dynamic>> genres, List<Map<String, dynamic>> tags})?
+  localCategories;
+  final ({Listenable changes, bool Function() isCurrent})? scope;
 
   const SearchFilterBottomSheet({
     super.key,
@@ -32,6 +35,8 @@ class SearchFilterBottomSheet extends StatefulWidget {
     this.showLibrarySorts = false,
     this.filterContext = SearchFilterContext.browse,
     this.categoriesOnly = false,
+    this.localCategories,
+    this.scope,
   });
 
   @override
@@ -66,6 +71,12 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   void initState() {
     super.initState();
     _filters = widget.initialFilters;
+    if (widget.localCategories case final local?) {
+      _genres = local.genres;
+      _tags = local.tags;
+      _isLoadingMetadata = false;
+      return;
+    }
     _searchService = getIt<SeriesSearchService>();
     _loadMetadata();
   }
@@ -278,6 +289,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                             l10n: l10n,
                             genres: _genres,
                             tags: _tags,
+                            scope: widget.scope,
                           ),
                           const SizedBox(height: 8),
                           if (!widget.categoriesOnly)

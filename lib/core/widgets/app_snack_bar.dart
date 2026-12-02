@@ -28,6 +28,13 @@ class AppSnackBar {
     messenger.hideCurrentSnackBar();
 
     final isDesktop = DesktopLayout.isDesktopPlatform;
+    final media = MediaQuery.of(context);
+    final bottomClearance =
+        (media.size.height -
+                media.viewInsets.bottom -
+                media.padding.vertical -
+                210)
+            .clamp(10.0, 86.0);
     final colors = context.colors;
     final background = colors.surfaceRaised;
     final iconColor = MbPalette.ensureContrast(
@@ -55,7 +62,11 @@ class AppSnackBar {
             side: BorderSide(color: colors.border),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          margin: EdgeInsets.only(left: leftMargin, right: 28, bottom: 28),
+          margin: EdgeInsets.only(
+            left: leftMargin,
+            right: 28,
+            bottom: bottomClearance,
+          ),
           duration: duration,
           content: Row(
             mainAxisSize: MainAxisSize.min,
@@ -111,6 +122,7 @@ class AppSnackBar {
       messenger.showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, bottomClearance),
           backgroundColor: background,
           duration: duration,
           shape: RoundedRectangleBorder(

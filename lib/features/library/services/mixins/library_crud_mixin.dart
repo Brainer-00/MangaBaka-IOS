@@ -612,6 +612,9 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     _seriesNumber(draft.seriesId);
     final payload = draft.toJson();
     final originalLists = draft.originalListIds;
+    if ((create, draft.expectedState) case (false, final String expected)) {
+      await _requireEntryState(lease, draft.seriesId, expected);
+    }
     if (!create && draft.lists.supplied && originalLists != null) {
       final latest = await _readEntry(lease, draft.seriesId, reconcile: false);
       if (latest == null) {
@@ -717,29 +720,63 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     );
   }, originalLease: draft.lease);
 
-  Future<void> updateLibraryEntryState(String seriesId, String state) =>
-      _enqueue([seriesId], (lease) async {
-        await _send(
-          lease,
-          seriesId,
-          method: 'PUT',
-          success: {200},
-          failureCode: 'UPDATE_STATE_FAILED',
-          body: {'state': state},
-        );
-        final resume = pauseSyncForReconciliation(lease);
-        try {
-          await owned.updateQuickFields(
-            lease,
-            seriesId,
-            state: Value(state),
-            beforeCommit: () => checkLease(lease),
-          );
-        } finally {
-          resume();
-        }
-        checkLease(lease);
-      });
+  Future<void> _requireEntryState(
+    LibraryCacheLease lease,
+    String seriesId,
+    String expected,
+  ) async {
+    final latest = await _readEntry(lease, seriesId, reconcile: false);
+    if (latest == null || latest.state != expected) {
+      throw ApiException(
+        message: 'Library entry state changed',
+        statusCode: 409,
+        code: 'LIBRARY_STATE_CHANGED',
+      );
+    }
+  }
+
+  Future<void> updateLibraryEntryState(
+    String seriesId,
+    String state, {
+    LibraryCacheLease? originalLease,
+    String? expectedState,
+    num? progressChapter,
+  }) => _enqueue([seriesId], (lease) async {
+    if (expectedState != null) {
+      await _requireEntryState(lease, seriesId, expectedState);
+    }
+    final payload = LibraryEntryDraft(
+      lease: lease,
+      seriesId: seriesId,
+      state: EntryField.set(state),
+      progressChapter: progressChapter == null
+          ? const EntryField.omitted()
+          : EntryField.set(progressChapter),
+    ).toJson();
+    await _send(
+      lease,
+      seriesId,
+      method: 'PUT',
+      success: {200},
+      failureCode: 'UPDATE_STATE_FAILED',
+      body: payload,
+    );
+    final resume = pauseSyncForReconciliation(lease);
+    try {
+      await owned.updateQuickFields(
+        lease,
+        seriesId,
+        state: Value(state),
+        progressChapter: progressChapter == null
+            ? const Value.absent()
+            : Value(progressChapter == 0 ? null : progressChapter),
+        beforeCommit: () => checkLease(lease),
+      );
+    } finally {
+      resume();
+    }
+    checkLease(lease);
+  }, originalLease: originalLease);
 
   Future<LibrarySaveResult> updateLibraryEntryRating(
     String seriesId,

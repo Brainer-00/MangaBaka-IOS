@@ -151,9 +151,15 @@ class _CollectionsLibrary extends LibraryService {
   }
 }
 
-LibraryEntry _entry(String id, String state, {String? title}) => LibraryEntry(
+LibraryEntry _entry(
+  String id,
+  String state, {
+  String? title,
+  String? updatedAt,
+}) => LibraryEntry(
   id: id,
   state: state,
+  updatedAt: updatedAt,
   series: Series.fromJson({
     'id': id,
     'state': 'active',
@@ -259,6 +265,11 @@ void main() {
             '$i',
             'reading',
             title: 'Night Library ${i.toString().padLeft(2, '0')}',
+            updatedAt: switch (i) {
+              3 => '2026-12-02T09:00:00Z',
+              2 => '2026-12-01T09:00:00Z',
+              _ => null,
+            },
           ),
         _entry('90', 'reading', title: 'Another series'),
       ]);
@@ -266,6 +277,36 @@ void main() {
       final state = tester.state<LibraryScreenState>(
         find.byType(LibraryScreen),
       );
+      for (final label in [
+        'Recently updated',
+        'Content Rating',
+        'Format',
+        'Genres & Tags',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(
+        tester
+            .widget<LibraryGridList>(
+              find.byKey(const PageStorageKey('all')).hitTestable(),
+            )
+            .items
+            .take(2)
+            .map((entry) => entry.series.id),
+        ['3', '2'],
+      );
+      await captureReviewWidget(tester, 'library-recent-order');
+      tester.view.physicalSize = const Size(820, 780);
+      await tester.pumpAndSettle();
+      await captureReviewWidget(tester, 'library-four-quick-filters');
+      tester.view.physicalSize = const Size(375, 720);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recently updated'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recently added'), findsOneWidget);
+      await captureReviewWidget(tester, 'library-compact-sort-menu');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       final filters = SearchFilters(type: ['manga'], sortBy: 'name_asc');
       state.updateFilters(filters);
       await tester.pumpAndSettle();
@@ -280,6 +321,7 @@ void main() {
       await captureReviewWidget(tester, 'library-search-closed');
       await tester.tap(find.byTooltip('Focus search'));
       await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.tune), findsNothing);
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
       await tester.enterText(field, 'Night Library');
       await tester.pumpAndSettle();
@@ -803,7 +845,7 @@ void main() {
       }
 
       await SettingsManager().setAutoSuggestLibrary(false);
-      await mount(tester, palette: EirenYuPalette.dark);
+      await mount(tester, palette: EirenYuPalette.dark, capture: true);
       library.entries.add([
         for (final title in titles.entries)
           _entry('${title.key}', 'reading', title: title.value),
@@ -819,6 +861,9 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Alpha');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Collections'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 125));
+      await captureReviewWidget(tester, 'library-section-pill-125ms');
       await tester.pumpAndSettle();
       expect(find.text('Reading room'), findsOneWidget);
       expect(find.text('My Lists'), findsOneWidget);
@@ -839,17 +884,27 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.8;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.build(
-            showTooltips: true,
-            palette: EirenYuPalette.light.withAccent(
-              AppConstants.semanticYellow,
+        RepaintBoundary(
+          key: reviewCaptureKey,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.build(
+              showTooltips: true,
+              palette: EirenYuPalette.light.withAccent(
+                AppConstants.semanticYellow,
+              ),
             ),
+            darkTheme: AppTheme.build(
+              showTooltips: true,
+              palette: EirenYuPalette.dark.withAccent(
+                AppConstants.semanticYellow,
+              ),
+            ),
+            builder: (_, child) => AppKeyboard(child: child!),
+            scrollBehavior: const KeyboardScrollBehavior(),
+            navigatorObservers: [KeyboardRouteObserver()],
+            home: const LibraryScreen(),
           ),
-          builder: (_, child) => AppKeyboard(child: child!),
-          scrollBehavior: const KeyboardScrollBehavior(),
-          navigatorObservers: [KeyboardRouteObserver()],
-          home: const LibraryScreen(),
         ),
       );
       for (final size in [const Size(1050, 820), const Size(320, 600)]) {
@@ -1014,11 +1069,79 @@ void main() {
         find.descendant(of: picker, matching: find.byType(TextField)),
         'Gamma',
       );
-      FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       expect(find.widgetWithText(CheckboxListTile, 'Beta story'), findsNothing);
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Gamma story'));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: picker, matching: find.byType(TextField)),
+            )
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
+      final clearPicker = find.descendant(
+        of: picker,
+        matching: find.byTooltip('Clear search'),
+      );
+      expect(clearPicker, findsOneWidget);
+      final pickerField = find.descendant(
+        of: picker,
+        matching: find.byType(TextField),
+      );
+      void expectReadableSearch() {
+        final field = tester.widget<TextField>(pickerField);
+        final fill = Theme.of(
+          tester.element(pickerField),
+        ).inputDecorationTheme.fillColor!;
+        final clearButton = tester.widget<IconButton>(
+          find.descendant(
+            of: picker,
+            matching: find.widgetWithIcon(IconButton, Icons.close_rounded),
+          ),
+        );
+        for (final color in [
+          field.style?.color,
+          field.cursorColor,
+          field.decoration?.labelStyle?.color,
+          field.decoration?.floatingLabelStyle?.color,
+          field.decoration?.prefixIconColor,
+          clearButton.color,
+        ]) {
+          expect(color, isNotNull);
+          expect(
+            MbPalette.contrastRatio(color!, fill),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      }
+
+      expectReadableSearch();
+      await captureReviewWidget(tester, 'list-editor-clear');
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pumpAndSettle();
+      expectReadableSearch();
+      expect(tester.widget<TextField>(pickerField).focusNode!.hasFocus, isTrue);
+      await captureReviewWidget(tester, 'list-editor-clear-dark');
+      tester.platformDispatcher.clearPlatformBrightnessTestValue();
+      await tester.pumpAndSettle();
+      await tester.tap(clearPicker);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(CheckboxListTile, 'Beta story'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'Gamma story'),
+            )
+            .value,
+        isTrue,
+      );
       await tester.tap(find.widgetWithText(FilledButton, 'Add titles'));
       await tester.pumpAndSettle();
       await confirmWrite(

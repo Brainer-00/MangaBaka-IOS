@@ -1,0 +1,563 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:mangabaka_app/features/home/controllers/surprise_pick_controller.dart';
+import 'package:mangabaka_app/features/home/services/home_service.dart';
+import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+
+class SurpriseMeViewport extends StatefulWidget {
+  const SurpriseMeViewport({
+    super.key,
+    required this.service,
+    required this.child,
+  });
+
+  final HomeService service;
+  final Widget child;
+
+  @override
+  State<SurpriseMeViewport> createState() => _SurpriseMeViewportState();
+}
+
+class _SurpriseMeViewportState extends State<SurpriseMeViewport> {
+  final _history = SurpriseHistory();
+  bool _presenting = false;
+
+  Future<void> _show() async {
+    if (_presenting) return;
+    _presenting = true;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final wide = MediaQuery.sizeOf(context).width >= 640;
+    Widget buildPicker(BuildContext context) =>
+        _SurpriseMePicker(service: widget.service, history: _history);
+    try {
+      if (wide) {
+        await showDialog<void>(
+          context: context,
+          animationStyle: reduceMotion ? AnimationStyle.noAnimation : null,
+          builder: (context) => Dialog(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: buildPicker(context),
+          ),
+        );
+      } else {
+        await showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          showDragHandle: true,
+          sheetAnimationStyle: reduceMotion
+              ? AnimationStyle.noAnimation
+              : const AnimationStyle(
+                  duration: AppMotion.slow,
+                  reverseDuration: AppMotion.base,
+                ),
+          builder: buildPicker,
+        );
+      }
+    } finally {
+      _presenting = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      Positioned.fill(
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.all(FloatingSearchAction.margin),
+          child: Align(
+            alignment: AlignmentDirectional.bottomEnd,
+            child: FloatingViewportAction(
+              key: const ValueKey('home-surprise-me'),
+              label: LocalizationService().translate('surprise_me'),
+              icon: Icons.casino_outlined,
+              onPressed: _show,
+              diameter: 60,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _SurpriseMePicker extends StatefulWidget {
+  const _SurpriseMePicker({required this.service, required this.history});
+
+  final HomeService service;
+  final SurpriseHistory history;
+
+  @override
+  State<_SurpriseMePicker> createState() => _SurpriseMePickerState();
+}
+
+class _SurpriseMePickerState extends State<_SurpriseMePicker>
+    with SingleTickerProviderStateMixin {
+  late final _dice = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 780),
+    value: 1,
+  );
+  late final SurprisePickController _picker;
+  ModalRoute<dynamic>? _route;
+  bool _rolling = false;
+  bool _signingIn = false;
+  bool _signInFailed = false;
+
+  String _t(String key) => LocalizationService().translate(key);
+
+  @override
+  void initState() {
+    super.initState();
+    _picker = SurprisePickController(
+      home: widget.service,
+      auth: getIt<ProfileAuthService>(),
+      library: getIt.isRegistered<LibraryService>()
+          ? getIt<LibraryService>()
+          : null,
+      history: widget.history,
+      routeActive: () =>
+          (_route?.isActive ?? false) &&
+          _route?.animation?.status != AnimationStatus.reverse,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_roll());
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    if (MediaQuery.disableAnimationsOf(context) && _dice.isAnimating) {
+      _dice.value = 1;
+    }
+  }
+
+  Future<void> _roll({bool dismiss = false}) async {
+    if (_rolling || _picker.working) return;
+    setState(() => _rolling = true);
+    final request = _picker.roll(dismiss: dismiss);
+    try {
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        await _dice.forward(from: 0).orCancel;
+      }
+      await request;
+    } on TickerCanceled {
+      return;
+    } finally {
+      if (mounted) setState(() => _rolling = false);
+    }
+  }
+
+  Future<void> _signIn() async {
+    setState(() {
+      _signingIn = true;
+      _signInFailed = false;
+    });
+    try {
+      await _picker.auth.login();
+    } catch (_) {
+      if (mounted) setState(() => _signInFailed = true);
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _dice.dispose();
+    _picker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: ListenableBuilder(
+      listenable: _picker,
+      builder: (context, _) {
+        final status = _picker.status;
+        final selected = _picker.pick;
+        final pending =
+            (_rolling && status != SurpriseStatus.idle) ||
+            status == SurpriseStatus.pending;
+        // Remove prior-account content immediately. Only the current pick's
+        // entrance animates, so a fading-out result cannot retain private data.
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _t('surprise_pick'),
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_picker.dismissalSaved)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _t(
+                        _picker.auth.isLoggedIn
+                            ? 'surprise_dismiss_saved'
+                            : 'surprise_dismiss_saved_guest',
+                      ),
+                    ),
+                  ),
+                ),
+              if (pending)
+                Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 116,
+                        child: Center(child: _RollingDice(animation: _dice)),
+                      ),
+                      Text(
+                        _t('surprise_finding_pick'),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                )
+              else if (selected != null)
+                MbEntrance(
+                  key: ValueKey(selected.series.id),
+                  offset: 6,
+                  child: _result(context, selected),
+                )
+              else ...[
+                Text(
+                  _t(switch (status) {
+                    SurpriseStatus.exhausted => 'surprise_exhausted',
+                    SurpriseStatus.unavailable => 'surprise_unavailable',
+                    SurpriseStatus.failed => 'surprise_failed',
+                    _ => 'surprise_choose_another',
+                  }),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _rolling || _picker.working ? null : _roll,
+                  icon: const Icon(Icons.casino_outlined),
+                  label: Text(_t('surprise_roll_again')),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    ),
+  );
+
+  Widget _result(BuildContext context, SurprisePick pick) {
+    final series = pick.series;
+    final addStatus = _picker.addStatus;
+    final adding = addStatus == SurpriseAddStatus.pending;
+    final rating = double.tryParse(series.rating);
+    final metadata = [
+      if (series.type.isNotEmpty) _t('type_${series.type}'),
+      if (series.status.isNotEmpty && series.status != 'unknown')
+        _t('status_${series.status}'),
+    ];
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final reasons = pick.reason;
+    final core =
+        reasons?.topTags
+            .where((tag) => tag.weight == 'core')
+            .map((tag) => tag.name)
+            .take(3)
+            .join(', ') ??
+        '';
+    final defining =
+        reasons?.topTags
+            .where((tag) => tag.weight == 'defining')
+            .map((tag) => tag.name)
+            .take(3)
+            .join(', ') ??
+        '';
+    final themes =
+        reasons?.topTags.map((tag) => tag.name).take(3).join(', ') ?? '';
+    final suppressed =
+        reasons?.suppressedTags.map((tag) => tag.name).take(3).join(', ') ?? '';
+    final signedIn = _picker.auth.isLoggedIn;
+    final primaryLabel = switch (addStatus) {
+      SurpriseAddStatus.added => 'surprise_added_to_library',
+      SurpriseAddStatus.existing => 'surprise_already_in_library',
+      SurpriseAddStatus.pending => 'surprise_adding',
+      SurpriseAddStatus.uncertain => 'surprise_add_uncertain',
+      _ => signedIn ? 'surprise_quick_add' : 'surprise_sign_in_to_add',
+    };
+    final canPressAdd =
+        !adding &&
+        !_signingIn &&
+        (addStatus == SurpriseAddStatus.idle ||
+            addStatus == SurpriseAddStatus.failed);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SeriesDetailScreen(series: series),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MbCover(
+                  url: series.coverUrl,
+                  width: 94,
+                  contentRating: series.contentRating,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        series.title,
+                        style: theme.textTheme.titleLarge,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (metadata.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Text(metadata.join(' · ')),
+                      ],
+                      if (rating != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          '${_t('card_community_rating')} ${rating.toStringAsFixed(rating % 1 == 0 ? 0 : 1)}/100',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (pick.source != SurpriseSource.personalized)
+          Text(
+            _t(
+              pick.source == SurpriseSource.signedOut
+                  ? 'surprise_public_guest'
+                  : 'surprise_public_cold',
+            ),
+          )
+        else ...[
+          if (core.isNotEmpty)
+            _reasonLine(
+              Icons.add_circle_outline,
+              colors.success,
+              '${_t('surprise_core_themes')} $core',
+            ),
+          if (defining.isNotEmpty)
+            _reasonLine(
+              Icons.add_circle_outline,
+              colors.success,
+              '${_t('surprise_defining_themes')} $defining',
+            ),
+          if (core.isEmpty && defining.isEmpty && themes.isNotEmpty)
+            _reasonLine(
+              Icons.add_circle_outline,
+              colors.success,
+              '${_t('surprise_matching_tags')} $themes',
+            ),
+          if (pick.seedTitles.isNotEmpty)
+            _reasonLine(
+              Icons.link_rounded,
+              colors.success,
+              '${_t('surprise_related_to')} ${pick.seedTitles.join(', ')}',
+            ),
+          if (suppressed.isNotEmpty)
+            _reasonLine(
+              Icons.remove_circle_outline,
+              colors.error,
+              '${_t('surprise_suppressed_tags')} $suppressed',
+            ),
+          if (themes.isEmpty && suppressed.isEmpty && pick.seedTitles.isEmpty)
+            Text(
+              _t(
+                reasons?.type == 'hidden_gem'
+                    ? 'surprise_reason_hidden'
+                    : 'surprise_reason_neutral',
+              ),
+            ),
+        ],
+        const SizedBox(height: 14),
+        if (addStatus == SurpriseAddStatus.failed || _signInFailed)
+          Text(
+            _t('surprise_add_failed'),
+            style: TextStyle(color: colors.error),
+          ),
+        if (signedIn && !_picker.canAdd) Text(_t('surprise_write_required')),
+        if (_picker.dismissalFailed)
+          Text(
+            _t('surprise_dismiss_failed'),
+            style: TextStyle(color: colors.error),
+          ),
+        FilledButton.icon(
+          onPressed: !canPressAdd
+              ? null
+              : signedIn
+              ? (_picker.canAdd ? _picker.quickAdd : null)
+              : _signIn,
+          icon: Icon(
+            addStatus == SurpriseAddStatus.added ||
+                    addStatus == SurpriseAddStatus.existing
+                ? Icons.check_rounded
+                : Icons.add_rounded,
+          ),
+          label: Text(_t(primaryLabel)),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          children: [
+            Tooltip(
+              message: _t(
+                signedIn ? 'surprise_dismiss_local' : 'surprise_dismiss_guest',
+              ),
+              child: TextButton(
+                onPressed: adding ? null : () => _roll(dismiss: true),
+                child: Text(_t('surprise_not_interested')),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: adding ? null : _roll,
+              icon: const Icon(Icons.casino_outlined, size: 18),
+              label: Text(_t('surprise_roll_again')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _reasonLine(IconData icon, Color color, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 17, color: color),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
+}
+
+class _RollingDice extends StatelessWidget {
+  const _RollingDice({required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final ink = colors.accentOn(colors.surfaceRaised, minimum: 4.5);
+    return AnimatedBuilder(
+      animation: animation,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: const Size.square(60),
+          painter: _DiceFace(colors.surfaceRaised, ink),
+        ),
+      ),
+      builder: (context, child) {
+        final time = animation.value;
+        final spin = AppMotion.enter.transform(time);
+        final lift = math.sin(math.pi * time) * 11;
+        final transform = Matrix4.identity()
+          ..setEntry(3, 2, 0.003)
+          ..rotateZ(math.pi * (2 * spin - 2))
+          ..rotateY(math.pi * math.sin(math.pi * time) * 0.34);
+        return Transform.translate(
+          offset: Offset(0, -lift),
+          child: Transform(
+            alignment: Alignment.center,
+            transform: transform,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DiceFace extends CustomPainter {
+  const _DiceFace(this.face, this.ink);
+
+  final Color face, ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(3),
+      const Radius.circular(13),
+    );
+    final paint = Paint();
+    canvas.drawShadow(Path()..addRRect(body), Colors.black, 4, true);
+    canvas.drawRRect(body, paint..color = face);
+    canvas.drawRRect(
+      body,
+      paint
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    paint.style = PaintingStyle.fill;
+    for (final (x, y) in const [
+      (0.29, 0.29),
+      (0.71, 0.29),
+      (0.5, 0.5),
+      (0.29, 0.71),
+      (0.71, 0.71),
+    ]) {
+      canvas.drawCircle(Offset(x * size.width, y * size.height), 3.1, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DiceFace oldDelegate) =>
+      oldDelegate.face != face || oldDelegate.ink != ink;
+}

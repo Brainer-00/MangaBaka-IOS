@@ -631,7 +631,8 @@ void main() {
         expect(find.text('Shares series with'), findsOneWidget);
         expect(find.text('Related publisher 5'), findsOneWidget);
         expect(find.text('Related publisher 6'), findsNothing);
-        expect(find.text('15 shared · Languages: English'), findsOneWidget);
+        expect(find.text('15 shared'), findsOneWidget);
+        expect(find.text('EN'), findsWidgets);
         await _capture(tester, 'publisher-relationships-$name-collapsed');
         final before = requests.length;
         await tester.tap(more);

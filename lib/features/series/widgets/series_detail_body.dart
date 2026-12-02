@@ -169,12 +169,9 @@ class SeriesDetailBody extends StatelessWidget {
     required bool canAdd,
   }) {
     final title = series.getDisplayTitle(settings.defaultTitleLanguage);
-    final id = series.id;
-
-    final library = state.libraryService;
     void setState(String value) {
-      if (isTrackingSessionCurrent()) {
-        library.updateLibraryEntryState(id, value);
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.changeLibraryStatus(entry, value);
       }
     }
 

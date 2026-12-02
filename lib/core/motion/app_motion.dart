@@ -38,6 +38,49 @@ abstract final class AppMotion {
 
   static Duration staggerDelay(int index) =>
       stagger * index.clamp(0, staggerCap);
+
+  static Duration durationOf(BuildContext context, Duration duration) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
+  static ChipAnimationStyle chipStyle(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return ChipAnimationStyle(
+      enableAnimation: reduced
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: fast),
+      selectAnimation: reduced
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: base),
+      avatarDrawerAnimation: reduced
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: fast),
+    );
+  }
+}
+
+/// Retains Flutter's tab positions and swipe behavior while using app timing
+/// for programmatic and tapped selections.
+class MbTabController extends TabController {
+  MbTabController({
+    required super.length,
+    required super.vsync,
+    super.initialIndex,
+  }) : super(animationDuration: AppMotion.base);
+
+  bool reduceMotion = false;
+
+  @override
+  void animateTo(
+    int value, {
+    Duration? duration,
+    Curve curve = AppMotion.emphasized,
+  }) {
+    super.animateTo(
+      value,
+      duration: reduceMotion ? Duration.zero : duration ?? AppMotion.base,
+      curve: curve,
+    );
+  }
 }
 
 /// Fade-and-rise entrance, optionally staggered by [index].
@@ -77,7 +120,7 @@ class _MbEntranceState extends State<MbEntrance>
     duration: _delay + widget.duration,
   );
 
-  late final Animation<double> _curved = CurvedAnimation(
+  late final CurvedAnimation _curved = CurvedAnimation(
     parent: _controller,
     curve: Interval(
       _delay.inMicroseconds /
@@ -88,13 +131,18 @@ class _MbEntranceState extends State<MbEntrance>
   );
 
   @override
-  void initState() {
-    super.initState();
-    _controller.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.isDismissed && !_controller.isAnimating) {
+      _controller.forward();
+    }
   }
 
   @override
   void dispose() {
+    _curved.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -153,6 +201,8 @@ class _MbTappableState extends State<MbTappable> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null || widget.onLongPress != null;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final pressed = enabled && _pressed;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -162,10 +212,13 @@ class _MbTappableState extends State<MbTappable> {
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       child: AnimatedScale(
-        scale: _pressed ? widget.pressedScale : 1.0,
-        duration: AppMotion.fast,
+        scale: pressed && !reduceMotion ? widget.pressedScale : 1.0,
+        duration: reduceMotion ? Duration.zero : AppMotion.fast,
         curve: AppMotion.emphasized,
-        child: widget.child,
+        child: Opacity(
+          opacity: pressed && reduceMotion ? 0.78 : 1,
+          child: widget.child,
+        ),
       ),
     );
   }

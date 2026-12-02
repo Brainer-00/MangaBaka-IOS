@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/widgets/search/editor_search_clear.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
@@ -84,38 +86,95 @@ class LibrarySectionSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (labels.isEmpty) return const SizedBox.shrink();
+    final style = (Theme.of(context).textTheme.labelLarge ?? const TextStyle())
+        .copyWith(fontWeight: FontWeight.w600);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final widths = [
+      for (final label in labels)
+        _segmentWidth(label, style, textScaler, direction),
+    ];
+    const spacing = 6.0;
+    final index = selected.clamp(0, labels.length - 1);
+    final start = widths
+        .take(index)
+        .fold(0.0, (sum, width) => sum + width + spacing);
     return Align(
       alignment: alignment,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
           children: [
-            for (var i = 0; i < labels.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: Semantics(
-                  selected: i == selected,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: i == selected
-                          ? colors.onAccent
-                          : colors.text,
-                      backgroundColor: i == selected
-                          ? colors.accent
-                          : Colors.transparent,
-                      minimumSize: const Size(48, 44),
-                    ),
-                    onPressed: () => onChanged(i),
-                    child: Text(labels[i]),
-                  ),
+            AnimatedPositionedDirectional(
+              duration: AppMotion.durationOf(context, AppMotion.base),
+              curve: AppMotion.emphasized,
+              start: start,
+              width: widths[index],
+              top: 3,
+              bottom: 3,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.accent,
+                  shape: const StadiumBorder(),
                 ),
               ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: spacing,
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  SizedBox(
+                    width: widths[i],
+                    child: Semantics(
+                      selected: i == index,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          foregroundColor: i == index
+                              ? colors.onAccent
+                              : colors.text,
+                          animationDuration: AppMotion.durationOf(
+                            context,
+                            AppMotion.fast,
+                          ),
+                          shape: const StadiumBorder(),
+                          textStyle: style,
+                        ),
+                        onPressed: () => onChanged(i),
+                        child: Text(labels[i], maxLines: 1),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
     );
+  }
+
+  double _segmentWidth(
+    String label,
+    TextStyle style,
+    TextScaler scaler,
+    TextDirection direction,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      maxLines: 1,
+      textScaler: scaler,
+      textDirection: direction,
+    )..layout();
+    final width = painter.width.ceilToDouble() + 28;
+    painter.dispose();
+    return width < 48 ? 48 : width;
   }
 }
 
@@ -740,23 +799,46 @@ class _CollectionSearch extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.onChanged,
+    required this.focus,
   });
 
   final TextEditingController controller;
+  final FocusNode focus;
 
   final String label;
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    onChanged: onChanged,
-    textInputAction: TextInputAction.search,
-    decoration: InputDecoration(
-      labelText: label,
-      prefixIcon: const Icon(Icons.search),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fill =
+        Theme.of(context).inputDecorationTheme.fillColor ??
+        colors.surfaceRaised;
+    final ink = MbPalette.ensureContrast(colors.text, fill, minimum: 4.5);
+    final accent = colors.accentOn(fill, minimum: 4.5);
+    return TextField(
+      controller: controller,
+      focusNode: focus,
+      onChanged: onChanged,
+      onSubmitted: (_) => focus.unfocus(),
+      textInputAction: TextInputAction.search,
+      cursorColor: accent,
+      style: TextStyle(color: ink),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: TextStyle(color: ink),
+        floatingLabelStyle: TextStyle(color: ink),
+        prefixIcon: const Icon(Icons.search),
+        prefixIconColor: ink,
+        suffixIcon: EditorSearchClear(
+          controller: controller,
+          focus: focus,
+          onCleared: () => onChanged(''),
+          foregroundColor: ink,
+        ),
+      ),
+    );
+  }
 }
 
 double _cardHeight(BuildContext context, double width) =>

@@ -5,6 +5,8 @@ import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/widgets/search/editor_search_clear.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import '../../core/widgets/design/mb_pill.dart';
 import '../../core/widgets/design/mb_screen_header.dart';
@@ -115,6 +117,56 @@ class _StackNotice extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _StackLoading extends StatelessWidget {
+  const _StackLoading({
+    required this.caption,
+    required this.artworkKey,
+    this.visible = true,
+  });
+
+  final String caption;
+  final Key artworkKey;
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final active =
+        visible &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    return Center(
+      child: Semantics(
+        liveRegion: true,
+        label: caption,
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                SizedBox(
+                  width: 96 * ErenSprite.aspectRatio,
+                  height: 96,
+                  child: ErenSprite(
+                    animate: active && !MediaQuery.disableAnimationsOf(context),
+                    artworkKey: artworkKey,
+                  ),
+                ),
+                Text(
+                  caption,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StackPermission extends StatefulWidget {

@@ -13,7 +13,9 @@ import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
+import 'package:mangabaka_app/features/library/widgets/library_progress_reset_dialog.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -25,10 +27,69 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
   Series get series;
   LibraryCacheLease? _editorLease;
   LibraryCacheLease? _ratingLease;
+  LibraryCacheLease? _statusLease;
 
   bool get libraryEditorOpen =>
       _editorLease != null &&
       identical(_editorLease, getIt<ProfileAuthService>().libraryLease);
+
+  Future<void> changeLibraryStatus(LibraryEntry entry, String next) async {
+    final auth = getIt<ProfileAuthService>();
+    final lease = libraryService.currentLease;
+    if (lease == null ||
+        !auth.canWriteLibrary ||
+        next == entry.state ||
+        identical(_statusLease, lease)) {
+      return;
+    }
+    final id = series.id;
+    final authorization = auth.libraryAuthorizationGeneration;
+    bool current() =>
+        mounted &&
+        identical(lease, libraryService.currentLease) &&
+        auth.canWriteLibrary &&
+        auth.libraryAuthorizationGeneration == authorization &&
+        series.id == id;
+    _statusLease = lease;
+    try {
+      num? chapter;
+      String? expected;
+      if (LibraryEntryDraft.resumesCompleted(entry.state, next)) {
+        final choice = await confirmLibraryProgressReset(
+          context,
+          state: next,
+          chapter: entry.progressChapter,
+          auth: auth,
+          isCurrent: current,
+        );
+        if (!current() || choice == null) return;
+        expected = entry.state;
+        if (choice == ProgressResetChoice.reset) chapter = 0;
+      } else if (next == 'completed') {
+        chapter = LibraryEntryDraft.completionChapter(series.totalChapters);
+        expected = entry.state;
+      }
+      await libraryService.updateLibraryEntryState(
+        id,
+        next,
+        originalLease: lease,
+        expectedState: expected,
+        progressChapter: chapter,
+      );
+    } catch (error) {
+      if (!mounted || !current()) return;
+      final key = error is ApiException && error.code == 'LIBRARY_STATE_CHANGED'
+          ? 'library_progress_state_changed'
+          : 'library_editor_rejected';
+      AppSnackBar.show(
+        context,
+        LocalizationService().translate(key),
+        isError: true,
+      );
+    } finally {
+      if (identical(_statusLease, lease)) _statusLease = null;
+    }
+  }
 
   Future<void> showUpdateRatingDialog(LibraryEntry entry) async {
     final auth = getIt<ProfileAuthService>();

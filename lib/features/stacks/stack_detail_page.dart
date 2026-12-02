@@ -40,6 +40,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   bool _publicReading = false;
   bool _publicStale = false;
   bool _publicUnavailable = false;
+  bool _publicViewerPending = false;
   int _overlayGeneration = 0;
   bool _showPermission = false;
   late StackAccess? _observedAccess = widget.access;
@@ -229,6 +230,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       _statusError = null;
       if (_public) {
         _publicViewerAccess = null;
+        _publicViewerPending = false;
         _overlayGeneration++;
         _showPermission = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -358,6 +360,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       return;
     }
     final generation = ++_overlayGeneration;
+    setState(() => _publicViewerPending = true);
     bool current() =>
         mounted &&
         generation == _overlayGeneration &&
@@ -374,6 +377,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       });
     } catch (error) {
       if (current()) setState(() => _statusError = _error(error));
+    } finally {
+      if (current()) setState(() => _publicViewerPending = false);
     }
     if (current()) await _refreshCoverage(access, detail);
   }
@@ -393,6 +398,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _publicStale = false;
         _publicUnavailable = false;
         _publicViewerAccess = null;
+        _publicViewerPending = false;
         _invalidateCoverage();
       });
       _publicDetailChanges.value++;
@@ -699,13 +705,22 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           ? _publicUnavailable
           : _controller.isDetailUnavailable(_id);
       final deleted = !_public && _controller.wasDeleted(_id);
-      final showSummary = _public
-          ? !unavailable && _stackVisible(stack)
-          : live &&
-                _controller.canRead &&
-                !unavailable &&
-                !deleted &&
-                (detail != null || _controller.liveAccess(widget.access));
+      final initialLoading =
+          live &&
+          !deleted &&
+          !unavailable &&
+          detail == null &&
+          _readError == null &&
+          (_public || _controller.canRead);
+      final showSummary =
+          !initialLoading &&
+          (_public
+              ? !unavailable && _stackVisible(stack)
+              : live &&
+                    _controller.canRead &&
+                    !unavailable &&
+                    !deleted &&
+                    (detail != null || _controller.liveAccess(widget.access)));
       final viewer =
           !_public && live ||
               (_public &&
@@ -805,6 +820,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   ? _StackNotice(_t('stack_unavailable'))
                   : !_public && !_controller.canRead
                   ? _StackPermission(_controller, _owner!)
+                  : initialLoading
+                  ? _StackLoading(
+                      caption: _t('stack_detail_loading'),
+                      artworkKey: const ValueKey('stack-detail-eren'),
+                    )
                   : FloatingSearchViewport(
                       controller: _search,
                       label: _t('stack_search_detail'),
@@ -971,6 +991,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                               viewer,
                                               busy,
                                             ),
+                                          if (_public &&
+                                              viewer == null &&
+                                              _publicViewerPending)
+                                            const SizedBox(height: 48),
                                           _detailActions(
                                             access,
                                             detail,
@@ -1080,6 +1104,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           if (counts[status] case final count?)
             FilterChip(
               selected: _filter == status,
+              chipAnimationStyle: AppMotion.chipStyle(context),
               onSelected: (selected) => _setFilter(selected ? status : null),
               backgroundColor: status == _untracked
                   ? null

@@ -10,8 +10,12 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 
 const reviewCaptureKey = ValueKey('stage-63d-review-capture');
 
+String? get _captureOutput =>
+    Platform.environment['EIRENYU_STAGE64_SCREENSHOTS'] ??
+    Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'];
+
 Future<void> loadReviewFonts() async {
-  if (Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'] == null) return;
+  if (_captureOutput == null) return;
   for (final (family, paths) in [
     ('BakbakOne', ['assets/fonts/BakbakOne-Regular.ttf']),
     (
@@ -35,7 +39,7 @@ Future<void> loadReviewFonts() async {
 }
 
 Future<void> captureReviewWidget(WidgetTester tester, String name) async {
-  final output = Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'];
+  final output = _captureOutput;
   if (output == null) return;
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(reviewCaptureKey),

@@ -51,6 +51,10 @@ final class StackController extends ChangeNotifier {
   Future<void>? _refresh;
   String? _overviewRatings;
   int _overviewGeneration = 0;
+  bool _overviewSettled = false;
+  bool _overviewHadUsableCache = false;
+  bool get overviewInitialPending =>
+      !_overviewSettled && !_overviewHadUsableCache;
   String? statusError;
   int _statusReadRequest = 0;
   int _sequence = 0;
@@ -109,6 +113,8 @@ final class StackController extends ChangeNotifier {
       _writeErrors.clear();
       _refresh = null;
       _overviewRatings = null;
+      _overviewSettled = false;
+      _overviewHadUsableCache = false;
       _overviewGeneration++;
       statusError = null;
     }
@@ -122,6 +128,9 @@ final class StackController extends ChangeNotifier {
     final generation = ++_overviewGeneration;
     final previousRatings = _overviewRatings;
     _overviewRatings = key;
+    _overviewHadUsableCache =
+        (previousRatings == null || previousRatings == key) &&
+        _sections.values.any((section) => section.loaded && !section.stale);
     for (final section in _sections.values) {
       section.loading = false;
       if (previousRatings != null && previousRatings != key) {
@@ -145,9 +154,19 @@ final class StackController extends ChangeNotifier {
           if (!current()) return;
           if (_sections[section]!.error == 'stack_rate_limited') return;
         }
-        await _loadStatus(access, ids, current);
+        if (current()) {
+          _overviewSettled = true;
+          notifyListeners();
+          await _loadStatus(access, ids, current);
+        }
       } finally {
-        if (generation == _overviewGeneration) _refresh = null;
+        if (generation == _overviewGeneration) {
+          _refresh = null;
+          if (!_overviewSettled && current()) {
+            _overviewSettled = true;
+            notifyListeners();
+          }
+        }
       }
     });
   }

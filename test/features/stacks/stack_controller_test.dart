@@ -97,14 +97,14 @@ class _Catalogue extends Fake implements SeriesSearchService {
         'title': 'Stack member',
         'state': 'active',
         'content_rating': 'safe',
-        'cover': {'x250': 'https://covers.example.test/first.jpg'},
+        'cover': {'x250': 'assets/branding/eirenyu/runtime/symbol_512.png'},
       }),
       Series.fromJson({
         'id': 10,
         'title': 'Catalogue match',
         'state': 'active',
         'content_rating': 'safe',
-        'cover': {'x250': 'https://covers.example.test/second.jpg'},
+        'cover': {'x250': 'assets/branding/eirenyu/runtime/symbol_512.png'},
       }),
     ];
   }
@@ -1605,6 +1605,7 @@ void main() {
     double scale = 1,
     TargetPlatform? platform,
     StackSummary? publicCard,
+    bool settle = true,
   }) async {
     await tester.runAsync(loadStrings);
     final search = FloatingSearchController();
@@ -1651,9 +1652,72 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
     return search;
   }
+
+  testWidgets(
+    'Stack initial loads use one sprite and empty art follows style',
+    (tester) async {
+      final overviewRead = Completer<http.Response>();
+      final detailRead = Completer<http.Response>();
+      final stack = _stack(
+        title: 'Empty draft',
+        count: 0,
+        visibility: 'draft',
+        owner: owner.owner.id,
+      );
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks' => overviewRead.future,
+        '/v2/my/stacks/saved' || '/v2/my/stacks/followed' => _page([]),
+        '/v2/my/stacks/1' || '/v2/stacks/1' => detailRead.future,
+        _ => null,
+      };
+      await mountOverview(tester, size: const Size(390, 844), settle: false);
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.runAsync(
+        () async => precacheImage(
+          const ExactAssetImage(
+            'assets/branding/eirenyu/runtime/eren_refresh.webp',
+          ),
+          tester.element(find.byType(StackOverview)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(find.text('Stacking things up…'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await captureReviewWidget(tester, 'stack-overview-eren');
+      overviewRead.complete(_page([stack]));
+      await tester.pumpAndSettle();
+      final empty = find.byType(StackCardPresentation);
+      expect(empty, findsOneWidget);
+      expect(
+        find.descendant(of: empty, matching: find.byIcon(Icons.photo_outlined)),
+        findsNothing,
+      );
+      await captureReviewWidget(tester, 'stack-empty-fanned');
+      final before = requests.length;
+      await SettingsManager().setDiscoveryStackStyle(
+        DiscoveryStackStyle.classic,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<StackCardPresentation>(empty).style,
+        DiscoveryStackStyle.classic,
+      );
+      expect(requests, hasLength(before));
+      await captureReviewWidget(tester, 'stack-empty-classic');
+      await tester.ensureVisible(find.text('Empty draft'));
+      await tester.tap(find.text('Empty draft'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 360));
+      expect(find.text('Unstacking the good stuff…'), findsOneWidget);
+      await captureReviewWidget(tester, 'stack-detail-eren');
+      detailRead.complete(http.Response('{}', 404));
+      await tester.pumpAndSettle();
+      expect(find.text('Unstacking the good stuff…'), findsNothing);
+    },
+  );
 
   testWidgets(
     'Stack style updates mounted Library and public rails without reloading',
@@ -2226,7 +2290,9 @@ void main() {
               'state': 'active',
               'content_rating': 'safe',
               'title': 'Stack member',
-              'cover': {'x250': 'https://covers.example.test/first.jpg'},
+              'cover': {
+                'x250': 'assets/branding/eirenyu/runtime/symbol_512.png',
+              },
             },
           },
         ],
@@ -2263,6 +2329,12 @@ void main() {
         find.descendant(of: previouslyAdded, matching: find.byType(MbCover)),
         findsWidgets,
       );
+      await captureReviewWidget(tester, 'stack-editor-clear');
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
+      expect(find.text('Stack member'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

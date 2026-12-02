@@ -22,7 +22,6 @@ import 'package:mangabaka_app/features/profile/services/profile_auth_service.dar
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 
 class RecommendationsScreen extends StatefulWidget {
@@ -42,13 +41,7 @@ class RecommendationsScreen extends StatefulWidget {
 }
 
 class _RecommendationsScreenState extends State<RecommendationsScreen> {
-  final _search = FloatingSearchController();
-  TextEditingController get _query => _search.query;
-  FocusNode get _focus => _search.focus;
   final _scroll = ScrollController();
-  static const _searchDiameter = 60.0;
-  static const _bottomClearance =
-      _searchDiameter + FloatingSearchAction.margin * 2;
   final _settings = SettingsManager();
   final _l10n = LocalizationService();
   late final ProfileAuthService _auth;
@@ -56,7 +49,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   final _items = <String, Series>{};
   RecommendationOwner? _owner;
   late Set<String> _allowed;
-  Timer? _debounce;
   int _generation = 0;
   int _page = 0;
   int? _nextPage;
@@ -76,7 +68,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     super.initState();
     _auth = getIt<ProfileAuthService>()..addListener(_onContextChange);
     _settings.addListener(_onContextChange);
-    _search.addListener(_onSearchChange);
     _owner = widget.service.recommendationOwner;
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     if (_owner != null) {
@@ -96,13 +87,9 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   void dispose() {
     _auth.removeListener(_onContextChange);
     _settings.removeListener(_onContextChange);
-    _debounce?.cancel();
-    _search.dispose();
     _scroll.dispose();
     super.dispose();
   }
-
-  void _onSearchChange() => setState(() {});
 
   void _onContextChange() {
     final owner = widget.service.recommendationOwner;
@@ -117,7 +104,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       return;
     }
     if (owner != _owner) {
-      _search.close();
       _filters = SearchFilters();
     }
     _owner = owner;
@@ -130,8 +116,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     _restart();
   }
 
-  void _restart({bool debounce = false, bool refresh = false}) {
-    _debounce?.cancel();
+  void _restart({bool refresh = false}) {
     _generation++;
     _allowed = _filters.allowedContent(_settings.contentPreferences);
     setState(() {
@@ -151,18 +136,13 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     if (_owner == null) return;
-    if (debounce) {
-      _debounce = Timer(const Duration(milliseconds: 325), () => _fetch());
-    } else {
-      unawaited(_fetch(refresh: refresh));
-    }
+    unawaited(_fetch(refresh: refresh));
   }
 
   Future<void> _fetch({bool refresh = false}) async {
     final owner = _owner;
     final generation = _generation;
     final sort = _filters.sortBy;
-    final query = _query.text.trim();
     final filters = _filters.copyWithSortBy(null);
     if (owner == null || _page >= HomeService.recommendationPageLimit) return;
     bool current() =>
@@ -181,7 +161,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       var page = _nextPage ?? _page + 1;
       while (page <= HomeService.recommendationPageLimit) {
         final result = await widget.service.fetchRecommendations(
-          query: query,
+          query: '',
           filters: filters,
           page: page,
           refresh: refresh,
@@ -281,10 +261,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           : comparison;
     });
     return items;
-  }
-
-  void _toggleSearch() {
-    if (_search.toggle()) _restart();
   }
 
   void _openFilters({bool categoriesOnly = false}) {
@@ -399,7 +375,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       return Center(
         child: SingleChildScrollView(
           controller: _scroll,
-          padding: const EdgeInsets.only(bottom: _bottomClearance),
+          padding: const EdgeInsets.only(bottom: ScrollToTopViewport.clearance),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -420,9 +396,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       isLoading: false,
       shouldShowRanking: false,
       heroTagPrefix: 'recommendations',
-      extraBottomPadding: _bottomClearance,
+      extraBottomPadding: ScrollToTopViewport.clearance,
       onSeriesTap: (item) {
-        _focus.unfocus();
         Navigator.of(context).push(
           AppTransitions.slideUp(
             SeriesDetailScreen(series: item, heroTagPrefix: 'recommendations'),
@@ -461,25 +436,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_search.visible)
-                      TextField(
-                        controller: _query,
-                        focusNode: _focus,
-                        textInputAction: TextInputAction.search,
-                        onChanged: (_) => _restart(debounce: true),
-                        onSubmitted: (_) {
-                          if (_debounce?.isActive ?? false) _restart();
-                        },
-                        decoration: InputDecoration(
-                          hintText: _text('recommendations_search_hint'),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          filled: true,
-                          fillColor: context.colors.surfaceRaised,
-                          isDense: true,
-                        ),
-                      ),
                     _quickFilters(),
                     if (!_filters.isEmpty &&
                         MediaQuery.viewInsetsOf(context).bottom == 0)
@@ -535,43 +491,17 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                         ],
                       ),
                     Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ScrollToTopViewport(
-                            controller: _scroll,
-                            bottom:
-                                FloatingSearchAction.margin +
-                                (_searchDiameter -
-                                        ScrollToTopAction.targetSize) /
-                                    2,
-                            minimumWidth:
-                                2 * _searchDiameter +
-                                ScrollToTopAction.targetSize +
-                                16,
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: _search.handleResultsScroll,
-                              child: SeamlessPagination(
-                                key: ValueKey(_generation),
-                                controller: _scroll,
-                                ready: _hasNext && !_loading && !_error,
-                                nextPage: _nextPage ?? _page + 1,
-                                itemCount: _items.length,
-                                onNext: _fetch,
-                                child: _results(),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: FloatingSearchAction.margin,
-                            child: FloatingSearchAction(
-                              diameter: _searchDiameter,
-                              active: _search.visible,
-                              onPressed: _toggleSearch,
-                            ),
-                          ),
-                        ],
+                      child: ScrollToTopViewport(
+                        controller: _scroll,
+                        child: SeamlessPagination(
+                          key: ValueKey(_generation),
+                          controller: _scroll,
+                          ready: _hasNext && !_loading && !_error,
+                          nextPage: _nextPage ?? _page + 1,
+                          itemCount: _items.length,
+                          onNext: _fetch,
+                          child: _results(),
+                        ),
                       ),
                     ),
                   ],

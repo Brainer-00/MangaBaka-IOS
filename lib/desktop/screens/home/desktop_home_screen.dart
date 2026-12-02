@@ -14,6 +14,7 @@ import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
 import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
 import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
+import 'package:mangabaka_app/features/home/widgets/surprise_me.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
 import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
@@ -209,21 +210,24 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
               ),
             );
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: feed),
-                if (showRail)
-                  Container(
-                    width: _railWidth,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: AppConstants.borderColor),
+            return SurpriseMeViewport(
+              service: _home.service,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: feed),
+                  if (showRail)
+                    Container(
+                      width: _railWidth,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: AppConstants.borderColor),
+                        ),
                       ),
+                      child: const DesktopUpcomingRail(),
                     ),
-                    child: const DesktopUpcomingRail(),
-                  ),
-              ],
+                ],
+              ),
             );
           },
         );

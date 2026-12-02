@@ -89,6 +89,7 @@ class StackCardPresentation extends StatelessWidget {
                                 i < available.length ? available[i].url : null,
                                 size.maxWidth,
                                 size.maxHeight,
+                                neutralPlaceholder: true,
                               ),
                             ),
                           ),
@@ -158,7 +159,7 @@ class _FannedStackArtwork extends StatelessWidget {
       final width = bounds.maxWidth;
       final coverWidth = math.min(width * .56, height * .59);
       final coverHeight = coverWidth * 1.5;
-      final count = math.min(4, covers.length);
+      final count = covers.isEmpty ? 4 : math.min(4, covers.length);
       final step = (width - coverWidth) * .28;
       final radius = math.min(7.0, coverWidth * .11);
       final shape = BorderRadius.circular(radius);
@@ -166,9 +167,9 @@ class _FannedStackArtwork extends StatelessWidget {
       return Stack(
         clipBehavior: Clip.none,
         children: [
-          for (var i = math.max(1, count) - 1; i >= 0; i--)
+          for (var i = count - 1; i >= 0; i--)
             PositionedDirectional(
-              start: width * .055 + step * (math.max(1, count) - 1 - i),
+              start: width * .055 + step * (count - 1 - i),
               top: (height - coverHeight) * (.25 + i * .14),
               width: coverWidth,
               height: coverHeight,
@@ -187,19 +188,40 @@ class _FannedStackArtwork extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: MbCover(
-                    url: count == 0 ? '' : covers[i].url ?? '',
-                    width: coverWidth,
-                    height: coverHeight,
-                    radius: radius,
-                    backgroundColor: count == 0 ? null : Colors.transparent,
-                  ),
+                  child: covers.isEmpty
+                      ? _StackCoverPlaceholder(radius: radius)
+                      : MbCover(
+                          url: covers[i].url!,
+                          width: coverWidth,
+                          height: coverHeight,
+                          radius: radius,
+                          backgroundColor: Colors.transparent,
+                        ),
                 ),
               ),
             ),
         ],
       );
     },
+  );
+}
+
+class _StackCoverPlaceholder extends StatelessWidget {
+  const _StackCoverPlaceholder({this.radius = 7});
+
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Color.alphaBlend(
+        context.colors.text.withValues(alpha: .055),
+        context.colors.surfaceRaised,
+      ),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: context.colors.border),
+    ),
+    child: const SizedBox.expand(),
   );
 }
 

@@ -3,6 +3,7 @@ import 'package:mangabaka_app/features/library/widgets/collection_header_search.
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -10,7 +11,6 @@ import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
 import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
 import 'package:mangabaka_app/features/library/controllers/library_session.dart';
 import 'package:mangabaka_app/features/library/controllers/library_tab_coordinator.dart';
@@ -21,12 +21,14 @@ import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/widgets/library_app_bar.dart';
 import 'package:mangabaka_app/features/library/widgets/library_body.dart';
 import 'package:mangabaka_app/features/library/widgets/library_search_bar.dart';
+import 'package:mangabaka_app/features/library/widgets/library_quick_filters.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
 import 'package:mangabaka_app/features/library/widgets/library_collections_panel.dart';
 import 'package:mangabaka_app/features/library/widgets/library_status_banners.dart';
 import 'package:mangabaka_app/features/library/widgets/library_tab_bar.dart';
 import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
@@ -61,7 +63,7 @@ class LibraryScreenState extends State<LibraryScreen>
   late final LibraryService _libraryService;
   late final LibrarySession _session;
   late final LibraryTabCoordinator _tabs;
-  late final TabController _tabController;
+  late final MbTabController _tabController;
   late final Map<String, ScrollController> _scrollControllers;
 
   final collectionSearch = CollectionHeaderSearch();
@@ -125,7 +127,7 @@ class LibraryScreenState extends State<LibraryScreen>
 
     _libraryService = getIt<LibraryService>();
 
-    _tabController = TabController(
+    _tabController = MbTabController(
       length: LibraryScreenConstants.tabs.length,
       vsync: this,
     );
@@ -142,6 +144,12 @@ class LibraryScreenState extends State<LibraryScreen>
     _session.addListener(_onSessionChanged);
 
     _search.addListener(_searchVisibilityChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabController.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -349,6 +357,7 @@ class LibraryScreenState extends State<LibraryScreen>
     AsyncSnapshot<List<LibraryEntry>> snapshot,
     LibraryFilterResult? result,
   ) {
+    final lease = _session.lease;
     return Column(
       children: [
         LibraryStatusBanners(
@@ -358,13 +367,17 @@ class LibraryScreenState extends State<LibraryScreen>
           onDismissError: () => _libraryService.syncStatus.value =
               _libraryService.syncStatus.value.copyWith(clearError: true),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: FilterChipsRow(
-            filters: _filters,
-            onFiltersChanged: updateFilters,
+        if (lease != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LibraryQuickFilters(
+              filters: _filters,
+              entries: snapshot.data ?? const [],
+              auth: getIt<ProfileAuthService>(),
+              isCurrent: () => mounted && identical(lease, _session.lease),
+              onChanged: updateFilters,
+            ),
           ),
-        ),
         Expanded(
           child: FloatingSearchViewport(
             controller: _search,
@@ -375,8 +388,7 @@ class LibraryScreenState extends State<LibraryScreen>
               entriesStream: _session.entriesStream,
               onResultSelected: handleResultSelected,
               onChanged: updateQuery,
-              initialFilters: _filters,
-              onFilterApplied: updateFilters,
+              showFilterButton: false,
             ),
             child: LibraryBody(
               loggedIn: _session.isLoggedIn,

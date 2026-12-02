@@ -22,6 +22,7 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/library_identity.dart';
+import '../../support/review_capture.dart';
 
 class _Auth extends SignedInWidgetAuth {
   final _listeners = ChangeNotifier();
@@ -117,10 +118,11 @@ void main() {
     List<int>? ids,
     int? rating = 86,
     String note = 'A private note\nAnother line',
+    String state = 'reading',
   }) => LibraryEntry(
     id: '48',
     series: series,
-    state: 'reading',
+    state: state,
     priority: 21.5,
     startDate: '2024-01-02T23:59:59-06:00',
     finishDate: '2024-03-20',
@@ -146,6 +148,7 @@ void main() {
     }
     SharedPreferences.setMockInitialValues({});
     await LocalizationService().init();
+    await loadReviewFonts();
   });
 
   setUp(() {
@@ -177,7 +180,7 @@ void main() {
           data: MediaQuery.of(
             context,
           ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+          child: RepaintBoundary(key: reviewCaptureKey, child: child!),
         ),
         home: Scaffold(
           body: Builder(
@@ -234,6 +237,87 @@ void main() {
     await tester.tap(button);
     await tester.pump();
   }
+
+  Future<void> selectStatus(WidgetTester tester, String state) async {
+    final dropdown = find.byType(LibraryStatusDropdown);
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(MenuItemButton, tr(state).toUpperCase()),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'completion defaults chapter progress and permits a later draft edit',
+    (tester) async {
+      library.entry = existing();
+      await show(tester, edit: true);
+      await selectStatus(tester, 'completed');
+      expect(textOf(tester, 'chapters'), '12');
+      expect(library.updates, isEmpty);
+      await enter(tester, 'chapters', '12.5');
+      await tap(tester, 'save');
+      expect(library.updates.single.toJson(), {
+        'state': 'completed',
+        'progress_chapter': 12.5,
+      });
+    },
+  );
+
+  for (final (transition, decision) in [
+    ('reading', 'library_reset_progress'),
+    ('rereading', 'library_keep_progress'),
+    ('reading', 'cancel'),
+  ]) {
+    testWidgets('from completed to $transition with $decision', (tester) async {
+      library.entry = existing(state: 'completed');
+      await show(tester, edit: true);
+      await selectStatus(tester, transition);
+      expect(find.text('Reset reading progress?'), findsOneWidget);
+      if (decision == 'library_reset_progress') {
+        await captureReviewWidget(tester, 'library-progress-reset');
+      }
+      expect(library.updates, isEmpty);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: label(decision),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (decision == 'cancel') {
+        expect(
+          tester
+              .widget<LibraryStatusDropdown>(find.byType(LibraryStatusDropdown))
+              .value,
+          'completed',
+        );
+        expect(textOf(tester, 'chapters'), '11');
+        return;
+      }
+      await tap(tester, 'save');
+      expect(library.updates.single.expectedState, 'completed');
+      expect(library.updates.single.toJson(), {
+        'state': transition,
+        if (decision == 'library_reset_progress') 'progress_chapter': 0,
+      });
+    });
+  }
+
+  testWidgets('account change disables a pending reset decision', (
+    tester,
+  ) async {
+    library.entry = existing(state: 'completed');
+    await show(tester, edit: true);
+    await selectStatus(tester, 'reading');
+    expect(label('library_reset_progress'), findsOneWidget);
+    auth.setLease(otherLease);
+    await tester.pumpAndSettle();
+    expect(label('library_reset_progress'), findsNothing);
+    expect(library.updates, isEmpty);
+  });
 
   for (final palette in [EirenYuPalette.light, EirenYuPalette.dark]) {
     testWidgets('Editor Save and Paused use yellow in ${palette.brightness}', (

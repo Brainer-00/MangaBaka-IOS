@@ -17,6 +17,48 @@ String _languageName(String code) {
   return variants[code] ?? filterLanguageLabel(LocalizationService(), code);
 }
 
+class _PublisherLanguages extends StatelessWidget {
+  const _PublisherLanguages(this.languages);
+
+  final List<String> languages;
+
+  @override
+  Widget build(BuildContext context) {
+    final codes = languages
+        .where(PublisherDiscoveryService.supportedLanguages.contains)
+        .toSet()
+        .toList();
+    if (codes.isEmpty) return const SizedBox.shrink();
+    final textStyle = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: context.colors.text);
+    return Semantics(
+      label: codes.map(_languageName).join(', '),
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final label in [
+            ...codes.take(3).map((code) => code.toUpperCase()),
+            if (codes.length > 3) '+${codes.length - 3}',
+          ])
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.colors.surfaceRaised,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(label, style: textStyle),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PublisherAbout extends StatelessWidget {
   const _PublisherAbout({required this.detail});
 
@@ -155,22 +197,28 @@ class _PublisherRelations extends StatelessWidget {
         item: (context, index) {
           final publisher = publishers[index];
           final shared = publisher.sharedCount;
-          final location = [
+          final details = [
+            if (shared != null) '${_number(shared)} shared',
             ?publisher.country,
-            if (publisher.languages.isNotEmpty)
-              'Languages: ${publisher.languages.map(_languageName).join(', ')}',
-          ].join(' · ');
+          ];
           return ListTile(
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             dense: true,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            leading: _PublisherLogo(publisher, width: 40, height: 40),
             title: Text(publisher.name),
-            subtitle: location.isEmpty && shared == null
+            subtitle: details.isEmpty && publisher.languages.isEmpty
                 ? null
-                : Text(
-                    [
-                      if (shared != null) '${_number(shared)} shared',
-                      if (location.isNotEmpty) location,
-                    ].join(' · '),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 3,
+                    children: [
+                      if (details.isNotEmpty) Text(details.join(' · ')),
+                      _PublisherLanguages(publisher.languages),
+                    ],
                   ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openPublisher(context, publisher, service),

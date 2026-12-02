@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 
 ButtonStyle _style(BuildContext context, bool active) {
@@ -7,6 +8,7 @@ ButtonStyle _style(BuildContext context, bool active) {
     foregroundColor: active ? colors.onAccent : colors.text,
     backgroundColor: active ? colors.accent : colors.surfaceRaised,
     minimumSize: const Size(48, 48),
+    animationDuration: AppMotion.fast,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     shape: const StadiumBorder(),
   );
@@ -29,7 +31,11 @@ class QuickFilterPill extends StatelessWidget {
     selected: active,
     child: TextButton(
       onPressed: onPressed,
-      style: _style(context, active),
+      style: _style(context, active).copyWith(
+        animationDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.fast,
+      ),
       child: Text(label),
     ),
   );
@@ -55,30 +61,106 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final foreground = active ? colors.onAccent : colors.text;
+    final media = MediaQuery.of(context);
+    final motion = !MediaQuery.disableAnimationsOf(context);
+    final width = (media.size.width - 24).clamp(100.0, 280.0);
+    final height =
+        ((media.size.height -
+                    media.viewInsets.bottom -
+                    media.padding.vertical) *
+                .6)
+            .clamp(56.0, 380.0);
     const shape = StadiumBorder();
-    return Material(
-      color: active ? colors.accent : colors.surfaceRaised,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: PopupMenuButton<T>(
-        tooltip: label,
-        initialValue: value,
-        onSelected: onSelected,
-        itemBuilder: (context) => [
-          for (final option in options.entries)
-            PopupMenuItem<T>(value: option.key, child: Text(option.value)),
-        ],
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(label, style: TextStyle(color: foreground)),
-                const SizedBox(width: 4),
-                Icon(Icons.expand_more_rounded, size: 18, color: foreground),
-              ],
+    return Semantics(
+      selected: active,
+      child: AnimatedContainer(
+        duration: motion ? AppMotion.fast : Duration.zero,
+        decoration: ShapeDecoration(
+          color: active ? colors.accent : colors.surfaceRaised,
+          shape: shape,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: PopupMenuButton<T>(
+            tooltip: label,
+            position: PopupMenuPosition.under,
+            offset: const Offset(0, 4),
+            color: colors.surfaceRaised,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            constraints: BoxConstraints(
+              minWidth: width.clamp(0.0, 144.0),
+              maxWidth: width,
+              maxHeight: height,
+            ),
+            popUpAnimationStyle: motion
+                ? const AnimationStyle(
+                    duration: Duration(milliseconds: 220),
+                    reverseDuration: AppMotion.fast,
+                    curve: AppMotion.enter,
+                    reverseCurve: AppMotion.exit,
+                  )
+                : AnimationStyle.noAnimation,
+            onSelected: onSelected,
+            itemBuilder: (context) => [
+              for (final option in options.entries)
+                PopupMenuItem<T>(
+                  value: option.key,
+                  child: Semantics(
+                    selected: option.key == value,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: Text(option.value)),
+                        SizedBox(
+                          width: 18,
+                          child: option.key == value
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: colors.accentOn(
+                                    colors.surfaceRaised,
+                                    minimum: 3,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: motion ? AppMotion.fast : Duration.zero,
+                      style:
+                          (Theme.of(context).textTheme.labelLarge ??
+                                  const TextStyle())
+                              .copyWith(color: foreground),
+                      child: Text(label),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: foreground,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

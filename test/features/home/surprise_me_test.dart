@@ -1,0 +1,579 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mangabaka_app/core/database/database.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/theme/app_theme.dart';
+import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:mangabaka_app/features/home/controllers/surprise_pick_controller.dart';
+import 'package:mangabaka_app/features/home/services/home_service.dart';
+import 'package:mangabaka_app/features/home/widgets/surprise_me.dart';
+import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
+import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/models/series_link.dart';
+import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
+import 'package:mangabaka_app/features/series/services/series_search_service.dart';
+import 'package:mangabaka_app/features/series/services/series_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/library_identity.dart';
+import '../../support/review_capture.dart';
+
+class _Auth extends ChangeNotifier implements ProfileAuthService {
+  @override
+  LibraryCacheLease? libraryLease;
+  @override
+  int sessionGeneration = 0;
+  @override
+  int get libraryAuthorizationGeneration => sessionGeneration;
+  @override
+  bool get isLoggedIn => libraryLease != null;
+  @override
+  bool get canReadLibrary => isLoggedIn;
+  @override
+  bool get canWriteLibrary => isLoggedIn;
+  @override
+  MbProfile? get cachedProfile => libraryLease == null
+      ? null
+      : MbProfile(id: libraryLease!.owner.id, role: 'user', scopes: const []);
+  @override
+  Future<String> getValidAccessToken() async => 'fixture-token';
+  void bind(LibraryCacheLease? lease) {
+    libraryLease = lease;
+    sessionGeneration++;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Library extends Fake implements LibraryService {
+  _Library(this.fixtureAuth);
+  final _Auth fixtureAuth;
+  final ownedIds = <String>{};
+  final probes = <String>[];
+  final drafts = <LibraryEntryDraft>[];
+  LibrarySaveOutcome outcome = LibrarySaveOutcome.saved;
+  @override
+  LibraryCacheLease? get currentLease => fixtureAuth.libraryLease;
+  @override
+  Stream<LibraryEntry?> watchEntryFromDb(String seriesId) =>
+      const Stream.empty();
+  @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      const Stream.empty();
+  @override
+  Future<Set<String>> existingSeriesIds(
+    LibraryCacheLease lease,
+    Iterable<String> ids,
+  ) async => ownedIds.intersection(ids.toSet());
+  @override
+  Future<bool> confirmLibraryEntryExists(
+    LibraryCacheLease lease,
+    String id,
+  ) async {
+    probes.add(id);
+    return ownedIds.contains(id);
+  }
+
+  @override
+  Future<LibrarySaveResult> createCompleteLibraryEntry(
+    LibraryEntryDraft draft,
+  ) async {
+    drafts.add(draft);
+    return LibrarySaveResult(outcome);
+  }
+}
+
+const _cover = 'https://cdn.mangabaka.dev/manga/fixture-cover.jpg';
+
+class _DetailService extends SeriesService {
+  @override
+  Future<Series> fetchSeries(String id, {bool refresh = false}) async =>
+      Series.fromSimilarJson(
+        _catalogue(id)
+          ..['cover'] = {
+            'raw': 'assets/branding/eirenyu/runtime/symbol_512.png',
+          },
+      );
+
+  @override
+  Future<List<SeriesLink>> fetchSeriesLinks(
+    String id, {
+    bool refresh = false,
+  }) async => [];
+}
+
+class _DetailMetadata extends Fake implements SeriesSearchService {
+  @override
+  Future<List<Map<String, dynamic>>> getGenres() async => [];
+  @override
+  Future<List<Map<String, dynamic>>> getTags() async => [];
+}
+
+class _TicketRandom extends Fake implements Random {
+  _TicketRandom(this.ticket);
+  final int ticket;
+  final bounds = <int>[];
+  @override
+  int nextInt(int max) {
+    bounds.add(max);
+    return ticket;
+  }
+}
+
+http.Response _response(Object body) => http.Response(jsonEncode(body), 200);
+
+Map<String, Object?> _catalogue(String id) => {
+  'id': int.parse(id),
+  'state': 'active',
+  'title': 'Title $id',
+  'type': 'manga',
+  'status': 'completed',
+  'content_rating': 'safe',
+  'rating': 78.5,
+  'cover': {'x250': _cover},
+};
+
+http.Response _recommendations(
+  List<int> ids, {
+  bool cold = false,
+  int page = 1,
+  String? next,
+}) => _response({
+  'status': 200,
+  'results': [
+    for (final id in ids)
+      {
+        'id': id,
+        'score': 0.99,
+        'reason': {
+          'reason_type': 'similar_to',
+          'top_tags': [
+            {'id': 1, 'name': 'Time Loop', 'weight': 'core'},
+          ],
+          'suppressed_tags': [
+            {'id': 2, 'name': 'Amnesia', 'weight': null},
+          ],
+          'reason_seeds': [
+            {'id': 90, 'state': 'dropped'},
+          ],
+        },
+      },
+  ],
+  'pagination': {'count': ids.length, 'page': page, 'limit': 16, 'next': next},
+  'cold_start': cold,
+  'profile_stale': false,
+});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Auth auth;
+  late _Library library;
+  late LibraryCacheLease other;
+
+  setUpAll(() async {
+    await prepareWidgetLibraryIdentity();
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    other = await db.ownedLibraryDao.activate(
+      VerifiedLibraryOwner.fromVerifiedAccountId('another-account'),
+    );
+    await db.close();
+    SharedPreferences.setMockInitialValues({});
+    await LocalizationService().init();
+    await loadReviewFonts();
+  });
+
+  setUp(() async {
+    await resetServiceLocator();
+    SharedPreferences.setMockInitialValues({});
+    SettingsManager.resetForTesting();
+    auth = _Auth();
+    library = _Library(auth);
+    getIt.registerSingleton<ProfileAuthService>(auth);
+    getIt.registerSingleton<LibraryService>(library);
+  });
+
+  tearDown(() async {
+    await resetServiceLocator();
+    auth.dispose();
+  });
+
+  HomeService serviceWith(
+    FutureOr<http.Response> Function(http.Request) request, {
+    http.Response? Function(List<String>)? batchOverride,
+  }) {
+    final home = HomeService(
+      auth: auth,
+      client: MockClient((req) async {
+        if (req.url.path.endsWith('/series/batch')) {
+          final ids = req.url.queryParametersAll['id']!;
+          return batchOverride?.call(ids) ??
+              _response({'status': 200, 'data': ids.map(_catalogue).toList()});
+        }
+        return request(req);
+      }),
+    );
+    addTearDown(home.dispose);
+    return home;
+  }
+
+  for (final mode in [
+    'unavailable',
+    'policy',
+    'unresolved',
+    'continue',
+    'duplicate',
+    'budget',
+    'invalid continuation',
+    'malformed',
+    'empty',
+  ]) {
+    test('Surprise eligibility distinguishes $mode', () async {
+      auth.bind(testLibraryLease);
+      await SettingsManager().setContentPreferences(['safe']);
+      final pages = <int>[];
+      final detailReads = <String>[];
+      final home = serviceWith(
+        (request) {
+          if (request.url.path.endsWith('/series/1')) {
+            detailReads.add('1');
+            return _response({
+              'status': 200,
+              'data': {
+                'id': 1,
+                'state': mode == 'unavailable' ? 'merged' : 'active',
+              },
+            });
+          }
+          final page = int.parse(request.url.queryParameters['page']!);
+          pages.add(page);
+          return switch (mode) {
+            'continue' when page == 1 => _recommendations([1], next: '?page=2'),
+            'continue' => _recommendations([2], page: 2, next: '?page=3'),
+            'budget' => _recommendations(
+              [1],
+              page: page,
+              next: '?page=${page + 1}',
+            ),
+            'invalid continuation' => _recommendations(
+              [2],
+              cold: true,
+              next: '?page=3',
+            ),
+            'malformed' => _recommendations([0]),
+            'empty' => _recommendations([]),
+            'duplicate' => _recommendations([2, 2]),
+            _ => _recommendations([1, 2]),
+          };
+        },
+        batchOverride: (ids) => _response({
+          'status': 200,
+          'data': [
+            for (final id in ids)
+              if (id != '1' || ['policy', 'continue', 'budget'].contains(mode))
+                {
+                  ..._catalogue(id),
+                  if (id == '1') 'content_rating': 'suggestive',
+                },
+          ],
+        }),
+      );
+      final picker = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        random: Random(2),
+      );
+      addTearDown(picker.dispose);
+      await picker.roll();
+      final expected = switch (mode) {
+        'malformed' ||
+        'unresolved' ||
+        'invalid continuation' => SurpriseStatus.failed,
+        'budget' => SurpriseStatus.unavailable,
+        'empty' => SurpriseStatus.exhausted,
+        _ => SurpriseStatus.ready,
+      };
+      expect(picker.status, expected);
+      expect(
+        picker.pick?.series.id,
+        expected == SurpriseStatus.ready ? '2' : null,
+      );
+      expect(pages, ['continue', 'budget'].contains(mode) ? [1, 2] : [1]);
+      expect(
+        detailReads,
+        ['unavailable', 'unresolved'].contains(mode) ? ['1'] : isEmpty,
+      );
+      expect(
+        library.probes,
+        expected == SurpriseStatus.ready ? ['2'] : isEmpty,
+      );
+    });
+  }
+
+  test(
+    'ranked tickets favor the strongest eligible rows and keep the tail selectable',
+    () async {
+      auth.bind(testLibraryLease);
+      library.ownedIds.add('1');
+      final home = serviceWith((_) => _recommendations([1, 2, 3, 4]));
+      for (final (ticket, id) in [
+        (0, '2'),
+        (5, '2'),
+        (6, '3'),
+        (10, '3'),
+        (11, '4'),
+        (14, '4'),
+      ]) {
+        final random = _TicketRandom(ticket);
+        final picker = SurprisePickController(
+          home: home,
+          auth: auth,
+          library: library,
+          history: SurpriseHistory(),
+          random: random,
+        );
+        await picker.roll();
+        expect(random.bounds, [15]);
+        expect(picker.pick?.series.id, id);
+        picker.dispose();
+      }
+      expect(library.probes, ['2', '2', '3', '3', '4', '4']);
+    },
+  );
+
+  testWidgets(
+    'Surprise result is fully visible on its first reduced-motion frame',
+    (tester) async {
+      auth.bind(testLibraryLease);
+      final home = serviceWith((_) => _recommendations([2]));
+      await fixturePortraitArtwork(tester, [_cover], [94]);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SurpriseMeViewport(service: home, child: const SizedBox()),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-surprise-me')));
+      await tester.pump();
+      await tester.pump();
+      final entrance = find.byType(MbEntrance);
+      expect(entrance, findsOneWidget);
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .descendant(of: entrance, matching: find.byType(Opacity))
+                  .first,
+            )
+            .opacity,
+        1,
+      );
+      expect(find.text('Title 2').hitTestable(), findsOneWidget);
+    },
+  );
+
+  test(
+    'picks with real reasons, verifies ownership and isolates dismissals',
+    () async {
+      auth.bind(testLibraryLease);
+      library.ownedIds.add('1');
+      final requests = <Uri>[];
+      final home = serviceWith((req) {
+        requests.add(req.url);
+        expect(req.headers['authorization'], 'Bearer fixture-token');
+        return _recommendations([1, 2, if (requests.length > 1) 3]);
+      });
+      final picker = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        random: Random(2),
+      );
+      addTearDown(picker.dispose);
+      await picker.roll();
+      expect(picker.pick?.series.id, '2');
+      expect(picker.pick?.series.rating, '78.5');
+      expect(picker.pick?.reason?.topTags.single.name, 'Time Loop');
+      expect(picker.pick?.reason?.suppressedTags.single.name, 'Amnesia');
+      expect(picker.pick?.seedTitles, ['Title 90']);
+      expect(library.probes, ['2']);
+      library.outcome = LibrarySaveOutcome.uncertain;
+      await picker.quickAdd();
+      await picker.quickAdd();
+      expect(picker.addStatus, SurpriseAddStatus.uncertain);
+      expect(library.drafts.single.lease, testLibraryLease);
+      expect(library.drafts.single.toJson(), {'state': 'plan_to_read'});
+      await picker.roll(dismiss: true);
+      expect(requests.last.queryParametersAll['exclude_ids'], ['2']);
+      expect(picker.pick?.series.id, '3');
+      auth.bind(other);
+      expect(picker.pick, isNull);
+      await picker.roll();
+      expect(requests.last.queryParametersAll['exclude_ids'], isNull);
+      auth.bind(testLibraryLease);
+      await picker.roll();
+      expect(requests.last.queryParametersAll['exclude_ids'], ['2']);
+    },
+  );
+
+  test('coalesces a roll and ignores late account results', () async {
+    auth.bind(testLibraryLease);
+    final started = Completer<void>();
+    final held = Completer<http.Response>();
+    final home = serviceWith((_) {
+      started.complete();
+      return held.future;
+    });
+    final picker = SurprisePickController(
+      home: home,
+      auth: auth,
+      library: library,
+      history: SurpriseHistory(),
+    );
+    addTearDown(picker.dispose);
+    final first = picker.roll();
+    await started.future;
+    await picker.roll();
+    auth.bind(other);
+    held.complete(_recommendations([2]));
+    await first;
+    expect(picker.status, SurpriseStatus.idle);
+    expect(picker.pick, isNull);
+    expect(library.probes, isEmpty);
+  });
+
+  test(
+    'distinguishes signed-out, cold-start, failure and exhaustion',
+    () async {
+      var fail = false;
+      var publicReads = 0;
+      final home = serviceWith((req) {
+        if (req.url.path.endsWith('/hidden-gems')) {
+          publicReads++;
+          return _response({
+            'status': 200,
+            'data': [_catalogue('10')],
+          });
+        }
+        return fail
+            ? http.Response('{}', 403)
+            : _recommendations([], cold: true);
+      });
+      final picker = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+      );
+      addTearDown(picker.dispose);
+      await picker.roll();
+      expect(picker.pick?.source, SurpriseSource.signedOut);
+      await picker.roll(dismiss: true);
+      expect(picker.status, SurpriseStatus.exhausted);
+      auth.bind(testLibraryLease);
+      await picker.roll();
+      expect(picker.pick?.source, SurpriseSource.coldStart);
+      expect(picker.pick?.reason, isNull);
+      fail = true;
+      await picker.roll();
+      expect(picker.status, SurpriseStatus.failed);
+      expect(publicReads, 3);
+    },
+  );
+
+  testWidgets('Home dice, roll frames, recommendation and confirmed add', (
+    tester,
+  ) async {
+    auth.bind(testLibraryLease);
+    getIt.registerSingleton<SeriesService>(_DetailService());
+    getIt.registerSingleton<SeriesSearchService>(_DetailMetadata());
+    var rolls = 0;
+    final home = serviceWith((_) {
+      rolls++;
+      return _recommendations([2]);
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await fixturePortraitArtwork(tester, [_cover], [94]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
+        builder: (_, child) =>
+            RepaintBoundary(key: reviewCaptureKey, child: child),
+        home: Scaffold(
+          body: SurpriseMeViewport(
+            service: home,
+            child: const Column(
+              children: [
+                ListTile(title: Text('Home')),
+                ListTile(title: Text('Hidden Gems')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final dice = find.byKey(const ValueKey('home-surprise-me'));
+    expect(tester.getSize(dice), const Size.square(60));
+    expect(tester.getBottomRight(dice), const Offset(378, 832));
+    expect(find.byTooltip('Surprise me'), findsOneWidget);
+    await captureReviewWidget(tester, 'surprise-launcher-fixture');
+    await tester.tap(dice);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await captureReviewWidget(tester, 'surprise-roll-360ms');
+    await tester.pump(const Duration(milliseconds: 180));
+    await captureReviewWidget(tester, 'surprise-roll-540ms');
+    await tester.pumpAndSettle();
+    expect(find.text('Title 2'), findsOneWidget);
+    expect(find.textContaining('78.5/100'), findsOneWidget);
+    expect(find.text('Core themes: Time Loop'), findsOneWidget);
+    expect(
+      find.text('Tags that lowered this recommendation: Amnesia'),
+      findsOneWidget,
+    );
+    await captureReviewWidget(tester, 'surprise-result-reasons');
+    await tester.tap(find.text('Quick add to Library'));
+    await tester.pumpAndSettle();
+    expect(library.drafts.single.toJson(), {'state': 'plan_to_read'});
+    expect(find.text('Added to Library'), findsOneWidget);
+    await captureReviewWidget(tester, 'surprise-confirmed-add');
+    await tester.tap(find.text('Title 2'));
+    await tester.pumpAndSettle();
+    final detail = find.byType(SeriesDetailScreen);
+    expect(tester.widget<SeriesDetailScreen>(detail).series.id, '2');
+    Navigator.of(tester.element(detail)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Added to Library'), findsOneWidget);
+    expect(rolls, 1);
+  });
+}

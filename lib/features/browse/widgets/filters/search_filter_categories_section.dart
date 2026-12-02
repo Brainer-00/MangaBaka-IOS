@@ -11,6 +11,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
   final LocalizationService l10n;
   final List<Map<String, dynamic>> genres;
   final List<Map<String, dynamic>> tags;
+  final ({Listenable changes, bool Function() isCurrent})? scope;
 
   const SearchFilterCategoriesSection({
     super.key,
@@ -19,6 +20,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
     required this.l10n,
     required this.genres,
     required this.tags,
+    this.scope,
   });
 
   void _showFilterDialog(
@@ -36,7 +38,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return Container(
+        Widget content() => Container(
           decoration: BoxDecoration(
             color: context.colors.background,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -50,6 +52,13 @@ class SearchFilterCategoriesSection extends StatelessWidget {
             initialExcludes: excludes,
             onApply: onApply,
           ),
+        );
+        final guard = scope;
+        if (guard == null) return content();
+        return ListenableBuilder(
+          listenable: guard.changes,
+          builder: (_, _) =>
+              guard.isCurrent() ? content() : const SizedBox.shrink(),
         );
       },
     );

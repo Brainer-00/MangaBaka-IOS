@@ -12,6 +12,8 @@ import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/theme/app_theme.dart';
+import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/desktop/screens/home/desktop_home_screen.dart';
 import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
 import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
@@ -33,6 +35,7 @@ import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart'
 import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import '../../support/library_identity.dart';
+import '../../support/review_capture.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class MockProfileAuthService extends Fake implements ProfileAuthService {
@@ -375,6 +378,39 @@ void main() {
 
     // Header is uppercased by the design system; 'home' is the untranslated key.
     expect(find.text('HOME'), findsOneWidget);
+  });
+
+  testWidgets('phone Home overlays the dice without replacing its feed', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await LocalizationService().init();
+      await loadReviewFonts();
+    });
+    addTearDown(LocalizationService.resetForTesting);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final home = _ControlledHomeService()
+      ..immediateTrending = [_series('Forest Archive')]
+      ..immediateRising = [_series('Moonlit Library')];
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: reviewCaptureKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ),
+          home: HomeScreen(homeService: home),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Surprise me'), findsOneWidget);
+    expect(find.text('Forest Archive'), findsOneWidget);
+    await captureReviewWidget(tester, 'home-dice-action');
   });
 
   testWidgets('HomeScreen no longer shows the library-backed Now hero', (

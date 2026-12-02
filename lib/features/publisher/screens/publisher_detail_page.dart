@@ -23,7 +23,7 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
   final _settings = SettingsManager();
   final _seriesScroll = ScrollController();
   final _infoScroll = ScrollController();
-  late final _tabs = TabController(length: 2, vsync: this);
+  late final _tabs = MbTabController(length: 2, vsync: this);
   late final PublicStackReader? _reader;
   final _shelves = <PublisherShelf, List<Series>>{};
   final _failedShelves = <PublisherShelf>{};
@@ -34,6 +34,13 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
   bool _stackFailed = false;
   bool _stackLoading = false;
   int _seriesGeneration = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabs.reduceMotion = MediaQuery.disableAnimationsOf(context);
+  }
+
   int _stackGeneration = 0;
   int _activePreviews = 0;
   final _previewQueue = <Future<void> Function()>[];
@@ -345,16 +352,13 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                                   ),
                               ],
                             ),
-                            if (card.country != null ||
-                                card.languages.isNotEmpty)
+                            if (card.country case final country?)
                               Text(
-                                [
-                                  ?card.country,
-                                  ...card.languages.map(_languageName),
-                                ].join(' · '),
-                                maxLines: 2,
+                                country,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                            _PublisherLanguages(card.languages),
                           ],
                         ),
                       ),
@@ -363,9 +367,27 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                 ),
                 TabBar(
                   controller: _tabs,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
+                  indicator: ShapeDecoration(
+                    color: context.colors.accent,
+                    shape: const StadiumBorder(),
+                  ),
+                  labelColor: context.colors.onAccent,
+                  unselectedLabelColor: context.colors.text,
+                  dividerColor: Colors.transparent,
                   tabs: [
-                    Tab(text: _t('series')),
-                    Tab(text: _t('publisher_info')),
+                    for (final key in ['series', 'publisher_info'])
+                      Tab(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            _t(key),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 Expanded(

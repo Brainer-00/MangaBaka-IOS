@@ -302,6 +302,7 @@ class _StackEditorState extends State<_StackEditor>
     text: widget.base?.description,
   );
   final _query = TextEditingController();
+  final _queryFocus = FocusNode();
   late final StackDraft? _draft = widget.base == null
       ? null
       : StackDraft.fromDetail(widget.base!);
@@ -377,6 +378,7 @@ class _StackEditorState extends State<_StackEditor>
     _titleField.dispose();
     _description.dispose();
     _query.dispose();
+    _queryFocus.dispose();
     super.dispose();
   }
 
@@ -678,12 +680,19 @@ class _StackEditorState extends State<_StackEditor>
       label: _t('stack_search_catalogue'),
       child: TextField(
         controller: _query,
+        focusNode: _queryFocus,
         enabled: enabled,
         textInputAction: TextInputAction.search,
         onChanged: (_) => _search(),
-        decoration: detailedEditorDecoration(
-          context,
-        ).copyWith(suffixIcon: const Icon(Icons.search)),
+        onSubmitted: (_) => _queryFocus.unfocus(),
+        decoration: detailedEditorDecoration(context).copyWith(
+          suffixIcon: EditorSearchClear(
+            controller: _query,
+            focus: _queryFocus,
+            enabled: enabled,
+            onCleared: _search,
+          ),
+        ),
       ),
     ),
     Wrap(
@@ -743,35 +752,37 @@ class _StackEditorState extends State<_StackEditor>
             final series = _results[index];
             final id = int.tryParse(series.id);
             final chosen = draft.entries.any((entry) => entry.id == id);
-            return ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: _seriesThumbnail(
-                context,
-                !chosen || _showStackCovers ? series : null,
-              ),
-              title: Text(
-                _title(series),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Icon(chosen ? Icons.check : Icons.add),
-              onTap:
-                  !enabled ||
-                      chosen ||
-                      id == null ||
-                      series.state != 'active' ||
-                      draft.entries.length >= StackDraft.maxEntries
-                  ? null
-                  : () => _change(
-                      () => draft.entries.add(
-                        StackEntry(
-                          id,
-                          series: series,
-                          available: series.state == 'active',
+            return TextFieldTapRegion(
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: _seriesThumbnail(
+                  context,
+                  !chosen || _showStackCovers ? series : null,
+                ),
+                title: Text(
+                  _title(series),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Icon(chosen ? Icons.check : Icons.add),
+                onTap:
+                    !enabled ||
+                        chosen ||
+                        id == null ||
+                        series.state != 'active' ||
+                        draft.entries.length >= StackDraft.maxEntries
+                    ? null
+                    : () => _change(
+                        () => draft.entries.add(
+                          StackEntry(
+                            id,
+                            series: series,
+                            available: series.state == 'active',
+                          ),
                         ),
                       ),
-                    ),
+              ),
             );
           },
         ),

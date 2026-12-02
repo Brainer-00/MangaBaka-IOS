@@ -16,6 +16,7 @@ import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/widgets/library_notes_editor.dart';
+import 'package:mangabaka_app/features/library/widgets/library_progress_reset_dialog.dart';
 import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -150,6 +151,8 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   bool _closed = false;
   bool _reading = false;
   bool _checking = false;
+  bool _choosingStatus = false;
+  int? _confirmedStatusAuthorization;
   bool? _entryFound;
   String? _feedback;
 
@@ -359,6 +362,10 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   LibraryEntryDraft _draft() => LibraryEntryDraft(
     lease: widget.lease,
     seriesId: widget.series.id,
+    expectedState:
+        LibraryEntryDraft.resumesCompleted(_original?.state ?? '', _state)
+        ? _original?.state
+        : null,
     state: _changed(_original?.state, _state),
     priority: _numericField<num>(_Field.priority),
     startDate: _textField(_Field.startDate),
@@ -376,8 +383,56 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     note: _textField(_Field.note),
   );
 
+  Future<void> _selectStatus(String value) async {
+    if (!_editable || _choosingStatus || value == _state) return;
+    final previous = _state;
+    final chapters = _controllers[_Field.chapter]!;
+    final original = _original;
+    if (LibraryEntryDraft.resumesCompleted(original?.state ?? '', value) &&
+        !LibraryEntryDraft.resumesCompleted(original?.state ?? '', previous)) {
+      final auth = widget.auth;
+      final authorization = auth.libraryAuthorizationGeneration;
+      bool current() =>
+          _live &&
+          auth.canWriteLibrary &&
+          auth.libraryAuthorizationGeneration == authorization &&
+          identical(_original, original);
+      setState(() => _choosingStatus = true);
+      ProgressResetChoice? choice;
+      try {
+        choice = await confirmLibraryProgressReset(
+          context,
+          state: value,
+          chapter: _number(chapters.text.trim()),
+          auth: auth,
+          isCurrent: current,
+        );
+      } finally {
+        if (mounted) setState(() => _choosingStatus = false);
+      }
+      if (!current() || choice == null || _state != previous) return;
+      _confirmedStatusAuthorization = authorization;
+      if (choice == ProgressResetChoice.reset) chapters.text = '0';
+    } else if (value == 'completed') {
+      final chapter = LibraryEntryDraft.completionChapter(
+        original?.series.totalChapters.isNotEmpty == true
+            ? original!.series.totalChapters
+            : widget.series.totalChapters,
+      );
+      if (chapter != null) chapters.text = '$chapter';
+    }
+    setState(() => _state = value);
+  }
+
   Future<void> _save() async {
-    if (!_editable) return;
+    if (!_editable || _choosingStatus) return;
+    if (LibraryEntryDraft.resumesCompleted(_original?.state ?? '', _state) &&
+        (!widget.auth.canWriteLibrary ||
+            _confirmedStatusAuthorization !=
+                widget.auth.libraryAuthorizationGeneration)) {
+      _rejected('library_editor_auth_retry');
+      return;
+    }
     final invalid = _form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
       unawaited(
@@ -424,6 +479,8 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
       if (!_live) return;
       if (create && error.statusCode == 409) {
         setState(() => _phase = _Phase.conflict);
+      } else if (error.code == 'LIBRARY_STATE_CHANGED') {
+        _rejected('library_progress_state_changed');
       } else if (!create && error.statusCode == 404) {
         setState(() => _phase = _Phase.missing);
       } else if ((error.statusCode >= 400 && error.statusCode < 500) ||
@@ -752,9 +809,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
                 label: _t('status'),
                 child: LibraryStatusDropdown(
                   value: _state,
-                  onChanged: enabled
-                      ? (value) => setState(() => _state = value)
-                      : null,
+                  onChanged: enabled && !_choosingStatus ? _selectStatus : null,
                 ),
               ),
               _input(_Field.priority, helper: '10–30'),

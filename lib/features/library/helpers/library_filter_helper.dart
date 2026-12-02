@@ -69,6 +69,10 @@ class LibraryFilterHelper {
       if (!matchesRating) return false;
 
       if (f != null) {
+        final rating = entry.series.contentRating.toLowerCase();
+        if ((f.contentRating.isNotEmpty && !f.contentRating.contains(rating)) ||
+            f.contentRatingNot.contains(rating))
+          return false;
         // 3. Series Type
         if (typeLower.isNotEmpty &&
             !typeLower.contains(entry.series.type.toLowerCase())) {
@@ -161,10 +165,32 @@ class LibraryFilterHelper {
     }).toList();
 
     // 8. Sorting
-    if (filters?.sortBy != null && filters!.sortBy!.isNotEmpty) {
-      final sortBy = filters!.sortBy!;
+    {
+      final sortBy = f?.sortBy ?? '';
       if (sortBy == 'random') {
         filtered.shuffle();
+      } else if (sortBy.isEmpty ||
+          sortBy == 'updated_at' ||
+          sortBy == 'created_at') {
+        final useUpdated = sortBy != 'created_at';
+        final timestamps = {
+          for (final entry in filtered)
+            entry:
+                (useUpdated ? _entryTimestamp(entry.updatedAt) : null) ??
+                _entryTimestamp(entry.createdAt),
+        };
+        filtered.sort((a, b) {
+          final left = timestamps[a];
+          final right = timestamps[b];
+          final byRecency = left == null
+              ? (right == null ? 0 : 1)
+              : right == null
+              ? -1
+              : right.compareTo(left);
+          return byRecency == 0
+              ? a.series.id.compareTo(b.series.id)
+              : byRecency;
+        });
       } else {
         filtered.sort((a, b) {
           switch (sortBy) {
@@ -186,10 +212,6 @@ class LibraryFilterHelper {
               return ra.compareTo(rb);
             case 'last_updated':
               return b.series.lastUpdated.compareTo(a.series.lastUpdated);
-            case 'created_at':
-              return (b.createdAt ?? '').compareTo(a.createdAt ?? '');
-            case 'updated_at':
-              return (b.updatedAt ?? '').compareTo(a.updatedAt ?? '');
             case 'chapters_desc':
               final ca = int.tryParse(a.series.totalChapters) ?? 0;
               final cb = int.tryParse(b.series.totalChapters) ?? 0;
@@ -271,3 +293,18 @@ class LibraryFilterResult {
 
 String _publicationStatus(String status) =>
     status.toLowerCase() == 'ongoing' ? 'releasing' : status.toLowerCase();
+
+final _timestampPattern = RegExp(
+  r'^\d{4}-\d{2}-\d{2}(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d'
+  r'(?::[0-5]\d(?:[.,]\d+)?)?(?:[Zz]|[+-](?:0\d|1[0-4]):?[0-5]\d)?)?$',
+);
+
+DateTime? _entryTimestamp(String? raw) {
+  final value = raw?.trim();
+  if (value == null || !_timestampPattern.hasMatch(value)) return null;
+  final calendarDate = value.substring(0, 10);
+  final parsedDay = DateTime.tryParse('${calendarDate}T00:00:00Z');
+  if (parsedDay?.toIso8601String().substring(0, 10) != calendarDate)
+    return null;
+  return value.length == 10 ? parsedDay : DateTime.tryParse(value);
+}

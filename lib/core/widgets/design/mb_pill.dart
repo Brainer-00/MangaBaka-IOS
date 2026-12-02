@@ -46,7 +46,7 @@ class MbPill extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: AnimatedContainer(
-        duration: AppMotion.fast,
+        duration: AppMotion.durationOf(context, AppMotion.fast),
         curve: AppMotion.emphasized,
         decoration: BoxDecoration(
           color: fill,
@@ -62,7 +62,7 @@ class MbPill extends StatelessWidget {
                 const SizedBox(width: 7),
               ],
               AnimatedDefaultTextStyle(
-                duration: AppMotion.fast,
+                duration: AppMotion.durationOf(context, AppMotion.fast),
                 curve: AppMotion.emphasized,
                 style: AppTypography.display(color: fg, fontSize: 13),
                 child: Text(label.toUpperCase()),

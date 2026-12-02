@@ -37,7 +37,8 @@ enum PublisherShelf {
     popular => 'Most popular series from this publisher.',
     highestRated => 'Series with the highest community scores.',
     trending => 'Series gaining attention over the past 7 days.',
-    hiddenGems => 'Lesser-known series selected by MangaBaka.',
+    hiddenGems =>
+      'Their well-scored series that relatively few people have found',
   };
 }
 

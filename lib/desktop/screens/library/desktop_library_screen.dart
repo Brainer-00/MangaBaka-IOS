@@ -12,7 +12,6 @@ import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:mangabaka_app/core/utils/number_utils.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/shell/desktop_shell.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_filter_panel.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_sign_in_prompt.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
@@ -27,7 +26,9 @@ import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/widgets/library_collections_panel.dart';
 import 'package:mangabaka_app/features/library/widgets/library_grid_list.dart';
 import 'package:mangabaka_app/features/library/widgets/library_search_bar.dart';
+import 'package:mangabaka_app/features/library/widgets/library_quick_filters.dart';
 import 'package:mangabaka_app/features/library/widgets/library_status_banners.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
@@ -269,16 +270,11 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DesktopSidePanel(
-              child: DesktopFilterPanel(
-                filters: _filters,
-                onChanged: _setFilters,
-                tagsByName: true,
-                header: _StatusList(
-                  selected: _status,
-                  counts: counts,
-                  total: total,
-                  onSelected: (key) => setState(() => _status = key),
-                ),
+              child: _StatusList(
+                selected: _status,
+                counts: counts,
+                total: total,
+                onSelected: (key) => setState(() => _status = key),
               ),
             ),
             Expanded(child: _main(l10n, helper, total)),
@@ -408,11 +404,6 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                   mainAxisSize: MainAxisSize.min,
                   spacing: 10,
                   children: [
-                    DesktopSortMenu(
-                      filters: _filters,
-                      onChanged: _setFilters,
-                      library: true,
-                    ),
                     const DesktopListStyleToggle(
                       scope: DesktopListScope.library,
                     ),
@@ -420,6 +411,15 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                 ),
               ),
             ),
+            if (_session.lease case final lease?)
+              LibraryQuickFilters(
+                filters: _filters,
+                entries: _entries ?? const [],
+                auth: getIt<ProfileAuthService>(),
+                padding: DesktopTokens.pagePadding,
+                onChanged: _setFilters,
+                isCurrent: () => mounted && identical(lease, _session.lease),
+              ),
             Expanded(
               child: FloatingSearchViewport(
                 controller: _search,
@@ -434,7 +434,6 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                       entriesStream: _session.entriesStream,
                       onChanged: _setQuery,
                       onResultSelected: _onResultSelected,
-                      initialFilters: _filters,
                       showFilterButton: false,
                     ),
                   ),

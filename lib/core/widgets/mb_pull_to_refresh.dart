@@ -183,7 +183,7 @@ class _MbPullToRefreshState extends State<MbPullToRefresh>
                       builder: (context, limits) {
                         final height = math.min(
                           math.min(96.0, limits.maxHeight - 8),
-                          limits.maxWidth / _RefreshSprite.aspectRatio,
+                          limits.maxWidth / ErenSprite.aspectRatio,
                         );
                         if (height <= 0) return const SizedBox.shrink();
                         return Align(
@@ -204,9 +204,9 @@ class _MbPullToRefreshState extends State<MbPullToRefresh>
                                       ).refreshIndicatorSemanticLabel
                                     : null,
                                 child: SizedBox(
-                                  width: height * _RefreshSprite.aspectRatio,
+                                  width: height * ErenSprite.aspectRatio,
                                   height: height,
-                                  child: _RefreshSprite(
+                                  child: ErenSprite(
                                     animate: _refreshing && !_reduceMotion,
                                   ),
                                 ),
@@ -226,8 +226,9 @@ class _MbPullToRefreshState extends State<MbPullToRefresh>
   }
 }
 
-class _RefreshSprite extends StatefulWidget {
-  const _RefreshSprite({required this.animate});
+/// Shares the exact refresh artwork and image-cache key with initial loaders.
+class ErenSprite extends StatefulWidget {
+  const ErenSprite({super.key, required this.animate, this.artworkKey});
 
   static const _asset = ExactAssetImage(
     'assets/branding/eirenyu/runtime/eren_refresh.webp',
@@ -250,12 +251,13 @@ class _RefreshSprite extends StatefulWidget {
   );
 
   final bool animate;
+  final Key? artworkKey;
 
   @override
-  State<_RefreshSprite> createState() => _RefreshSpriteState();
+  State<ErenSprite> createState() => ErenSpriteState();
 }
 
-class _RefreshSpriteState extends State<_RefreshSprite>
+class ErenSpriteState extends State<ErenSprite>
     with SingleTickerProviderStateMixin {
   final _frame = ValueNotifier(0);
   ImageInfo? _image;
@@ -276,7 +278,7 @@ class _RefreshSpriteState extends State<_RefreshSprite>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final next = _RefreshSprite._asset.resolve(
+    final next = ErenSprite._asset.resolve(
       createLocalImageConfiguration(context),
     );
     if (_stream?.key == next.key) return;
@@ -285,16 +287,16 @@ class _RefreshSpriteState extends State<_RefreshSprite>
   }
 
   @override
-  void didUpdateWidget(_RefreshSprite oldWidget) {
+  void didUpdateWidget(ErenSprite oldWidget) {
     super.didUpdateWidget(oldWidget);
     _updateTicker();
   }
 
   void _onImage(ImageInfo image, bool synchronous) {
-    if (image.image.width != _RefreshSprite._width * _RefreshSprite._columns ||
+    if (image.image.width != ErenSprite._width * ErenSprite._columns ||
         image.image.height !=
-            _RefreshSprite._height *
-                (_RefreshSprite._frameCount ~/ _RefreshSprite._columns)) {
+            ErenSprite._height *
+                (ErenSprite._frameCount ~/ ErenSprite._columns)) {
       image.dispose();
       _onError(StateError('Invalid refresh atlas dimensions'), null);
       return;
@@ -327,8 +329,8 @@ class _RefreshSpriteState extends State<_RefreshSprite>
 
   void _onTick(Duration elapsed) {
     _frame.value =
-        (elapsed.inMilliseconds ~/ _RefreshSprite._frameTime.inMilliseconds) %
-        _RefreshSprite._frameCount;
+        (elapsed.inMilliseconds ~/ ErenSprite._frameTime.inMilliseconds) %
+        ErenSprite._frameCount;
   }
 
   @override
@@ -349,7 +351,7 @@ class _RefreshSpriteState extends State<_RefreshSprite>
     }
     return RepaintBoundary(
       child: CustomPaint(
-        key: const ValueKey('mb-refresh-artwork'),
+        key: widget.artworkKey ?? const ValueKey('mb-refresh-artwork'),
         painter: _RefreshPainter(image.image, _frame),
       ),
     );
@@ -366,7 +368,7 @@ class _RefreshPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) => canvas.drawImageRect(
     image,
-    _RefreshSprite._frames[frame.value],
+    ErenSprite._frames[frame.value],
     Offset.zero & size,
     _paint,
   );

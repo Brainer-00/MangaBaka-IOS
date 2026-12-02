@@ -12,7 +12,6 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/home/screens/home_screen.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
@@ -358,7 +357,7 @@ void main() {
   });
 
   testWidgets(
-    'floating search moves above the keyboard and clearing keeps the selected format',
+    'recommendations keeps scroll-to-top and filters without search',
     (tester) async {
       final requests = <Uri>[];
       final service = HomeService(
@@ -376,158 +375,36 @@ void main() {
       tester.view.physicalSize = const Size(320, 735);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetViewInsets);
-      tester.view.padding = const FakeViewPadding(right: 16, bottom: 28);
-      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(
         MaterialApp(home: RecommendationsScreen(service: service)),
       );
       await tester.pumpAndSettle();
-
-      final action = find.byType(FloatingSearchAction);
-      expect(find.byType(TextField), findsNothing);
-      expect(tester.getSize(action), const Size.square(60));
-      final original = tester.getBottomRight(action);
-      expect(original.dx, lessThanOrEqualTo(320 - 16));
-      expect(original.dy, lessThan(735 - 28));
-      final topAction = find.byType(ScrollToTopAction);
-      expect(topAction, findsNothing);
-      await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
-      await tester.pumpAndSettle();
-      expect(tester.getBottomRight(action), original);
-      expect(tester.getSize(topAction), const Size.square(48));
-      expect(tester.getCenter(topAction).dx, closeTo((320 - 16) / 2, 0.01));
-      expect(find.byTooltip('scroll_to_top'), findsOneWidget);
-      final arrow = find.descendant(
-        of: topAction,
-        matching: find.byType(IconButton),
-      );
-      final semantics = tester.ensureSemantics();
-      try {
-        await tester.pump();
-        expect(
-          tester.getSemantics(arrow).getSemanticsData().tooltip,
-          'scroll_to_top',
-        );
-      } finally {
-        semantics.dispose();
-      }
-      expect(
-        tester.widget<IconButton>(arrow).style?.backgroundColor?.resolve({}),
-        Colors.transparent,
-      );
-      expect(
-        tester.getRect(topAction).overlaps(tester.getRect(action)),
-        isFalse,
-      );
-      await tester.tap(topAction);
-      await tester.pumpAndSettle();
-      expect(topAction, findsNothing);
+      expect(find.byType(FloatingSearchAction), findsNothing);
+      expect(find.byType(EditableText), findsNothing);
       final results = tester.widget<BrowseResultsList>(
         find.byType(BrowseResultsList),
       );
-      expect(
-        results.scrollController.offset,
-        results.scrollController.position.minScrollExtent,
-      );
-
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await tester.pump();
       results.scrollController.jumpTo(
         results.scrollController.position.maxScrollExtent,
       );
       await tester.pumpAndSettle();
-      final finalCard = find.byWidgetPredicate(
-        (widget) => widget is EntryListItem && widget.series.id == '22',
-      );
-      expect(finalCard, findsOneWidget);
-      expect(
-        tester.getBottomLeft(finalCard).dy,
-        lessThan(tester.getTopLeft(topAction).dy),
-      );
-      expect(
-        tester.getBottomLeft(finalCard).dy,
-        lessThan(tester.getTopLeft(action).dy),
-      );
-      await tester.tap(topAction);
+      final arrow = find.byType(ScrollToTopAction);
+      expect(tester.getSize(arrow), const Size.square(48));
+      expect(tester.getCenter(arrow).dx, closeTo(160, .01));
+      await tester.tap(arrow);
+      await tester.pumpAndSettle();
       expect(results.scrollController.offset, 0);
-      await tester.pumpAndSettle();
-
       await tester.ensureVisible(find.text('filter_format'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('filter_format'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('type_manga').last);
       await tester.pumpAndSettle();
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isTrue,
+      final filtered = requests.lastWhere(
+        (uri) => uri.path.endsWith('/recommendations'),
       );
-      expect(tester.testTextInput.isVisible, isTrue);
-      expect(
-        find.descendant(of: action, matching: find.byIcon(Icons.close_rounded)),
-        findsOneWidget,
-      );
-      tester.view.viewInsets = const FakeViewPadding(bottom: 275);
-      await tester.pumpAndSettle();
-      expect(tester.getBottomRight(action).dy, lessThan(735 - 275));
-      results.scrollController.jumpTo(100);
-      await tester.pumpAndSettle();
-      expect(topAction, findsNothing);
-      await tester.enterText(find.byType(TextField), 'title');
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      expect(
-        requests.where((uri) => uri.queryParameters['q'] == 'title'),
-        hasLength(1),
-      );
-      final resultScroll = find.descendant(
-        of: find.byType(BrowseResultsList),
-        matching: find.byType(Scrollable),
-      );
-      await tester.drag(resultScroll.first, const Offset(0, -200));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'title',
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isFalse,
-      );
-      expect(tester.widget<FloatingSearchAction>(action).active, isTrue);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
-      expect(
-        find.descendant(
-          of: action,
-          matching: find.byIcon(Icons.search_rounded),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        requests
-            .lastWhere((uri) => uri.path.endsWith('/recommendations'))
-            .queryParameters['type'],
-        'manga',
-      );
-      tester.view.resetViewInsets();
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '   ');
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      await tester.drag(resultScroll.first, const Offset(0, -200));
-      await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
-      expect(tester.widget<FloatingSearchAction>(action).active, isFalse);
+      expect(filtered.queryParameters['type'], 'manga');
+      expect(filtered.queryParameters, isNot(contains('q')));
+      expect(find.byType(EditableText), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -842,7 +719,7 @@ void main() {
     },
   );
 
-  for (final change in ['query', 'sort', 'filter', 'account']) {
+  for (final change in ['sort', 'filter', 'account']) {
     testWidgets('$change stops an obsolete recommendation traversal', (
       tester,
     ) async {
@@ -883,11 +760,6 @@ void main() {
 
       replacement = true;
       switch (change) {
-        case 'query':
-          await tester.tap(find.byType(FloatingSearchAction));
-          await tester.pumpAndSettle();
-          await tester.enterText(find.byType(TextField), 'new query');
-          await tester.pump(const Duration(milliseconds: 400));
         case 'sort':
           await tester.tap(
             find.descendant(

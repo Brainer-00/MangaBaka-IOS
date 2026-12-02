@@ -21,6 +21,7 @@ Future<void> _editList(
   AccountLibraryList? list,
 }) async {
   if (!catalog.canWrite) return;
+  FocusScope.of(context).unfocus();
   final result = await showModalBottomSheet<CollectionWriteOutcome>(
     context: context,
     useSafeArea: true,
@@ -45,6 +46,7 @@ Future<void> _addTitles(
   LibraryCollection collection,
 ) async {
   if (!catalog.canWrite || !collection.hasCurrentMembers) return;
+  FocusScope.of(context).unfocus();
   final result = await showModalBottomSheet<CollectionMembershipResult>(
     context: context,
     useSafeArea: true,
@@ -341,6 +343,9 @@ class _ListEditorState extends State<_ListEditor>
                               child: TextFormField(
                                 controller: _name,
                                 enabled: editable,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) =>
+                                    FocusScope.of(context).unfocus(),
                                 validator: _validate,
                                 decoration: detailedEditorDecoration(context),
                               ),
@@ -459,6 +464,7 @@ class _AddTitlesState extends State<_AddTitles>
   late final Stream<List<LibraryEntry>> _entries;
   final _selected = <String>{};
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   bool _submitting = false;
   List<LibraryEntry> _eligible = const [];
 
@@ -475,6 +481,7 @@ class _AddTitlesState extends State<_AddTitles>
     _catalog.removeListener(_invalidateSelection);
     SettingsManager().removeListener(_pruneSelection);
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -608,10 +615,11 @@ class _AddTitlesState extends State<_AddTitles>
             _contentVisible(entry))
           entry,
     ];
-    _eligible = eligible
+    _eligible = eligible;
+    final matches = eligible
         .where((entry) => _matches(entry, _search.text.trim().toLowerCase()))
         .toList();
-    final selection = _eligible
+    final selection = eligible
         .map((entry) => entry.series.id)
         .toSet()
         .intersection(_selected);
@@ -634,7 +642,8 @@ class _AddTitlesState extends State<_AddTitles>
                 _CollectionSearch(
                   label: _t('collection_search_library'),
                   controller: _search,
-                  onChanged: (_) => setState(_selected.clear),
+                  focus: _searchFocus,
+                  onChanged: (_) => setState(() {}),
                 ),
                 Wrap(
                   spacing: 6,
@@ -675,7 +684,7 @@ class _AddTitlesState extends State<_AddTitles>
           const SliverToBoxAdapter(
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (_eligible.isEmpty)
+        else if (matches.isEmpty)
           SliverToBoxAdapter(
             child: _CollectionMessage(
               _t(
@@ -687,38 +696,40 @@ class _AddTitlesState extends State<_AddTitles>
           )
         else
           SliverList.builder(
-            itemCount: _eligible.length,
+            itemCount: matches.length,
             itemBuilder: (context, index) {
-              final item = _eligible[index];
-              return CheckboxListTile(
+              final item = matches[index];
+              return TextFieldTapRegion(
                 key: ValueKey(item.series.id),
-                contentPadding: const EdgeInsetsDirectional.fromSTEB(
-                  20,
-                  4,
-                  20,
-                  4,
-                ),
-                secondary: ExcludeSemantics(
-                  child: MbCover(
-                    url: item.series.coverUrl,
-                    width: 38,
-                    radius: 6,
-                    contentRating: item.series.contentRating,
+                child: CheckboxListTile(
+                  contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                    20,
+                    4,
+                    20,
+                    4,
                   ),
+                  secondary: ExcludeSemantics(
+                    child: MbCover(
+                      url: item.series.coverUrl,
+                      width: 38,
+                      radius: 6,
+                      contentRating: item.series.contentRating,
+                    ),
+                  ),
+                  title: Text(_title(item.series)),
+                  value: selection.contains(item.series.id),
+                  activeColor: context.colors.accent,
+                  checkColor: context.colors.onAccent,
+                  onChanged: enabled
+                      ? (value) => setState(() {
+                          if (value == true) {
+                            _selected.add(item.series.id);
+                          } else {
+                            _selected.remove(item.series.id);
+                          }
+                        })
+                      : null,
                 ),
-                title: Text(_title(item.series)),
-                value: selection.contains(item.series.id),
-                activeColor: context.colors.accent,
-                checkColor: context.colors.onAccent,
-                onChanged: enabled
-                    ? (value) => setState(() {
-                        if (value == true) {
-                          _selected.add(item.series.id);
-                        } else {
-                          _selected.remove(item.series.id);
-                        }
-                      })
-                    : null,
               );
             },
           ),

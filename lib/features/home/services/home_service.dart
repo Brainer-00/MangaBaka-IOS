@@ -9,6 +9,7 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/home/models/for_you_readiness.dart';
+import 'package:mangabaka_app/features/home/models/recommendation_reason.dart';
 import 'package:mangabaka_app/features/home/models/top_genre_rail.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -190,6 +191,9 @@ class HomeService {
     required int page,
     bool refresh = false,
     bool Function()? isCurrent,
+    List<int> excludeIds = const [],
+    int limit = recommendationPageSize,
+    bool includeReasons = false,
   }) async {
     final owner = recommendationOwner;
     if (owner != _recommendationOwner) {
@@ -200,6 +204,7 @@ class HomeService {
     if (page < 1 || page > recommendationPageLimit) {
       throw RangeError.range(page, 1, recommendationPageLimit);
     }
+    RangeError.checkValueInInterval(limit, 1, recommendationPageSize);
 
     final allowed = filters.allowedContent(
       SettingsManager().contentPreferences,
@@ -207,17 +212,21 @@ class HomeService {
     if (allowed.isEmpty) {
       return const RecommendationPage(items: [], count: 0);
     }
-    final uri =
-        ApiClient.uri('${AppConstants.baseApiUrl}/my/series/recommendations', {
-          ...filters.toMap(hideUnratedWhenSorting: false),
-          'content_rating': allowed.toList(growable: false),
-          if (query.isNotEmpty) 'q': query,
-          'limit': recommendationPageSize,
-          'page': page,
-        });
+    final uri = ApiClient.uri(
+      '${AppConstants.baseApiUrl}/my/series/recommendations',
+      {
+        ...filters.toMap(hideUnratedWhenSorting: false),
+        'content_rating': allowed.toList(growable: false),
+        if (query.isNotEmpty) 'q': query,
+        'limit': limit,
+        'page': page,
+        if (excludeIds.isNotEmpty) 'exclude_ids': excludeIds.take(100).toList(),
+      },
+    );
     if (refresh && page == 1) _recommendationPages.clear();
     final cached = _recommendationPages[uri];
-    if (!refresh &&
+    if (!includeReasons &&
+        !refresh &&
         cached != null &&
         DateTime.now().difference(cached.$1) < _cacheLifetime) {
       return cached.$2;
@@ -229,14 +238,33 @@ class HomeService {
       operation: 'fetch recommendations page',
       isCurrent: () =>
           owner == recommendationOwner && (isCurrent?.call() ?? true),
-      parse: (json) => RecommendationPage.fromJson(json, requestedPage: page),
+      parse: (json) => RecommendationPage.fromJson(
+        json,
+        requestedPage: page,
+        requestedLimit: limit,
+        includeReasons: includeReasons,
+      ),
     );
     if (raw == null ||
         owner != recommendationOwner ||
         isCurrent?.call() == false) {
       return null;
     }
-    final items = await _hydrateRecommendations(raw.items, allowed);
+    if (includeReasons && raw.coldStart) return raw;
+    final hydrated = await _hydrateRecommendations(
+      raw.items,
+      allowed,
+      requireSuccessfulFetch: includeReasons,
+      isCurrent: isCurrent,
+    );
+    final items = includeReasons
+        ? hydrated
+              .where(
+                (series) =>
+                    series.state != 'merged' && series.state != 'deleted',
+              )
+              .toList()
+        : hydrated;
     if (owner != recommendationOwner || isCurrent?.call() == false) return null;
     final result = RecommendationPage(
       items: items,
@@ -245,10 +273,16 @@ class HomeService {
       nextPage: raw.nextPage,
       coldStart: raw.coldStart,
       profileStale: raw.profileStale,
-      incomplete: raw.incomplete || items.length != raw.items.length,
+      // Surprise Me uses strict hydration above. A successful read has
+      // already accounted for each distinct ID, including verified omissions
+      // and policy exclusions. Expanded browsing still tracks raw row loss.
+      incomplete:
+          raw.incomplete ||
+          (!includeReasons && items.length != raw.items.length),
       rawSize: raw.items.length,
+      reasons: raw.reasons,
     );
-    if (!result.incomplete) {
+    if (!includeReasons && !result.incomplete) {
       if (_recommendationPages.length >= recommendationPageLimit) {
         _recommendationPages.remove(_recommendationPages.keys.first);
       }
@@ -256,6 +290,17 @@ class HomeService {
     }
     return result;
   }
+
+  /// Verifies content policy for the private seed references before displaying
+  /// a title. The existing catalogue cache and batch endpoint do the lookup.
+  Future<List<Series>> resolveRecommendationSeeds(
+    Iterable<String> ids, {
+    required bool Function() isCurrent,
+  }) => _hydrateRecommendations(
+    ids.take(2).map(Series.catalogueReference).toList(),
+    ContentRatingFilter.allowed(SettingsManager().contentPreferences),
+    isCurrent: isCurrent,
+  );
 
   Future<List<Series>> _hydrateRecommendations(
     List<Series> items,
@@ -755,11 +800,14 @@ class RecommendationPage {
     this.profileStale = false,
     this.incomplete = false,
     this.rawSize = 0,
+    this.reasons = const {},
   });
 
   factory RecommendationPage.fromJson(
     dynamic json, {
     required int requestedPage,
+    int requestedLimit = HomeService.recommendationPageSize,
+    bool includeReasons = false,
   }) {
     if (json is! Map ||
         json['results'] is! List ||
@@ -775,16 +823,36 @@ class RecommendationPage {
     if (count is! int ||
         count < 0 ||
         pagination['page'] != requestedPage ||
-        pagination['limit'] != HomeService.recommendationPageSize ||
+        pagination['limit'] != requestedLimit ||
         !pagination.containsKey('next') ||
         (next != null && next is! String) ||
-        raw.length > HomeService.recommendationPageSize ||
+        raw.length > requestedLimit ||
         raw.any(
-          (item) => item is! Map || item['id'] is! int || item['id'] <= 0,
+          (item) =>
+              item is! Map ||
+              item['id'] is! int ||
+              item['id'] <= 0 ||
+              (includeReasons && item['id'] > 2147483647),
         )) {
       throw const FormatException('Invalid recommendation pagination');
     }
-    final following = _nextNumberedPage(next as String?, requestedPage);
+    final following = _nextNumberedPage(
+      next as String?,
+      requestedPage,
+      sequential: includeReasons,
+    );
+    final rows = raw.cast<Map>();
+    final reasons = <String, RecommendationReason>{};
+    if (includeReasons) {
+      final seen = <int>{};
+      for (final item in rows) {
+        final id = item['id'] as int;
+        if (!seen.add(id)) continue;
+        if (item['reason'] case final Map reason) {
+          reasons['$id'] = RecommendationReason.fromJson(reason);
+        }
+      }
+    }
     return RecommendationPage(
       items: raw
           .map(
@@ -800,6 +868,7 @@ class RecommendationPage {
       coldStart: json['cold_start'] as bool,
       profileStale: json['profile_stale'] as bool,
       rawSize: raw.length,
+      reasons: reasons,
     );
   }
 
@@ -811,12 +880,17 @@ class RecommendationPage {
   final bool profileStale;
   final bool incomplete;
   final int rawSize;
+  final Map<String, RecommendationReason> reasons;
 }
 
 // Use only the page number. A link never controls the API origin, credentials
 // or the query/filter context of the next request.
-int? _nextNumberedPage(String? link, int page) {
+int? _nextNumberedPage(String? link, int page, {bool sequential = false}) {
   final uri = link == null ? null : Uri.tryParse(link);
   final next = int.tryParse(uri?.queryParameters['page'] ?? '');
+  if (sequential &&
+      (uri?.queryParametersAll['page']?.length != 1 || next != page + 1)) {
+    return null;
+  }
   return next != null && next > page ? next : null;
 }

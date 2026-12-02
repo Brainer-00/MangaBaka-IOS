@@ -142,7 +142,15 @@ extension LibraryBulkInsert on LibraryCrudMixin {
               '${LibraryConstants.baseUrl}/batch?insert_only=true',
             ),
             body: [
-              for (final id in series.keys) {...fields, 'series_id': id},
+              for (final entry in series.entries)
+                {
+                  ...fields,
+                  'series_id': entry.key,
+                  if (template.state.value == 'completed')
+                    'progress_chapter': ?LibraryEntryDraft.completionChapter(
+                      entry.value.totalChapters,
+                    ),
+                },
             ],
             beforeSend: () {
               requireAccess();

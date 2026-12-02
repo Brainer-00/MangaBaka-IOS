@@ -12,6 +12,7 @@ import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
 import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
 import 'package:mangabaka_app/features/home/screens/recommendations_screen.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
+import 'package:mangabaka_app/features/home/widgets/surprise_me.dart';
 import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
@@ -143,115 +144,124 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 4),
             ],
           ),
-          body: ScrollToTopViewport(
-            controller: _scroll,
-            child: MbPullToRefresh(
-              onRefresh: _home.refresh,
-              child: WidgetUtils.responsiveConstraint(
-                ListView(
-                  key: const PageStorageKey('home-feed'),
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(
-                    top: 8,
-                    bottom: ScrollToTopViewport.clearance,
-                  ),
-                  children: [
-                    if (_home.manualRefreshDeferred)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(l10n.translate('home_refresh_pending')),
-                      ),
-                    if (initial)
-                      const _HomeInitialShell(
-                        key: ValueKey('home-initial-shell'),
-                      )
-                    else
-                      Column(
-                        key: const ValueKey('home-established-content'),
-                        children: [
-                          if (_home.showForYou)
-                            _rail(
-                              l10n.translate('recommendations_for_you'),
-                              _home.forYou,
-                              key: const ValueKey('home-for-you-rail'),
-                              items: _home.preview,
-                              showWhenEmpty: true,
-                              onViewAll: () => Navigator.of(context).push(
-                                AppTransitions.slideUp(
-                                  RecommendationsScreen(
-                                    service: _home.service,
-                                    preview: _home.preview,
-                                    previewOwner: _home.owner,
+          body: SurpriseMeViewport(
+            service: _home.service,
+            child: ScrollToTopViewport(
+              controller: _scroll,
+              child: MbPullToRefresh(
+                onRefresh: _home.refresh,
+                child: WidgetUtils.responsiveConstraint(
+                  ListView(
+                    key: const PageStorageKey('home-feed'),
+                    controller: _scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(
+                      top: 8,
+                      bottom: ScrollToTopViewport.clearance,
+                    ),
+                    children: [
+                      if (_home.manualRefreshDeferred)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(l10n.translate('home_refresh_pending')),
+                        ),
+                      if (initial)
+                        const _HomeInitialShell(
+                          key: ValueKey('home-initial-shell'),
+                        )
+                      else
+                        Column(
+                          key: const ValueKey('home-established-content'),
+                          children: [
+                            if (_home.showForYou)
+                              _rail(
+                                l10n.translate('recommendations_for_you'),
+                                _home.forYou,
+                                key: const ValueKey('home-for-you-rail'),
+                                items: _home.preview,
+                                showWhenEmpty: true,
+                                onViewAll: () => Navigator.of(context).push(
+                                  AppTransitions.slideUp(
+                                    RecommendationsScreen(
+                                      service: _home.service,
+                                      preview: _home.preview,
+                                      previewOwner: _home.owner,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          if (_home.publisherDiscovery case final discovery?)
-                            PublisherHomeRail(
-                              key: const ValueKey('home-publishers-rail'),
-                              service: discovery,
-                              items: _home.publishers.value ?? const [],
-                              loading: _home.publishers.loading,
-                              failed: _home.publishers.failed,
-                              onRetry: _home.retryPublishers,
-                            ),
-                          if (_home.selection.isNotEmpty) ...[
-                            TopInHeader(home: _home),
-                            for (final genre in _home.selection)
-                              _rail(
-                                genre.name,
-                                _home.genre(genre.tagId),
-                                key: ValueKey('home-top-genre-${genre.tagId}'),
-                                showWhenEmpty: true,
-                                onViewAll: () =>
-                                    _open(HomeDiscovery.topIn, category: genre),
+                            if (_home.publisherDiscovery case final discovery?)
+                              PublisherHomeRail(
+                                key: const ValueKey('home-publishers-rail'),
+                                service: discovery,
+                                items: _home.publishers.value ?? const [],
+                                loading: _home.publishers.loading,
+                                failed: _home.publishers.failed,
+                                onRetry: _home.retryPublishers,
                               ),
+                            if (_home.selection.isNotEmpty) ...[
+                              TopInHeader(home: _home),
+                              for (final genre in _home.selection)
+                                _rail(
+                                  genre.name,
+                                  _home.genre(genre.tagId),
+                                  key: ValueKey(
+                                    'home-top-genre-${genre.tagId}',
+                                  ),
+                                  showWhenEmpty: true,
+                                  onViewAll: () => _open(
+                                    HomeDiscovery.topIn,
+                                    category: genre,
+                                  ),
+                                ),
+                            ],
+                            HomeTrendingSection(
+                              series: _home.items(_home.trending),
+                              loading:
+                                  _home.trending.loading &&
+                                  _home.items(_home.trending).isEmpty,
+                              failed: _home.trending.failed,
+                              selectedType: _home.trendingType,
+                              window: _home.trendingWindow,
+                              onTypeChanged: (type) => _home.selectTrending(
+                                type,
+                                _home.trendingWindow,
+                              ),
+                              onWindowChanged: (days) => _home.selectTrending(
+                                _home.trendingType,
+                                days,
+                              ),
+                              onViewAll: () => _open(HomeDiscovery.trending),
+                            ),
+                            if (_home.publicStacks case final reader?)
+                              PublicStackRail(
+                                reader: reader,
+                                items: _home.stackItems,
+                                loading: _home.stacks.loading,
+                                failed: _home.stacks.failed,
+                                trustedCovers: _home.stackCoversCurrent,
+                              ),
+                            _rail(
+                              l10n.translate('rising_in_libraries'),
+                              _home.rising,
+                              subtitle: risingSubtitle(_home.risingWindow),
+                              showWhenEmpty: true,
+                              onViewAll: () => _open(HomeDiscovery.rising),
+                            ),
+                            _rail(
+                              l10n.translate('hidden_gems'),
+                              _home.hiddenGems,
+                            ),
+                            _rail(
+                              l10n.translate('new_releases'),
+                              _home.newReleases,
+                              showWhenEmpty: true,
+                              onViewAll: () => _open(HomeDiscovery.newReleases),
+                            ),
                           ],
-                          HomeTrendingSection(
-                            series: _home.items(_home.trending),
-                            loading:
-                                _home.trending.loading &&
-                                _home.items(_home.trending).isEmpty,
-                            failed: _home.trending.failed,
-                            selectedType: _home.trendingType,
-                            window: _home.trendingWindow,
-                            onTypeChanged: (type) => _home.selectTrending(
-                              type,
-                              _home.trendingWindow,
-                            ),
-                            onWindowChanged: (days) =>
-                                _home.selectTrending(_home.trendingType, days),
-                            onViewAll: () => _open(HomeDiscovery.trending),
-                          ),
-                          if (_home.publicStacks case final reader?)
-                            PublicStackRail(
-                              reader: reader,
-                              items: _home.stackItems,
-                              loading: _home.stacks.loading,
-                              failed: _home.stacks.failed,
-                              trustedCovers: _home.stackCoversCurrent,
-                            ),
-                          _rail(
-                            l10n.translate('rising_in_libraries'),
-                            _home.rising,
-                            subtitle: risingSubtitle(_home.risingWindow),
-                            showWhenEmpty: true,
-                            onViewAll: () => _open(HomeDiscovery.rising),
-                          ),
-                          _rail(
-                            l10n.translate('hidden_gems'),
-                            _home.hiddenGems,
-                          ),
-                          _rail(
-                            l10n.translate('new_releases'),
-                            _home.newReleases,
-                            showWhenEmpty: true,
-                            onViewAll: () => _open(HomeDiscovery.newReleases),
-                          ),
-                        ],
-                      ),
-                  ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

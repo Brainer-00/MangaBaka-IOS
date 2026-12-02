@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/localization/localization_service.dart';
+import '../../../core/motion/app_motion.dart';
 import '../../../core/settings/settings_manager.dart';
 import '../../../core/theme/eirenyu_palette.dart';
 import '../../../core/theme/theme_context.dart';
