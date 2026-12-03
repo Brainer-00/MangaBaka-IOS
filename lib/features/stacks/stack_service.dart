@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../core/constants/app_constants.dart';
 import '../../core/database/database.dart' show LibraryCacheLease;
 import '../../core/exceptions/app_exceptions.dart';
+import '../../core/logging/logging_service.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/backend_health_service.dart';
 import '../../core/network/rate_limit_coordinator.dart';
@@ -185,9 +186,74 @@ final class StackService {
   final RateLimitCoordinator _rateLimit;
   final _active = <Future<void>>{};
   final _hourlyLimits = <String, RateLimitCoordinator>{};
+  final _knownCoverRatings = <int, (String, DateTime)>{};
+  final _pendingCoverRatings = <int, Completer<String?>>{};
+  final _queuedCoverIds = <int>{};
   static const _base = AppConstants.baseApiUrlV2;
   static const _my = '/my/stacks';
   bool get isGatewayCoolingDown => _rateLimit.isCoolingDown;
+
+  Future<Map<int, String>> coverRatings(Iterable<int> ids) async {
+    final now = DateTime.now();
+    final results = await Future.wait(
+      ids.toSet().map((id) async {
+        final cached = _knownCoverRatings[id];
+        if (cached != null && now.isBefore(cached.$2)) return (id, cached.$1);
+        final pending = _pendingCoverRatings.putIfAbsent(id, () {
+          if (_queuedCoverIds.isEmpty) scheduleMicrotask(_loadCoverRatings);
+          _queuedCoverIds.add(id);
+          return Completer<String?>();
+        });
+        return (id, await pending.future);
+      }),
+    );
+    return {for (final (id, rating) in results) id: ?rating};
+  }
+
+  Future<void> _loadCoverRatings() async {
+    final ids = _queuedCoverIds.toList(growable: false);
+    _queuedCoverIds.clear();
+    for (var start = 0; start < ids.length; start += 50) {
+      final batch = ids.skip(start).take(50).toSet();
+      final ratings = <int, String>{};
+      try {
+        final response = await _request(
+          null,
+          ApiClient.uri('$_base/series/batch', {'id': batch}),
+          authenticated: false,
+        );
+        final data = response['data'];
+        if (data is! List) {
+          throw const FormatException('Invalid cover metadata');
+        }
+        for (final row in data.whereType<Map>()) {
+          final id = row['id'];
+          final rating = row['content_rating'];
+          if (id is int &&
+              batch.contains(id) &&
+              row['state'] == 'active' &&
+              rating is String &&
+              StackRating.values.any((item) => item.name == rating)) {
+            ratings[id] = rating;
+          }
+        }
+      } catch (error) {
+        LoggingService.logger.fine(
+          'Stack cover ratings unavailable (${error.runtimeType})',
+        );
+      } finally {
+        final expires = DateTime.now().add(const Duration(minutes: 10));
+        for (final id in batch) {
+          final rating = ratings[id];
+          if (rating != null) _knownCoverRatings[id] = (rating, expires);
+          _pendingCoverRatings.remove(id)?.complete(rating);
+        }
+        while (_knownCoverRatings.length > 512) {
+          _knownCoverRatings.remove(_knownCoverRatings.keys.first);
+        }
+      }
+    }
+  }
 
   StackAccess? get authorization {
     final lease = auth.libraryLease;

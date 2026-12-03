@@ -1,4 +1,5 @@
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -42,6 +43,8 @@ class BrowseContent extends StatelessWidget {
   onNavigateToResults;
   final VoidCallback onNavigateToMix;
   final VoidCallback onNavigateToDiscoveryQueue;
+  final ({int generation, int? next, bool ready, VoidCallback onNext})?
+  continuation;
 
   const BrowseContent({
     super.key,
@@ -56,6 +59,7 @@ class BrowseContent extends StatelessWidget {
     required this.onNavigateToResults,
     required this.onNavigateToMix,
     required this.onNavigateToDiscoveryQueue,
+    this.continuation,
   });
 
   Widget _buildLoadingState() {
@@ -338,7 +342,11 @@ class BrowseContent extends StatelessWidget {
         final l10n = LocalizationService();
 
         Widget content;
-        if (searchResults.isEmpty && !isLoading && error == null) {
+        if (searchResults.isEmpty &&
+            continuation?.next != null &&
+            error == null) {
+          content = ListView(controller: scrollController);
+        } else if (searchResults.isEmpty && !isLoading && error == null) {
           if (browseType == BrowseType.series) {
             content = BrowseShortcuts(
               key: const ValueKey('shortcuts'),
@@ -424,6 +432,19 @@ class BrowseContent extends StatelessWidget {
           content = const SizedBox.shrink(key: ValueKey('empty'));
         }
 
+        if (continuation case final page?) {
+          return Expanded(
+            child: SeamlessPagination(
+              key: ValueKey(page.generation),
+              controller: scrollController,
+              ready: page.ready,
+              nextPage: page.next,
+              itemCount: searchResults.length,
+              onNext: page.onNext,
+              child: content,
+            ),
+          );
+        }
         return Expanded(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 400),

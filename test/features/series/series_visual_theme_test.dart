@@ -26,7 +26,7 @@ import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_mobi
 import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_wide_layout.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 
-class _SearchService implements SeriesSearchService {
+class _SearchService extends Fake implements SeriesSearchService {
   @override
   Future<List<Map<String, dynamic>>> getGenres() async => const [];
 

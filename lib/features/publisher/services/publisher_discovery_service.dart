@@ -52,6 +52,7 @@ class PublisherDiscoveryService {
 
   final ApiClient _api;
   final _pending = <Uri, Future<Object>>{};
+  final _cards = <int, (PublisherCard, DateTime)>{};
 
   static const pageSize = 24;
   static const resultWindow = 12000;
@@ -198,7 +199,12 @@ class PublisherDiscoveryService {
         PublisherCard.fromJson,
         (row) => row.id,
       ),
-    );
+    ).then((page) {
+      for (final item in page.items) {
+        _cacheCard(item);
+      }
+      return page;
+    });
   }
 
   Future<PublisherDetails> details(int id) => _get(_publisherUri(id), (json) {
@@ -206,8 +212,41 @@ class PublisherDiscoveryService {
     if (result.card.id != id) {
       throw const FormatException('Publisher ID mismatch');
     }
+    if (result.mergedWith == null) _cacheCard(result.card);
     return result;
   });
+
+  void _cacheCard(PublisherCard card) {
+    _cards.remove(card.id);
+    _cards[card.id] = (card, DateTime.now().add(const Duration(minutes: 10)));
+    if (_cards.length > 256) _cards.remove(_cards.keys.first);
+  }
+
+  Future<Map<int, PublisherCard>> relationshipCards(
+    List<PublisherCard> refs,
+  ) async {
+    final first = {for (final ref in refs.take(5)) ref.id: ref};
+    final resolved = await Future.wait(
+      first.values.map((ref) async {
+        final cached = _cards[ref.id];
+        if (cached != null && DateTime.now().isBefore(cached.$2)) {
+          return cached.$1;
+        }
+        if (ref.logo != null &&
+            ref.languages.isNotEmpty &&
+            ref.country != null) {
+          return ref;
+        }
+        try {
+          final detail = await details(ref.id);
+          return detail.mergedWith == null ? detail.card : ref;
+        } catch (_) {
+          return ref;
+        }
+      }),
+    );
+    return {for (final card in resolved) card.id: card};
+  }
 
   Future<PublisherStats> stats(int id) => _get(
     _publisherUri(id, '/stats'),

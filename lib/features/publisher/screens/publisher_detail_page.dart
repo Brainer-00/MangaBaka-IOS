@@ -393,10 +393,15 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                 Expanded(
                   child: ListenableBuilder(
                     listenable: _tabs,
-                    builder: (context, _) => IndexedStack(
+                    builder: (context, _) => SiblingTabSwipe(
                       index: _tabs.index,
-                      sizing: StackFit.expand,
-                      children: [_buildSeries(), _buildInfo()],
+                      length: _tabs.length,
+                      onChanged: _tabs.animateTo,
+                      child: IndexedStack(
+                        index: _tabs.index,
+                        sizing: StackFit.expand,
+                        children: [_buildSeries(), _buildInfo()],
+                      ),
                     ),
                   ),
                 ),

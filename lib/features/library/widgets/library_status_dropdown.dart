@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -47,6 +48,7 @@ class LibraryStatusDropdown extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         return MenuAnchor(
+          animated: !media.disableAnimations,
           consumeOutsideTap: true,
           crossAxisUnconstrained: false,
           alignmentOffset: const Offset(0, 4),
@@ -86,6 +88,10 @@ class LibraryStatusDropdown extends StatelessWidget {
                     },
               style: OutlinedButton.styleFrom(
                 backgroundColor: fill,
+                animationDuration: AppMotion.durationOf(
+                  context,
+                  AppMotion.fast,
+                ),
                 foregroundColor: ink,
                 disabledBackgroundColor: colors.surfaceRaised,
                 disabledForegroundColor: colors.textMuted,

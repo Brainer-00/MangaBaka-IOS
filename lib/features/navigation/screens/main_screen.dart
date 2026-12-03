@@ -78,12 +78,14 @@ class MainScreenState extends State<MainScreen> {
 
   /// Cached once so [IndexedStack] never recreates its children.
   late final List<Widget> _pages;
+  final _homeKey = GlobalKey<HomeScreenState>();
 
   /// Nested navigator for non-bottom landscape layouts, so the navbar stays
   /// visible while series detail (or any pushed route) is open.
-  final _keyboardRoutes = KeyboardRouteObserver();
+  final _contentRoutes = _ContentRouteObserver();
   final GlobalKey<NavigatorState> _contentNavigatorKey =
       GlobalKey<NavigatorState>();
+  bool _returningToLibrary = false;
 
   /// Drives the nested navigator's [IndexedStack] without rebuilding the route
   /// itself, which would drop the pushed stack on every tab change.
@@ -95,7 +97,7 @@ class MainScreenState extends State<MainScreen> {
     _selectedIndex = SettingsManager().defaultStartPage.index;
     _selectedIndexNotifier = ValueNotifier<int>(_selectedIndex);
     _pages = [
-      const HomeScreen(),
+      HomeScreen(key: _homeKey),
       LibraryScreen(key: LibraryScreen.libraryScreenKey),
       _browsePage(),
       const NewsScreen(),
@@ -152,6 +154,43 @@ class MainScreenState extends State<MainScreen> {
     _contentNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
+  Future<void> _onDestinationTapped(int index) async {
+    if (index != _selectedIndex) {
+      _onItemTapped(index);
+      return;
+    }
+    if (ModalRoute.isCurrentOf(context) == false) return;
+    final navigator = _contentNavigatorKey.currentState;
+    if (index == NavTabs.home && navigator?.canPop() != true) {
+      _homeKey.currentState?.reselect();
+    }
+    if (index != NavTabs.library || _returningToLibrary) return;
+    if (navigator == null || !navigator.canPop()) {
+      LibraryScreen.libraryScreenKey.currentState?.reselect();
+      return;
+    }
+    _returningToLibrary = true;
+    try {
+      while (navigator.canPop()) {
+        final route = _contentRoutes.top;
+        if (route == null || !await navigator.maybePop()) return;
+        // A PopScope or a local history entry can consume the request
+        // without removing the route. Leave the current surface in control.
+        if (!mounted ||
+            !navigator.mounted ||
+            _selectedIndex != index ||
+            route.isActive) {
+          return;
+        }
+      }
+      LibraryScreen.libraryScreenKey.currentState?.reselect(
+        returningFromRoute: true,
+      );
+    } finally {
+      _returningToLibrary = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -204,9 +243,9 @@ class MainScreenState extends State<MainScreen> {
           backgroundColor: context.colors.background,
           appBar: MainTopNavBar(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: _onItemTapped,
+            onDestinationSelected: _onDestinationTapped,
             l10n: l10n,
-            showSearchField: MainScreen.showSearchBarInTopNavBar(context),
+            showSearchField: false,
           ),
           body: _withHealthBanner(_nestedContent()),
         );
@@ -232,7 +271,7 @@ class MainScreenState extends State<MainScreen> {
   Widget _railLayout(LocalizationService l10n, NavRailSide side) {
     final rail = MainNavRail(
       selectedIndex: _selectedIndex,
-      onDestinationSelected: _onItemTapped,
+      onDestinationSelected: _onDestinationTapped,
       l10n: l10n,
       side: side,
     );
@@ -250,7 +289,7 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _bottomNav(LocalizationService l10n) => MbBottomNav(
     selectedIndex: _selectedIndex,
-    onDestinationSelected: _onItemTapped,
+    onDestinationSelected: _onDestinationTapped,
     destinations: navDestinations(l10n),
   );
 
@@ -287,7 +326,7 @@ class MainScreenState extends State<MainScreen> {
       children: [
         Navigator(
           key: _contentNavigatorKey,
-          observers: [_keyboardRoutes],
+          observers: [_contentRoutes],
           onGenerateInitialRoutes: (_, _) => [
             PageRouteBuilder<void>(
               opaque: true,
@@ -328,5 +367,14 @@ class MainScreenState extends State<MainScreen> {
         Expanded(child: child),
       ],
     );
+  }
+}
+
+class _ContentRouteObserver extends KeyboardRouteObserver {
+  Route<dynamic>? top;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    top = topRoute;
   }
 }

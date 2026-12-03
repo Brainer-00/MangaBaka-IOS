@@ -12,6 +12,7 @@ import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/models/sort_options.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
 import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
@@ -171,7 +172,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
   }
 
   Future<void> _fetch() async {
-    if (_loading || !_hasNext || !_authorized) return;
+    if (_loading || !_hasNext || !_authorized || _allowed.isEmpty) return;
     final generation = _generation;
     bool current() => mounted && _authorized && generation == _generation;
     setState(() {
@@ -250,17 +251,10 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
               ? _filters.type.single
               : ''
         : _type;
-    final rating =
-        _filters.contentRating.length == 1 && _filters.contentRatingNot.isEmpty
-        ? _filters.contentRating.single
-        : '';
     final formatActive =
         format.isNotEmpty ||
         _kind == HomeDiscovery.topIn &&
             (_filters.type.isNotEmpty || _filters.typeNot.isNotEmpty);
-    final ratingActive =
-        _filters.contentRating.isNotEmpty ||
-        _filters.contentRatingNot.isNotEmpty;
     final sorts = _kind == HomeDiscovery.topIn
         ? topInSortOptions(_l10n)
         : {
@@ -279,13 +273,6 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
     final formats = {
       '': _t('any'),
       for (final type in filterSeriesTypes) type: _t('type_$type'),
-    };
-    final ratings = {
-      '': _t('any'),
-      for (final value in SearchFilters().allowedContent(
-        _settings.contentPreferences,
-      ))
-        value: _t('content_rating_$value'),
     };
     return MbPillStrip(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -365,20 +352,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                 }
               },
             ),
-            QuickFilterMenu(
-              label: rating.isNotEmpty
-                  ? ratings[rating] ?? _t('content_rating')
-                  : _t('content_rating'),
-              value: ratings.containsKey(rating) ? rating : '',
-              options: ratings,
-              active: ratingActive,
-              onSelected: (value) => _apply(
-                _filters.copyWith(
-                  contentRating: value.isEmpty ? [] : [value],
-                  contentRatingNot: [],
-                ),
-              ),
-            ),
+            ContentRatingQuickMenu(filters: _filters, onSelected: _apply),
           ],
           if (_kind == HomeDiscovery.topIn)
             QuickFilterPill(
@@ -466,6 +440,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                   children: [
                     if (rising) Text(risingSubtitle(widget.home.risingWindow)),
                     _controls(),
+                    RestrictedContentNotice(filters: _filters),
                     if (risingFailed)
                       Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -493,14 +468,20 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                           : SeamlessPagination(
                               key: ValueKey(_generation),
                               controller: _scroll,
-                              ready: _hasNext && !_loading && !_failed,
+                              ready:
+                                  _hasNext &&
+                                  !_loading &&
+                                  !_failed &&
+                                  _allowed.isNotEmpty,
                               nextPage: _page,
                               itemCount: _items.length,
                               onNext: _fetch,
-                              child: _grid(
-                                _items.values.toList(),
-                                loading: _page == 1 && _loading,
-                              ),
+                              child: allRequestedRatingsBlocked(_filters)
+                                  ? ListView(controller: _scroll)
+                                  : _grid(
+                                      _items.values.toList(),
+                                      loading: _page == 1 && _loading,
+                                    ),
                             ),
                     ),
                     if (!rising && _failed)

@@ -14,6 +14,8 @@ import 'package:mangabaka_app/features/profile/services/profile_auth_service.dar
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 
+part 'rounded_dice.dart';
+
 class SurpriseMeViewport extends StatefulWidget {
   const SurpriseMeViewport({
     super.key,
@@ -150,16 +152,16 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
   Future<void> _roll({bool dismiss = false}) async {
     if (_rolling || _picker.working) return;
     setState(() => _rolling = true);
-    final request = _picker.roll(dismiss: dismiss);
     try {
       if (!MediaQuery.disableAnimationsOf(context)) {
-        await _dice.forward(from: 0).orCancel;
+        _dice.forward(from: 0);
       }
-      await request;
-    } on TickerCanceled {
-      return;
+      await _picker.roll(dismiss: dismiss);
     } finally {
-      if (mounted) setState(() => _rolling = false);
+      if (mounted) {
+        _dice.stop();
+        setState(() => _rolling = false);
+      }
     }
   }
 
@@ -192,9 +194,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
       builder: (context, _) {
         final status = _picker.status;
         final selected = _picker.pick;
-        final pending =
-            (_rolling && status != SurpriseStatus.idle) ||
-            status == SurpriseStatus.pending;
+        final pending = status == SurpriseStatus.pending;
         // Remove prior-account content immediately. Only the current pick's
         // entrance animates, so a fading-out result cannot retain private data.
         return SingleChildScrollView(
@@ -495,69 +495,12 @@ class _RollingDice extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final ink = colors.accentOn(colors.surfaceRaised, minimum: 4.5);
-    return AnimatedBuilder(
-      animation: animation,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: const Size.square(60),
-          painter: _DiceFace(colors.surfaceRaised, ink),
-        ),
+    return RepaintBoundary(
+      child: CustomPaint(
+        key: const ValueKey('surprise-rounded-dice'),
+        size: const Size.square(60),
+        painter: _RoundedDice(animation, colors.surfaceRaised, ink),
       ),
-      builder: (context, child) {
-        final time = animation.value;
-        final spin = AppMotion.enter.transform(time);
-        final lift = math.sin(math.pi * time) * 11;
-        final transform = Matrix4.identity()
-          ..setEntry(3, 2, 0.003)
-          ..rotateZ(math.pi * (2 * spin - 2))
-          ..rotateY(math.pi * math.sin(math.pi * time) * 0.34);
-        return Transform.translate(
-          offset: Offset(0, -lift),
-          child: Transform(
-            alignment: Alignment.center,
-            transform: transform,
-            child: child,
-          ),
-        );
-      },
     );
   }
-}
-
-class _DiceFace extends CustomPainter {
-  const _DiceFace(this.face, this.ink);
-
-  final Color face, ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final body = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(3),
-      const Radius.circular(13),
-    );
-    final paint = Paint();
-    canvas.drawShadow(Path()..addRRect(body), Colors.black, 4, true);
-    canvas.drawRRect(body, paint..color = face);
-    canvas.drawRRect(
-      body,
-      paint
-        ..color = ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
-    paint.style = PaintingStyle.fill;
-    for (final (x, y) in const [
-      (0.29, 0.29),
-      (0.71, 0.29),
-      (0.5, 0.5),
-      (0.29, 0.71),
-      (0.71, 0.71),
-    ]) {
-      canvas.drawCircle(Offset(x * size.width, y * size.height), 3.1, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DiceFace oldDelegate) =>
-      oldDelegate.face != face || oldDelegate.ink != ink;
 }

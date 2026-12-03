@@ -22,6 +22,8 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
+import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
+import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -108,6 +110,10 @@ class MockLibraryService extends Fake implements LibraryService {
   LibraryEntry? currentEntry;
   LibraryEntry? authoritativeEntry;
   LibraryEntryDraft? createdDraft;
+  final statusDrafts = <LibraryEntryDraft>[];
+  LibraryCacheLease? Function()? activeLease;
+  @override
+  LibraryCacheLease? get currentLease => activeLease?.call();
   bool deleteCalled = false;
   int? lastProgressChapter;
   bool failProgress = false;
@@ -155,10 +161,43 @@ class MockLibraryService extends Fake implements LibraryService {
     currentEntry = LibraryEntry(
       id: id,
       state: draft.state.value!,
+      progressChapter: draft.progressChapter.value,
       series: Series.fromJson({'id': id, 'title': 'Test Manga'}),
     );
     _controller.add(currentEntry);
     return LibrarySaveResult(LibrarySaveOutcome.saved, entry: currentEntry);
+  }
+
+  void publishEntry(LibraryEntry entry) {
+    currentEntry = entry;
+    _controller.add(entry);
+  }
+
+  @override
+  Future<LibrarySaveResult> updateCompleteLibraryEntry(
+    LibraryEntryDraft draft,
+  ) async {
+    statusDrafts.add(draft);
+    final saved = authoritativeEntry ?? currentEntry!;
+    if (draft.expectedState != saved.state) {
+      throw StateError('The saved status changed');
+    }
+    final patch = draft.toJson();
+    final entry = LibraryEntry(
+      id: saved.id,
+      series: saved.series,
+      state: draft.state.value!,
+      progressChapter: patch.containsKey('progress_chapter')
+          ? patch['progress_chapter'] as num?
+          : saved.progressChapter,
+      progressVolume: saved.progressVolume,
+      rating: saved.rating,
+      note: saved.note,
+      listIds: saved.listIds,
+    );
+    authoritativeEntry = entry;
+    publishEntry(entry);
+    return LibrarySaveResult(LibrarySaveOutcome.saved, entry: entry);
   }
 
   @override
@@ -249,6 +288,7 @@ void main() {
     mockSeriesService = MockSeriesService();
     mockLibraryService = MockLibraryService();
     mockAuthService = MockProfileAuthService();
+    mockLibraryService.activeLease = () => mockAuthService.libraryLease;
     db = AppDatabase.forTesting(NativeDatabase.memory());
 
     getIt.registerSingleton<LoggingService>(LoggingService());
@@ -266,6 +306,112 @@ void main() {
 
   Widget createWidgetUnderTest() {
     return MaterialApp(home: SeriesDetailScreen(series: testSeries));
+  }
+
+  for (final (next, choice) in [
+    ('reading', 'library_reset_progress'),
+    ('rereading', 'library_keep_progress'),
+    ('reading', 'cancel'),
+  ]) {
+    testWidgets('fresh Completed from Home prompts for $next with $choice', (
+      tester,
+    ) async {
+      final title = Series.fromJson({
+        'id': 123,
+        'title': 'Stage 7 status fixture',
+        'total_chapters': 42,
+        'state': 'active',
+        'content_rating': 'safe',
+      });
+      mockSeriesService.seriesResponse = title;
+      mockAuthService.isLoggedIn = true;
+      await SettingsManager().setAddLibraryDefaultTab('plan_to_read');
+      tester.view.physicalSize = const Size(500, 1450);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeRail(title: 'Fixture Home', series: [title]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_to_library_fab')));
+      await tester.pumpAndSettle();
+      final editorStatus = find.descendant(
+        of: find.byType(LibraryEntryEditorSheet),
+        matching: find.byType(LibraryStatusDropdown),
+      );
+      tester.widget<LibraryStatusDropdown>(editorStatus).onChanged!(
+        'completed',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('save'));
+      await tester.pumpAndSettle();
+      expect(mockLibraryService.createdDraft?.toJson(), {
+        'state': 'completed',
+        'progress_chapter': 42,
+      });
+      expect(mockLibraryService.currentEntry?.progressChapter, 42);
+
+      mockLibraryService.authoritativeEntry = LibraryEntry(
+        id: '123',
+        series: title,
+        state: 'completed',
+        progressChapter: 42,
+        progressVolume: 9,
+        rating: 85,
+        note: 'Fixture note',
+        listIds: [12],
+      );
+      // A locally delivered status can lag the confirmed write. Full progress
+      // alone must never decide whether a completion reset is offered.
+      mockLibraryService.publishEntry(
+        LibraryEntry(
+          id: '123',
+          series: title,
+          state: 'plan_to_read',
+          progressChapter: 42,
+        ),
+      );
+      mockLibraryService.onAuthoritativeRead = () async =>
+          mockLibraryService.authoritativeEntry;
+      await tester.pumpAndSettle();
+      final dropdown = find.byType(LibraryStatusDropdown).first;
+      expect(
+        tester.widget<LibraryStatusDropdown>(dropdown).value,
+        'plan_to_read',
+      );
+      tester.widget<LibraryStatusDropdown>(dropdown).onChanged!(next);
+      await tester.pumpAndSettle();
+      expect(find.text('library_reset_progress_title'), findsOneWidget);
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      if (choice == 'cancel') {
+        expect(mockLibraryService.statusDrafts, isEmpty);
+        expect(
+          tester.widget<LibraryStatusDropdown>(dropdown).value,
+          'completed',
+        );
+      } else {
+        expect(mockLibraryService.statusDrafts.single.toJson(), {
+          'state': next,
+          if (choice == 'library_reset_progress') 'progress_chapter': 0,
+        });
+      }
+      final entry = mockLibraryService.currentEntry!;
+      expect(
+        entry.progressChapter,
+        choice == 'library_reset_progress' ? 0 : 42,
+      );
+      expect(entry.progressVolume, 9);
+      expect(entry.rating, 85);
+      expect(entry.note, 'Fixture note');
+      expect(entry.listIds, [12]);
+    });
   }
 
   testWidgets('SeriesDetailScreen renders fetched info on success', (

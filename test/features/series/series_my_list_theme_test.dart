@@ -292,6 +292,8 @@ void main() {
   ) async {
     final palette = ValueNotifier<MbPalette>(EirenYuPalette.dark);
     addTearDown(palette.dispose);
+    final committedState = ValueNotifier('reading');
+    addTearDown(committedState.dispose);
     final selected = <String>[];
     await tester.pumpWidget(
       ValueListenableBuilder<MbPalette>(
@@ -299,9 +301,12 @@ void main() {
         builder: (context, colors, _) => MaterialApp(
           theme: AppTheme.build(showTooltips: true, palette: colors),
           home: Scaffold(
-            body: StateSelectionSection(
-              currentState: 'reading',
-              onStateChanged: selected.add,
+            body: ValueListenableBuilder<String>(
+              valueListenable: committedState,
+              builder: (context, state, _) => StateSelectionSection(
+                currentState: state,
+                onStateChanged: selected.add,
+              ),
             ),
           ),
         ),
@@ -347,12 +352,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, ['completed']);
     expect(menuRows, findsNothing);
-    expect(
-      tester
-          .widget<LibraryStatusDropdown>(find.byType(LibraryStatusDropdown))
-          .value,
-      'completed',
-    );
+    final dropdown = find.byType(LibraryStatusDropdown);
+    expect(tester.widget<LibraryStatusDropdown>(dropdown).value, 'reading');
+    committedState.value = selected.single;
+    await tester.pumpAndSettle();
+    expect(tester.widget<LibraryStatusDropdown>(dropdown).value, 'completed');
   });
 
   testWidgets('shared dropdown keeps custom caller colors and callbacks', (

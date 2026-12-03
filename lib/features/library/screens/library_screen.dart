@@ -9,8 +9,10 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
 import 'package:mangabaka_app/features/library/controllers/library_session.dart';
 import 'package:mangabaka_app/features/library/controllers/library_tab_coordinator.dart';
@@ -65,6 +67,11 @@ class LibraryScreenState extends State<LibraryScreen>
   late final LibraryTabCoordinator _tabs;
   late final MbTabController _tabController;
   late final Map<String, ScrollController> _scrollControllers;
+  final _emptyRefresh = GlobalKey<MbPullToRefreshState>();
+  final _refreshKeys = {
+    for (final tab in LibraryScreenConstants.tabs)
+      tab.key: GlobalKey<MbPullToRefreshState>(),
+  };
 
   final collectionSearch = CollectionHeaderSearch();
   var _collectionsKey = GlobalKey<LibraryCollectionsPanelState>();
@@ -77,6 +84,16 @@ class LibraryScreenState extends State<LibraryScreen>
   bool _openedCollections = false;
 
   SearchFilters get filters => _filters;
+
+  void reselect({bool returningFromRoute = false}) {
+    if (_showCollections) {
+      _selectSection(0);
+      return;
+    }
+    if (returningFromRoute) return;
+    final tab = LibraryScreenConstants.tabs[_tabController.index].key;
+    (_refreshKeys[tab]?.currentState ?? _emptyRefresh.currentState)?.show();
+  }
 
   void _selectSection(int index) {
     if (_showCollections == (index == 1)) return;
@@ -390,18 +407,32 @@ class LibraryScreenState extends State<LibraryScreen>
               onChanged: updateQuery,
               showFilterButton: false,
             ),
-            child: LibraryBody(
-              loggedIn: _session.isLoggedIn,
-              hasEntriesStream: _session.entriesStream != null,
-              snapshot: snapshot,
-              result: result,
-              tabController: _tabController,
-              scrollControllers: _scrollControllers,
-              onRefresh: _session.refresh,
-              onLogin: _login,
-              onItemTap: _navigateToSeriesDetail,
-              onResultsScroll: _search.handleResultsScroll,
-            ),
+            child: allRequestedRatingsBlocked(_filters)
+                ? ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [RestrictedContentNotice(filters: _filters)],
+                  )
+                : Column(
+                    children: [
+                      RestrictedContentNotice(filters: _filters),
+                      Expanded(
+                        child: LibraryBody(
+                          loggedIn: _session.isLoggedIn,
+                          hasEntriesStream: _session.entriesStream != null,
+                          snapshot: snapshot,
+                          result: result,
+                          tabController: _tabController,
+                          scrollControllers: _scrollControllers,
+                          onRefresh: _session.refresh,
+                          emptyRefreshKey: _emptyRefresh,
+                          refreshKeys: _refreshKeys,
+                          onLogin: _login,
+                          onItemTap: _navigateToSeriesDetail,
+                          onResultsScroll: _search.handleResultsScroll,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ],

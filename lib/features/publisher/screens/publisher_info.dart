@@ -176,7 +176,7 @@ class _ExpandableInfoListState extends State<_ExpandableInfoList>
   }
 }
 
-class _PublisherRelations extends StatelessWidget {
+class _PublisherRelations extends StatefulWidget {
   const _PublisherRelations({
     super.key,
     required this.title,
@@ -189,41 +189,90 @@ class _PublisherRelations extends StatelessWidget {
   final PublisherDiscoveryService service;
 
   @override
+  State<_PublisherRelations> createState() => _PublisherRelationsState();
+}
+
+class _PublisherRelationsState extends State<_PublisherRelations> {
+  late Future<Map<int, PublisherCard>> _cards;
+
+  @override
+  void initState() {
+    super.initState();
+    _cards = widget.service.relationshipCards(widget.publishers);
+  }
+
+  @override
+  void didUpdateWidget(_PublisherRelations oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != widget.service ||
+        !listEquals(oldWidget.publishers, widget.publishers)) {
+      _cards = widget.service.relationshipCards(widget.publishers);
+    }
+  }
+
+  String? _countryFlag(String? country) {
+    if (country == null ||
+        !RegExp(r'^[A-Z]{2}$').hasMatch(country) ||
+        country == 'ZZ') {
+      return null;
+    }
+    return String.fromCharCodes(
+      country.codeUnits.map((letter) => 0x1f1e6 + letter - 65),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) => _InfoBlock(
-    title: title,
+    title: widget.title,
     children: [
-      _ExpandableInfoList(
-        count: publishers.length,
-        item: (context, index) {
-          final publisher = publishers[index];
-          final shared = publisher.sharedCount;
-          final details = [
-            if (shared != null) '${_number(shared)} shared',
-            ?publisher.country,
-          ];
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            dense: true,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            leading: _PublisherLogo(publisher, width: 40, height: 40),
-            title: Text(publisher.name),
-            subtitle: details.isEmpty && publisher.languages.isEmpty
-                ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 3,
-                    children: [
-                      if (details.isNotEmpty) Text(details.join(' · ')),
-                      _PublisherLanguages(publisher.languages),
-                    ],
-                  ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openPublisher(context, publisher, service),
-          );
-        },
+      FutureBuilder<Map<int, PublisherCard>>(
+        future: _cards,
+        builder: (context, snapshot) => _ExpandableInfoList(
+          count: widget.publishers.length,
+          item: (context, index) {
+            final reference = widget.publishers[index];
+            final publisher = snapshot.data?[reference.id] ?? reference;
+            final shared = reference.sharedCount;
+            final country = publisher.country ?? reference.country;
+            final flag = _countryFlag(country);
+            final languages = {
+              ...reference.languages,
+              ...publisher.languages,
+            }.toList();
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              leading: _PublisherLogo(publisher, width: 40, height: 40),
+              title: Text(reference.name),
+              subtitle: shared == null && country == null && languages.isEmpty
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        if (shared != null || country != null)
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 3,
+                            children: [
+                              if (shared != null)
+                                Text('${_number(shared)} shared'),
+                              if (country != null)
+                                Text([?flag, country].join(' ')),
+                            ],
+                          ),
+                        _PublisherLanguages(languages),
+                      ],
+                    ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openPublisher(context, publisher, widget.service),
+            );
+          },
+        ),
       ),
     ],
   );

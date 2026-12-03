@@ -22,11 +22,15 @@ class StackOverviewState extends State<StackOverview> {
   StackAccess? _searchAccess;
   String? _loadedRatings;
   bool _refreshScheduled = false;
+  late int _observedRecovery = _controller.recoveries.value;
+  bool _recovering = false;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_check);
+    _controller.recoveries.addListener(_recover);
+    _observedRecovery = _controller.recoveries.value;
     SettingsManager().addListener(_check);
     _check();
   }
@@ -35,13 +39,42 @@ class StackOverviewState extends State<StackOverview> {
   void didUpdateWidget(StackOverview oldWidget) {
     super.didUpdateWidget(oldWidget);
     _check();
+    if (widget.active && !oldWidget.active) unawaited(_recover());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) != false) unawaited(_recover());
   }
 
   @override
   void dispose() {
     _controller.removeListener(_check);
+    _controller.recoveries.removeListener(_recover);
     SettingsManager().removeListener(_check);
     super.dispose();
+  }
+
+  Future<void> _recover() async {
+    if (_recovering || !widget.active) return;
+    _recovering = true;
+    try {
+      while (mounted &&
+          widget.active &&
+          _observedRecovery != _controller.recoveries.value) {
+        await _controller.overviewRefresh;
+        if (!mounted ||
+            !widget.active ||
+            ModalRoute.isCurrentOf(context) == false) {
+          return;
+        }
+        _observedRecovery = _controller.recoveries.value;
+        if (_controller.overviewNeedsRecovery) await refresh();
+      }
+    } finally {
+      _recovering = false;
+    }
   }
 
   void _check() {
@@ -321,9 +354,10 @@ class _StackCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ratings = _previewRatings();
     final showCovers = ratings.contains(stack.rating.name) && !stack.spoiler;
-    final safeIds = {
+    final detailRatings = <int, String>{
       for (final entry in detail?.entries ?? const <StackEntry>[])
-        if (ratings.contains(entry.series?.contentRating)) entry.id,
+        if (entry.id != null && entry.series != null)
+          entry.id!: entry.series!.contentRating,
     };
     return StackCardPresentation(
       style: SettingsManager().discoveryStackStyle,
@@ -331,10 +365,17 @@ class _StackCard extends StatelessWidget {
       title: stack.title,
       creator: discovery ? stack.ownerName : '',
       metadata: _stackCardMetadata(stack, viewer, discovery: discovery),
+      catalogueCovers: true,
       covers: [
         if (showCovers)
           for (final cover in stack.covers)
-            if (trustedPreview || safeIds.contains(cover.seriesId)) cover,
+            if (trustedPreview ||
+                ratings.contains(detailRatings[cover.seriesId]))
+              StackCover(
+                cover.seriesId,
+                cover.url,
+                rating: detailRatings[cover.seriesId],
+              ),
       ],
       onTap: onTap,
     );

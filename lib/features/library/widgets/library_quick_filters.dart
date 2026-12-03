@@ -7,6 +7,7 @@ import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/models/sort_options.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -97,13 +98,7 @@ class LibraryQuickFilters extends StatelessWidget {
     final format = filters.type.length == 1 && filters.typeNot.isEmpty
         ? filters.type.single
         : '';
-    final rating =
-        filters.contentRating.length == 1 && filters.contentRatingNot.isEmpty
-        ? filters.contentRating.single
-        : '';
     final hasFormat = filters.type.isNotEmpty || filters.typeNot.isNotEmpty;
-    final hasRating =
-        filters.contentRating.isNotEmpty || filters.contentRatingNot.isNotEmpty;
     final hasCategories =
         filters.genre.isNotEmpty ||
         filters.genreNot.isNotEmpty ||
@@ -143,24 +138,7 @@ class LibraryQuickFilters extends StatelessWidget {
                   filters.copyWithSortBy(value == 'updated_at' ? null : value),
                 ),
               ),
-              QuickFilterMenu(
-                label: rating.isEmpty
-                    ? t('content_rating')
-                    : t('content_rating_$rating'),
-                value: rating,
-                active: hasRating,
-                options: {
-                  '': t('any'),
-                  for (final value in allowed)
-                    value: t('content_rating_$value'),
-                },
-                onSelected: (value) => apply(
-                  filters.copyWith(
-                    contentRating: value.isEmpty ? [] : [value],
-                    contentRatingNot: [],
-                  ),
-                ),
-              ),
+              ContentRatingQuickMenu(filters: filters, onSelected: apply),
               QuickFilterMenu(
                 label: format.isEmpty
                     ? t('library_filter_format')

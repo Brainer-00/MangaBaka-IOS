@@ -60,10 +60,13 @@ class PublisherCard {
           ? canonical
           : null,
       logo: logo is Map
-          ? _https(
-              logo['x150'] ?? logo['x250'] ?? logo['raw'],
-              hosts: const {'cdn.mangabaka.dev', 'uploads.mangabaka.org'},
-            )
+          ? [
+              for (final size in ['x150', 'x250', 'raw'])
+                ?_https(
+                  logo[size],
+                  hosts: const {'cdn.mangabaka.dev', 'uploads.mangabaka.org'},
+                ),
+            ].firstOrNull
           : null,
       country: publisherText(json['country_of_origin']),
       languages: _strings(json['languages']),

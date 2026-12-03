@@ -1,13 +1,19 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
 import 'package:mangabaka_app/features/browse/controllers/browse_results.dart';
 import 'package:mangabaka_app/features/browse/models/browse_type.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/services/barcode_search.dart';
 import 'package:mangabaka_app/features/browse/services/browse_search_gateway.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/publisher/models/publisher.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/staff/models/staff.dart';
@@ -28,14 +34,117 @@ class BrowseController extends ChangeNotifier {
   final BrowseSearchGateway _gateway;
   final BarcodeSearch _barcode;
   final BrowseResults _results = BrowseResults();
+  final bool catalogue;
+  final _settings = SettingsManager();
+  ProfileAuthService? _auth;
+  int _session = 0;
+  int _authorization = 0;
+  String? _excludeId;
+  bool _excludeRequested = false;
+  Set<String> _allowedRatings = const {};
+  bool _active = false;
+  bool _needsLoad = true;
+  bool _disposed = false;
+  int? _nextPage;
+  int? get nextPage => _nextPage;
+  int get resultsGeneration => _requestGeneration;
+  (int, int, String?) get bindingGeneration =>
+      (_session, _authorization, _verifiedExclusionId);
+  int? _matchingCount;
+  int? get matchingCount => _matchingCount;
+  bool _countUncertain = false;
+  Future<void>? _initialRequest;
+  Timer? _debounce;
+  String _chart = 'popularity_asc';
+  String get chart => _chart;
+  bool get excludeRequested => _excludeRequested;
+  bool get canExclude => _verifiedExclusionId != null;
+  bool get exclusionUnavailable => _excludeRequested && !canExclude;
 
   final ScrollController scrollController = ScrollController();
-  final TextEditingController searchController = TextEditingController();
+  final searchController = GhostTextEditingController();
 
-  BrowseController({BrowseSearchGateway? gateway, BarcodeSearch? barcodeSearch})
-    : _gateway = gateway ?? BrowseSearchGateway(),
-      _barcode = barcodeSearch ?? BarcodeSearch() {
-    scrollController.addListener(_onScroll);
+  BrowseController({
+    BrowseSearchGateway? gateway,
+    BarcodeSearch? barcodeSearch,
+    this.catalogue = false,
+  }) : _gateway = gateway ?? BrowseSearchGateway(),
+       _barcode = barcodeSearch ?? BarcodeSearch() {
+    if (catalogue) {
+      if (getIt.isRegistered<ProfileAuthService>()) {
+        _auth = getIt<ProfileAuthService>();
+      }
+      _syncCatalogueBinding();
+      _auth?.addListener(_syncCatalogueBinding);
+      _settings.addListener(_syncCatalogueBinding);
+    } else {
+      scrollController.addListener(_onScroll);
+    }
+  }
+
+  String? get _verifiedExclusionId {
+    final auth = _auth;
+    if (auth == null || !auth.isLoggedIn || !auth.canReadLibrary) return null;
+    final id = auth.libraryLease?.owner.id.replaceAll('-', '');
+    return id != null && RegExp(r'^[a-zA-Z0-9]{32}$').hasMatch(id) ? id : null;
+  }
+
+  void setCatalogueActive(bool active) {
+    _active = active;
+    if (!active) _debounce?.cancel();
+    if (active && _needsLoad) unawaited(searchSeries());
+  }
+
+  void setChart(String chart) {
+    if (_chart == chart) return;
+    _chart = chart;
+    _restartCatalogue();
+  }
+
+  void _syncCatalogueBinding() {
+    final auth = _auth;
+    final active = auth?.isLoggedIn == true ? auth : null;
+    final session = active?.sessionGeneration ?? -1;
+    final authorization = active?.libraryAuthorizationGeneration ?? -1;
+    final exclusion = _settings.hideLibrarySeriesInBrowse;
+    final excludeId = exclusion ? _verifiedExclusionId : null;
+    final allowed = _currentFilters.allowedContent(
+      _settings.contentPreferences,
+    );
+    if (session == _session &&
+        authorization == _authorization &&
+        exclusion == _excludeRequested &&
+        excludeId == _excludeId &&
+        setEquals(allowed, _allowedRatings)) {
+      return;
+    }
+    _session = session;
+    _authorization = authorization;
+    _excludeRequested = exclusion;
+    _excludeId = excludeId;
+    _allowedRatings = allowed;
+    _restartCatalogue();
+  }
+
+  void _restartCatalogue({bool debounce = false}) {
+    _debounce?.cancel();
+    _initialRequest = null;
+    _requestGeneration++;
+    _needsLoad = true;
+    _nextPage = null;
+    _matchingCount = null;
+    _countUncertain = false;
+    _results.clear();
+    _error = null;
+    _isLoading = _active;
+    _isLoadingMore = false;
+    notifyListeners();
+    if (!_active) return;
+    if (debounce) {
+      _debounce = Timer(const Duration(milliseconds: 280), searchSeries);
+    } else {
+      unawaited(searchSeries());
+    }
   }
 
   BrowseType _currentType = BrowseType.series;
@@ -85,6 +194,13 @@ class BrowseController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _requestGeneration++;
+    _debounce?.cancel();
+    if (catalogue) {
+      _auth?.removeListener(_syncCatalogueBinding);
+      _settings.removeListener(_syncCatalogueBinding);
+    }
     scrollController.removeListener(_onScroll);
     scrollController.dispose();
     searchController.dispose();
@@ -135,6 +251,10 @@ class BrowseController extends ChangeNotifier {
     _logger.info('Switching browse type to: $type');
 
     _currentType = type;
+    if (catalogue) {
+      _restartCatalogue();
+      return;
+    }
 
     // Carry an active search across the tab switch rather than dropping it.
     if (_hasSearchContext) {
@@ -145,6 +265,13 @@ class BrowseController extends ChangeNotifier {
   }
 
   void updateSearchQuery(String text) {
+    if (catalogue) {
+      final query = text.trim();
+      if (query == _currentSearchQuery) return;
+      _currentSearchQuery = query;
+      _restartCatalogue(debounce: query.isNotEmpty);
+      return;
+    }
     _currentSearchQuery = text;
 
     if (text.isEmpty && _currentFilters.toMap().isEmpty) {
@@ -155,7 +282,14 @@ class BrowseController extends ChangeNotifier {
   void updateFilters(SearchFilters filters) {
     _logger.info('Search filters updated');
 
-    _currentFilters = filters;
+    _currentFilters = catalogue ? filters.copyWithSortBy(null) : filters;
+    if (catalogue) {
+      _allowedRatings = _currentFilters.allowedContent(
+        _settings.contentPreferences,
+      );
+      _restartCatalogue();
+      return;
+    }
 
     // Filters only apply to series; the Publishers and Staff tabs are hidden
     // while any are set, so an active one has to fall back.
@@ -193,6 +327,10 @@ class BrowseController extends ChangeNotifier {
     searchController.clear();
     _currentSearchQuery = '';
     _currentType = BrowseType.series;
+    if (catalogue) {
+      updateFilters(filters);
+      return;
+    }
     _currentFilters = filters;
 
     searchSeries();
@@ -201,6 +339,10 @@ class BrowseController extends ChangeNotifier {
   // ─── Fetching ────────────────────────────────────────────────────────────
 
   Future<void> searchSeries() async {
+    if (catalogue) {
+      await _searchCatalogue();
+      return;
+    }
     if (_currentSearchQuery.trim().isEmpty && _currentFilters.toMap().isEmpty) {
       _logger.fine('Search query and filters are empty, skipping search');
 
@@ -222,6 +364,15 @@ class BrowseController extends ChangeNotifier {
   }
 
   Future<void> loadMoreResults() async {
+    if (catalogue) {
+      final page = _nextPage;
+      if (page == null || _isLoading || _isLoadingMore || !_active) return;
+      _error = null;
+      _isLoadingMore = true;
+      notifyListeners();
+      await _fetchCatalogue(page, _requestGeneration);
+      return;
+    }
     // _isLoading guards against the initial page still being in flight: an
     // empty list has maxScrollExtent 0, which counts as "near end", so the
     // scroll listener could otherwise fire page 2 concurrently with page 1.
@@ -237,6 +388,103 @@ class BrowseController extends ChangeNotifier {
     _results.advancePage();
 
     await _fetchPage();
+  }
+
+  Future<void> _searchCatalogue() {
+    _debounce?.cancel();
+    final request = _initialRequest;
+    if (request != null) return request;
+    final generation = ++_requestGeneration;
+    _needsLoad = false;
+    _isLoading = true;
+    _isLoadingMore = false;
+    _nextPage = null;
+    _error = null;
+    _countUncertain = false;
+    notifyListeners();
+    return _initialRequest = Future<void>.microtask(() async {
+      if (!_disposed && generation == _requestGeneration) {
+        await _fetchCatalogue(1, generation);
+      }
+      if (generation == _requestGeneration) _initialRequest = null;
+    });
+  }
+
+  Future<void> _fetchCatalogue(int page, int generation) async {
+    try {
+      if (_currentType != BrowseType.series) {
+        await _fetchPeople(page, generation);
+        return;
+      }
+      if (exclusionUnavailable) return;
+      if (_allowedRatings.isEmpty) {
+        _matchingCount = 0;
+        return;
+      }
+      final result = await _gateway.fetchCatalogue(
+        query: _currentSearchQuery,
+        filters: _currentFilters,
+        sortBy: _chart,
+        page: page,
+        allowedRatings: _allowedRatings,
+        excludeUserId: _excludeId,
+      );
+      if (_isStale(generation, 'catalogue')) return;
+      if (page == 1) _results.clear();
+      final seen = _results.series.map((series) => series.id).toSet();
+      final items = result.items
+          .where((series) => seen.add(series.id))
+          .toList();
+      _countUncertain |=
+          result.count == null || items.length != result.items.length;
+      _matchingCount = _countUncertain ? null : result.count;
+      _nextPage = result.nextPage;
+      _results.addSeries(
+        BrowsePage(
+          items: items,
+          total: _matchingCount ?? 0,
+          hasMore: _nextPage != null,
+        ),
+      );
+    } catch (error) {
+      if (_isStale(generation, 'catalogue')) return;
+      _logger.warning('Catalogue page $page failed (${error.runtimeType})');
+      _error = 'catalogue_search_failed';
+    } finally {
+      if (!_disposed && generation == _requestGeneration) {
+        _isLoading = false;
+        _isLoadingMore = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _fetchPeople(int page, int generation) async {
+    final type = _currentType;
+    final query = _currentSearchQuery;
+    if (query.isEmpty) return;
+    if (type == BrowseType.publishers) {
+      final result = await _gateway.fetchPublishers(
+        query: query,
+        page: page,
+        filters: SearchFilters(),
+        alreadyLoaded: _results.publishers.length,
+      );
+      if (_isStale(generation, 'publishers')) return;
+      if (page == 1) _results.clear();
+      _results.addPublishers(result);
+      _nextPage = result.hasMore ? page + 1 : null;
+    } else if (type == BrowseType.staff) {
+      final result = await _gateway.fetchStaff(
+        query: query,
+        page: page,
+        filters: SearchFilters(),
+      );
+      if (_isStale(generation, 'staff')) return;
+      if (page == 1) _results.clear();
+      _results.addStaff(result);
+      _nextPage = result.hasMore ? page + 1 : null;
+    }
   }
 
   Future<void> _fetchPage() async {
@@ -334,6 +582,44 @@ class BrowseController extends ChangeNotifier {
 
   static double generateRandomSeed() => Random().nextDouble();
 
+  Future<({Series? series, String? error, String title})>
+  resolveCatalogueBarcode(String isbn) async {
+    final generation = _requestGeneration;
+    bool current() => !_disposed && _active && generation == _requestGeneration;
+    Series? match;
+    var title = '';
+    try {
+      final failure = await _barcode.run(
+        isbn,
+        search: (query) async {
+          if (!current() || _allowedRatings.isEmpty) return false;
+          title = query;
+          final result = await _gateway.fetchCatalogue(
+            query: query,
+            filters: _currentFilters,
+            sortBy: 'relevance_desc',
+            page: 1,
+            allowedRatings: _allowedRatings,
+            excludeUserId: _excludeId,
+          );
+          if (!current()) return false;
+          match = result.items.firstOrNull;
+          return match != null;
+        },
+      );
+      return current()
+          ? (series: match, error: failure?.messageKey, title: title)
+          : (series: null, error: null, title: '');
+    } catch (error) {
+      _logger.warning('Catalogue barcode search failed (${error.runtimeType})');
+      return (
+        series: null,
+        error: current() ? 'catalogue_search_failed' : null,
+        title: title,
+      );
+    }
+  }
+
   /// Looks a scanned ISBN up and searches for the title it resolves to.
   ///
   /// Returns null on success, or a localisation key naming what went wrong —
@@ -365,6 +651,14 @@ class BrowseController extends ChangeNotifier {
   /// Runs [title] as a search, returning whether it matched anything.
   Future<bool> _searchFor(String title) async {
     searchController.text = title;
+    if (catalogue) {
+      _currentType = BrowseType.series;
+      updateSearchQuery(title);
+      final search = searchSeries();
+      final generation = _requestGeneration;
+      await search;
+      return generation == _requestGeneration && _results.series.isNotEmpty;
+    }
     _currentSearchQuery = title;
 
     await searchSeries();

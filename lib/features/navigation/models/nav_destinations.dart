@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
@@ -39,8 +39,8 @@ const List<NavItem> navItems = [
     labelKey: 'library',
   ),
   NavItem(
-    icon: MbIcons.compass,
-    selectedIcon: MbIcons.compassFill,
+    icon: Icons.search_outlined,
+    selectedIcon: Icons.search_rounded,
     labelKey: 'browse',
   ),
   NavItem(

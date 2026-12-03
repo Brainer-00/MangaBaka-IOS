@@ -27,6 +27,7 @@ class SearchFilterSheetLauncher {
     ({List<Map<String, dynamic>> genres, List<Map<String, dynamic>> tags})?
     localCategories,
     ({Listenable changes, bool Function() isCurrent})? scope,
+    ({bool selected, bool available, ValueChanged<bool> onApply})? exclusion,
   }) {
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -41,6 +42,7 @@ class SearchFilterSheetLauncher {
         categoriesOnly: categoriesOnly,
         localCategories: localCategories,
         scope: scope,
+        exclusion: exclusion,
       );
       if (scope == null) return content;
       return ListenableBuilder(

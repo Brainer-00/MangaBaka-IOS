@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/database/database.dart' show LibraryCacheLease;
+import '../../core/di/service_locator.dart';
+import '../../core/network/backend_health_service.dart';
 import 'stack_models.dart';
 import 'stack_service.dart';
 
@@ -17,11 +19,33 @@ final class StackSectionState {
 }
 
 final class StackController extends ChangeNotifier {
-  StackController(this.service) : _authorization = service.authorization {
+  StackController(this.service, {BackendHealthService? health})
+    : _authorization = service.authorization,
+      _health =
+          health ??
+          (getIt.isRegistered<BackendHealthService>()
+              ? getIt<BackendHealthService>()
+              : null) {
     service.auth.addListener(_accountChanged);
+    _previousHealth = _health?.status.value;
+    _health?.status.addListener(_healthChanged);
   }
 
   final StackService service;
+  final BackendHealthService? _health;
+  late BackendHealthStatus? _previousHealth;
+  final recoveries = ValueNotifier(0);
+
+  void _healthChanged() {
+    final previous = _previousHealth;
+    final next = _health?.status.value;
+    _previousHealth = next;
+    if (previous == BackendHealthStatus.down &&
+        next == BackendHealthStatus.healthy) {
+      recoveries.value++;
+    }
+  }
+
   StackAccess? _authorization;
   StackAccess? get authorization =>
       !_disposed && _authorization == service.authorization
@@ -49,6 +73,12 @@ final class StackController extends ChangeNotifier {
   final _deleted = <int>{};
   final _writeErrors = <int, String>{};
   Future<void>? _refresh;
+  Future<void>? get overviewRefresh => _refresh;
+  bool get overviewNeedsRecovery =>
+      statusError != null ||
+      _sections.values.any(
+        (section) => section.stale || section.error != null || !section.loaded,
+      );
   String? _overviewRatings;
   int _overviewGeneration = 0;
   bool _overviewSettled = false;
@@ -681,6 +711,8 @@ final class StackController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _health?.status.removeListener(_healthChanged);
+    recoveries.dispose();
     service.auth.removeListener(_accountChanged);
     service.dispose();
     super.dispose();

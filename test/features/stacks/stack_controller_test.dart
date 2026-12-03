@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/network/backend_health_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
@@ -181,6 +182,7 @@ void main() {
   late LibraryCacheLease owner;
   late StackRelationship serverState;
   late StackController controller;
+  late BackendHealthService health;
   late List<http.Request> requests;
   Future<http.Response?> Function(http.Request)? intercept;
   StackAccess access() => controller.authorization!;
@@ -195,6 +197,7 @@ void main() {
     serverState = StackRelationship.none;
     requests = [];
     intercept = null;
+    health = BackendHealthService();
     controller = StackController(
       StackService(
         auth,
@@ -226,11 +229,13 @@ void main() {
           return _response(_status(serverState));
         }),
       ),
+      health: health,
     );
   });
 
   tearDown(() async {
     controller.dispose();
+    health.dispose();
     auth.dispose();
     await database.close();
   });
@@ -412,6 +417,44 @@ void main() {
       expect(find.text('save'), findsOneWidget);
       expect(controller.detail(1), isNull);
       expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'cold public detail holds its controls in place while viewer status settles',
+    (tester) async {
+      final held = Completer<http.Response>();
+      intercept = (request) async {
+        if (request.url.path.endsWith('/search')) {
+          return publicPage(request, [_stack()]);
+        }
+        if (request.url.path == '/v2/stacks/1') {
+          return _response(_publicDetail(description: 'Public description'));
+        }
+        if (request.url.path.endsWith('/status')) return held.future;
+        throw StateError('Unexpected fixture path');
+      };
+      await tester.pumpWidget(directory());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      final sort = find.byTooltip(
+        LocalizationService().translate('stack_sort'),
+      );
+      final save = find.widgetWithText(OutlinedButton, 'save');
+      expect(find.text('Public description'), findsOneWidget);
+      expect(
+        find.text(LocalizationService().translate('stack_viewer_pending')),
+        findsOneWidget,
+      );
+      expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
+      final before = tester.getTopLeft(sort).dy;
+      held.complete(_response([_status(StackRelationship.none)]));
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(save).onPressed, isNotNull);
+      expect(tester.getTopLeft(sort).dy, before);
     },
   );
 
@@ -1657,6 +1700,51 @@ void main() {
   }
 
   testWidgets(
+    'Stack overview recovers Created, Saved and Following without Retry',
+    (tester) async {
+      final stack = _stack(owner: owner.owner.id, title: 'Recovered fixture');
+      intercept = (_) async => http.Response('{"status":503}', 503);
+      health.reportServerFailure(context: 'fixture', immediate: true);
+      await mountOverview(tester);
+      expect(controller.section(StackSection.created).error, isNotNull);
+      expect(find.text('Recovered fixture'), findsNothing);
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/stacks' => _page([stack]),
+        '/v2/my/stacks/saved' || '/v2/my/stacks/followed' => _page([]),
+        _ => null,
+      };
+      await tester.runAsync(() async {
+        health.reportSuccess();
+        await Future<void>.delayed(Duration.zero);
+        await controller.overviewRefresh;
+      });
+      expect(controller.recoveries.value, 1);
+      await tester.pumpAndSettle();
+      for (final section in StackSection.values) {
+        expect(
+          controller.section(section).loaded,
+          isTrue,
+          reason:
+              '${section.name}: ${controller.section(section).error}, reads: ${requests.map((request) => request.url.path).toList()}',
+        );
+        expect(controller.section(section).error, isNull);
+        expect(
+          requests.where(
+            (request) => request.url.path == '/v2/my/stacks${section.path}',
+          ),
+          hasLength(2),
+        );
+      }
+      expect(find.text('Recovered fixture'), findsOneWidget);
+      final settled = requests.length;
+      health.reportServerFailure(context: 'fixture', immediate: true);
+      health.reportSuccess();
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(settled));
+    },
+  );
+
+  testWidgets(
     'Stack initial loads use one sprite and empty art follows style',
     (tester) async {
       final overviewRead = Completer<http.Response>();
@@ -1860,6 +1948,11 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
           expect(reads, 1);
+          await tester.pump(const Duration(milliseconds: 475));
+          final sort = find.byTooltip('Sort Stack series');
+          expect(sort, findsOneWidget);
+          expect(find.text('Library verification is pending.'), findsOneWidget);
+          final initialSortTop = tester.getTopLeft(sort).dy;
           if (permissionCycle) {
             auth.setLibraryPermissions(read: false, write: false);
             auth.setLibraryPermissions(read: true, write: true);
@@ -1891,6 +1984,8 @@ void main() {
               await tester.pump();
               await tester.runAsync(() => Future<void>.delayed(Duration.zero));
             }
+            await tester.pump(const Duration(milliseconds: 450));
+            await tester.pump();
             expect(find.text('Paused 1'), findsOneWidget);
           }
           held.complete(_response([]));
@@ -1898,6 +1993,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Paused 1'), findsOneWidget);
           expect(find.text('Not in Library 1'), findsNothing);
+          expect(tester.getTopLeft(sort).dy, initialSortTop);
           expect(reads, permissionCycle ? 2 : 1);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
@@ -2263,6 +2359,90 @@ void main() {
       expect(field, findsNothing);
       expect(find.byTooltip('Sort Stack series'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'owned Stack status failure offers Retry without moving the detail controls',
+    (tester) async {
+      final pending = Completer<http.Response>();
+      final summary = _stack(owner: 'reader', visibility: 'draft', count: 1);
+      final detail = {
+        ..._publicDetail(),
+        ...summary,
+        'token': 'fixture',
+        'is_spoiler_locked': false,
+        'min_content_rating': null,
+        'entries': [
+          {
+            'rank': 1,
+            'series_id': 9,
+            'issue': null,
+            'note': null,
+            'series': {
+              'id': 9,
+              'title': 'Stack member',
+              'state': 'active',
+              'content_rating': 'safe',
+            },
+          },
+        ],
+      };
+      var detailReads = 0;
+      var statusReads = 0;
+      intercept = (request) async {
+        switch (request.url.path) {
+          case '/v2/my/stacks':
+            return _page([summary]);
+          case '/v2/my/stacks/saved':
+          case '/v2/my/stacks/followed':
+            return _page([]);
+          case '/v2/my/stacks/1':
+            detailReads++;
+            return _response(detail);
+        }
+        if (request.url.path.endsWith('/status') && detailReads > 0) {
+          statusReads++;
+          return statusReads == 1
+              ? pending.future
+              : _response([_status(StackRelationship.none)]);
+        }
+        return null;
+      };
+      await mountOverview(tester);
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      final sort = find.byTooltip(
+        LocalizationService().translate('stack_sort'),
+      );
+      final retry = find.widgetWithText(
+        TextButton,
+        LocalizationService().translate('retry'),
+      );
+      final edit = find.byTooltip(
+        LocalizationService().translate('stack_edit'),
+      );
+      expect(statusReads, 1);
+      expect(edit, findsOneWidget);
+      expect(retry, findsNothing);
+      final top = tester.getTopLeft(sort).dy;
+
+      pending.complete(http.Response('{}', 500));
+      await tester.pumpAndSettle();
+      expect(retry, findsOneWidget);
+      expect(edit, findsOneWidget);
+      expect(tester.getTopLeft(sort).dy, top);
+
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(statusReads, 2);
+      expect(detailReads, 2);
+      expect(retry, findsNothing);
+      expect(edit, findsOneWidget);
+      expect(tester.getTopLeft(sort).dy, top);
+      expect(requests.where((request) => request.method != 'GET'), isEmpty);
     },
   );
 

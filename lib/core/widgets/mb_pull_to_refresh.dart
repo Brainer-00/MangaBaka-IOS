@@ -23,7 +23,7 @@ class MbPullToRefresh extends StatefulWidget {
   final bool visible;
 
   @override
-  State<MbPullToRefresh> createState() => _MbPullToRefreshState();
+  State<MbPullToRefresh> createState() => MbPullToRefreshState();
 }
 
 /// Marks retained tabs without muting unrelated tickers or delaying a refresh.
@@ -36,6 +36,8 @@ class MbRefreshVisibility extends StatelessWidget {
 
   final bool visible;
   final Widget child;
+
+  static bool isVisible(BuildContext context) => _RefreshVisibility.of(context);
 
   @override
   Widget build(BuildContext context) => _RefreshVisibility(
@@ -60,8 +62,9 @@ class _RefreshVisibility extends InheritedWidget {
       visible != oldWidget.visible;
 }
 
-class _MbPullToRefreshState extends State<MbPullToRefresh>
+class MbPullToRefreshState extends State<MbPullToRefresh>
     with SingleTickerProviderStateMixin {
+  final _indicator = GlobalKey<RefreshIndicatorState>();
   late final _reveal = AnimationController(vsync: this);
   RefreshIndicatorStatus? _status;
   double _pullDistance = 0;
@@ -69,6 +72,10 @@ class _MbPullToRefreshState extends State<MbPullToRefresh>
   bool _artworkVisible = false;
 
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+
+  Future<void> show() async {
+    if (_artworkVisible) await _indicator.currentState?.show();
+  }
 
   @override
   void dispose() {
@@ -161,6 +168,7 @@ class _MbPullToRefreshState extends State<MbPullToRefresh>
     return Stack(
       children: [
         RefreshIndicator.noSpinner(
+          key: _indicator,
           onRefresh: _refresh,
           onStatusChange: _onStatus,
           notificationPredicate: widget.notificationPredicate,

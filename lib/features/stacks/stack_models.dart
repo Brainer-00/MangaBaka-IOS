@@ -19,8 +19,7 @@ enum StackRating { safe, suggestive, erotica, pornographic }
 Set<String> stackPreviewRatings() {
   final settings = SettingsManager();
   final selected = settings.contentPreferences;
-  final allowed = selected.isEmpty ? const ['safe'] : selected;
-  return allowed.toSet().difference(settings.blurredContentRatings.toSet());
+  return (selected.isEmpty ? const ['safe'] : selected).toSet();
 }
 
 enum StackRelationship { none, saved, following }
@@ -94,7 +93,7 @@ final class StackViewer {
 }
 
 final class StackCover {
-  const StackCover(this.seriesId, this.url);
+  const StackCover(this.seriesId, this.url, {this.rating});
 
   factory StackCover.fromJson(StackJson json) {
     final cover = json['cover'] as StackJson;
@@ -106,6 +105,7 @@ final class StackCover {
 
   final int seriesId;
   final String? url;
+  final String? rating;
 }
 
 final class StackSummary {

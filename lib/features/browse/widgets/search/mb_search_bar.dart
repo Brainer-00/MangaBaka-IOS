@@ -29,6 +29,7 @@ class MBSearchBar extends StatefulWidget {
   final ValueChanged<AutocompleteSeriesResult>? onResultSelected;
   final VoidCallback? onBackTap;
   final bool showFilterButton;
+  final String hintKey;
 
   /// False while the field searches something autocomplete cannot suggest —
   /// staff and publishers. Suggestions here are series titles, so offering them
@@ -47,6 +48,7 @@ class MBSearchBar extends StatefulWidget {
     this.onResultSelected,
     this.onBackTap,
     this.showFilterButton = true,
+    this.hintKey = 'search_hint',
     this.suggestionsAllowed = true,
   });
 
@@ -68,8 +70,8 @@ class _MBSearchBarState extends State<MBSearchBar> {
   /// instead — the field still works, it just cannot show a ghost.
   GhostTextEditingController? get _ghostController =>
       widget.controller is GhostTextEditingController
-          ? widget.controller as GhostTextEditingController
-          : null;
+      ? widget.controller as GhostTextEditingController
+      : null;
 
   void _requestSuggestions(
     String query,
@@ -112,6 +114,7 @@ class _MBSearchBarState extends State<MBSearchBar> {
       initialFilters: widget.initialFilters,
       onFilterApplied: widget.onFilterApplied,
       showFilterButton: widget.showFilterButton,
+      hintKey: widget.hintKey,
       requestSuggestions: _requestSuggestions,
       suggestionsEnabled: () =>
           widget.suggestionsAllowed && SettingsManager().autoSuggestBrowse,

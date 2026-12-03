@@ -407,9 +407,8 @@ void main() {
       expect(rawChip.selectedColor, yellow);
       expect(rawChip.labelStyle!.color, Colors.black);
 
-      final nav = find.byType(MbBottomNav);
-      final activeNav = tester.widget<AnimatedContainer>(
-        find.descendant(of: nav, matching: find.byType(AnimatedContainer)),
+      final activeNav = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('mb_bottom_nav_selection')),
       );
       expect((activeNav.decoration as BoxDecoration).color, yellow);
       expect(

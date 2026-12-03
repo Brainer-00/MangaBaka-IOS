@@ -37,13 +37,11 @@ class _MbNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    Widget child = AnimatedContainer(
-      duration: AppMotion.base,
-      curve: AppMotion.overshoot,
+    Widget child = Container(
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        color: selected ? colors.accent : Colors.transparent,
+        color: selected && !expand ? colors.accent : Colors.transparent,
         shape: BoxShape.circle,
       ),
       child: Icon(
@@ -105,19 +103,56 @@ class MbBottomNav extends StatelessWidget {
         top: false,
         child: SizedBox(
           height: 64,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (var i = 0; i < destinations.length; i++)
-                Expanded(
-                  child: _MbNavItem(
-                    destination: destinations[i],
-                    selected: i == selectedIndex,
-                    onTap: () => onDestinationSelected(i),
-                    expand: true,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final cell = bounds.maxWidth / destinations.length;
+              final diameter = cell.clamp(0.0, 44.0);
+              final motion = AppMotion.durationOf(context, AppMotion.fast);
+              return Stack(
+                children: [
+                  PositionedDirectional(
+                    start: selectedIndex * cell + (cell - diameter) / 2,
+                    top: (64 - diameter) / 2,
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey(selectedIndex),
+                      tween: Tween(
+                        begin: motion == Duration.zero ? 1 : .76,
+                        end: 1,
+                      ),
+                      duration: motion,
+                      curve: AppMotion.enter,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      child: SizedBox.square(
+                        dimension: diameter,
+                        child: DecoratedBox(
+                          key: const ValueKey('mb_bottom_nav_selection'),
+                          decoration: BoxDecoration(
+                            color: context.colors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-            ],
+                  Positioned.fill(
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < destinations.length; i++)
+                          Expanded(
+                            child: _MbNavItem(
+                              destination: destinations[i],
+                              selected: i == selectedIndex,
+                              onTap: () => onDestinationSelected(i),
+                              expand: true,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

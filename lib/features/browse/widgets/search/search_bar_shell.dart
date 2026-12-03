@@ -67,6 +67,7 @@ class SearchBarShell extends StatefulWidget {
   /// panel beside the results instead.
   final bool showFilterButton;
   final bool floatingAction;
+  final String hintKey;
 
   final SuggestionRequest requestSuggestions;
 
@@ -93,6 +94,7 @@ class SearchBarShell extends StatefulWidget {
     this.showLibrarySorts = false,
     this.showFilterButton = true,
     this.floatingAction = false,
+    this.hintKey = 'search_hint',
     this.suggestionsEnabled,
     this.rebuildOn,
   });
@@ -273,7 +275,7 @@ class _SearchBarShellState extends State<SearchBarShell> {
         _focusNode.unfocus();
       },
       decoration: InputDecoration(
-        hintText: l10n.translate('search_hint'),
+        hintText: l10n.translate(widget.hintKey),
         hintStyle: AppTypography.sans(
           color: MbPalette.ensureContrast(
             context.colors.textMuted,

@@ -1,4 +1,5 @@
 import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
@@ -32,31 +33,35 @@ class SeriesSegmentedControl extends StatefulWidget {
 
 class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
     with SingleTickerProviderStateMixin {
-  late final TabController _controller;
+  late final MbTabController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = TabController(
+    _controller = MbTabController(
       length: SeriesSegmentedControl.tabs.length,
       vsync: this,
       initialIndex: _indexFor(widget.selectedTab),
     );
-    _controller.addListener(_onTabChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void didUpdateWidget(covariant SeriesSegmentedControl old) {
     super.didUpdateWidget(old);
     final newIndex = _indexFor(widget.selectedTab);
-    if (!_controller.indexIsChanging && _controller.index != newIndex) {
+    if (_controller.index != newIndex) {
       _controller.animateTo(newIndex);
     }
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onTabChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -64,12 +69,6 @@ class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
   int _indexFor(String tab) {
     final i = SeriesSegmentedControl.tabs.indexOf(tab);
     return i < 0 ? 0 : i;
-  }
-
-  void _onTabChanged() {
-    if (!_controller.indexIsChanging) {
-      widget.onTabChanged(SeriesSegmentedControl.tabs[_controller.index]);
-    }
   }
 
   @override

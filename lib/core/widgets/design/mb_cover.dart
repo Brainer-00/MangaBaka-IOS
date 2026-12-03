@@ -19,6 +19,7 @@ class MbCover extends StatelessWidget {
   final Color? backgroundColor;
   final int? memCacheWidth;
   final String contentRating;
+  final bool forceBlur;
 
   const MbCover({
     super.key,
@@ -30,6 +31,7 @@ class MbCover extends StatelessWidget {
     this.backgroundColor,
     this.memCacheWidth,
     this.contentRating = '',
+    this.forceBlur = false,
   });
 
   @override
@@ -62,7 +64,7 @@ class MbCover extends StatelessWidget {
       ),
     );
 
-    if (contentRating.isEmpty) return cover(false);
+    if (forceBlur || contentRating.isEmpty) return cover(forceBlur);
     return ListenableBuilder(
       listenable: SettingsManager(),
       builder: (context, _) =>

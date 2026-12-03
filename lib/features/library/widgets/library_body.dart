@@ -22,6 +22,8 @@ class LibraryBody extends StatelessWidget {
   final TabController tabController;
   final Map<String, ScrollController> scrollControllers;
   final RefreshCallback onRefresh;
+  final GlobalKey<MbPullToRefreshState>? emptyRefreshKey;
+  final Map<String, GlobalKey<MbPullToRefreshState>>? refreshKeys;
   final VoidCallback onLogin;
   final Function(api.Series) onItemTap;
   final NotificationListenerCallback<ScrollNotification>? onResultsScroll;
@@ -35,6 +37,8 @@ class LibraryBody extends StatelessWidget {
     required this.tabController,
     required this.scrollControllers,
     required this.onRefresh,
+    this.emptyRefreshKey,
+    this.refreshKeys,
     required this.onLogin,
     required this.onItemTap,
     this.onResultsScroll,
@@ -79,6 +83,7 @@ class LibraryBody extends StatelessWidget {
     LocalizationService l10n,
   ) {
     return MbPullToRefresh(
+      key: emptyRefreshKey,
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -127,6 +132,7 @@ class LibraryBody extends StatelessWidget {
 
     if (!hasEntriesStream) {
       return MbPullToRefresh(
+        key: emptyRefreshKey,
         onRefresh: onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -162,6 +168,7 @@ class LibraryBody extends StatelessWidget {
               tabKey: tab.key,
               scrollController: scrollControllers[tab.key]!,
               onRefresh: onRefresh,
+              refreshKey: refreshKeys?[tab.key],
               onItemTap: onItemTap,
             ),
           ),

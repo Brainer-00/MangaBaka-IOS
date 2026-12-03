@@ -250,7 +250,24 @@ class _StackPickerState extends State<_StackPicker>
     final ratings = _previewRatings();
     final preview = _controller.previewSummary(id, ratings);
     if (preview != null && preview.covers.isNotEmpty) {
-      return _cover(context, preview.covers.first.url, 36, 54);
+      return _StackCoverPolicy(
+        covers: [preview.covers.first],
+        builder: (context, covers, ratings, blurUnknown) {
+          final cover = covers.first;
+          final rating = ratings[cover.seriesId];
+          return _stackCover(
+            context,
+            StackCover(
+              cover.seriesId,
+              rating == null || _showRating(rating) ? cover.url : null,
+              rating: rating,
+            ),
+            36,
+            54,
+            blurUnknown: blurUnknown,
+          );
+        },
+      );
     }
     final detail = _controller.detail(id);
     if (detail == null ||
@@ -307,6 +324,23 @@ class _StackEditorState extends State<_StackEditor>
       ? null
       : StackDraft.fromDetail(widget.base!);
   late bool _adding = widget.startWithAdd;
+  final _catalogueTarget = GlobalKey();
+
+  void _openCatalogue() {
+    setState(() => _adding = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _catalogueTarget.currentContext;
+      if (!mounted || !_enabled || target == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          duration: AppMotion.durationOf(target, AppMotion.base),
+          curve: AppMotion.emphasized,
+        ),
+      );
+    });
+  }
+
   Timer? _debounce;
   int _searchVersion = 0;
   bool _searching = false;
@@ -317,6 +351,9 @@ class _StackEditorState extends State<_StackEditor>
   bool _refreshRequired = false;
   String? _type;
   String? _ratingFilter;
+  late String _searchPolicy;
+  SearchFilters get _catalogueFilters =>
+      SearchFilters(contentRating: [?_ratingFilter]);
   String? _errorText;
   String? _searchError;
   List<Series> _results = const [];
@@ -368,6 +405,8 @@ class _StackEditorState extends State<_StackEditor>
   @override
   void initState() {
     super.initState();
+    _searchPolicy = _ratings().join(',');
+    SettingsManager().addListener(_searchPolicyChanged);
     final id = widget.base?.summary.id;
     _detailAccess = id == null ? null : _controller.detailAccessVersion(id);
   }
@@ -375,11 +414,19 @@ class _StackEditorState extends State<_StackEditor>
   @override
   void dispose() {
     _debounce?.cancel();
+    SettingsManager().removeListener(_searchPolicyChanged);
     _titleField.dispose();
     _description.dispose();
     _query.dispose();
     _queryFocus.dispose();
     super.dispose();
+  }
+
+  void _searchPolicyChanged() {
+    final policy = _ratings().join(',');
+    if (_searchPolicy == policy) return;
+    _searchPolicy = policy;
+    if (_adding && _live) _search();
   }
 
   void _change(VoidCallback action) => setState(() {
@@ -394,12 +441,14 @@ class _StackEditorState extends State<_StackEditor>
     final query = _query.text.trim();
     final rating = _ratingFilter;
     final type = _type;
+    final canSearch =
+        query.isNotEmpty && (rating == null || _showRating(rating));
     setState(() {
-      _searching = query.isNotEmpty;
+      _searching = canSearch;
       _searchError = null;
       _results = [];
     });
-    if (query.isEmpty) return;
+    if (!canSearch) return;
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted || !_live) return;
       try {
@@ -677,6 +726,7 @@ class _StackEditorState extends State<_StackEditor>
 
   List<Widget> _catalogue(StackDraft draft, bool enabled) => [
     DetailedEditorField(
+      key: _catalogueTarget,
       label: _t('stack_search_catalogue'),
       child: TextField(
         controller: _query,
@@ -716,7 +766,7 @@ class _StackEditorState extends State<_StackEditor>
           ],
         ),
         DropdownButton<String>(
-          value: _ratings().contains(_ratingFilter) ? _ratingFilter : '',
+          value: _ratingFilter ?? '',
           onChanged: enabled
               ? (rating) {
                   _ratingFilter = rating?.isEmpty == true ? null : rating;
@@ -725,7 +775,7 @@ class _StackEditorState extends State<_StackEditor>
               : null,
           items: [
             DropdownMenuItem(value: '', child: Text(_t('stack_rating'))),
-            for (final rating in _ratings())
+            for (final rating in ContentRatingFilter.all)
               DropdownMenuItem(
                 value: rating,
                 child: Text(_t('stack_rating_$rating')),
@@ -734,11 +784,13 @@ class _StackEditorState extends State<_StackEditor>
         ),
       ],
     ),
+    RestrictedContentNotice(filters: _catalogueFilters),
     if (_searching) const LinearProgressIndicator(),
     if (_searchError case final error?) _StackNotice(error, retry: _search),
     if (!_searching &&
         _searchError == null &&
         _query.text.trim().isNotEmpty &&
+        !allRequestedRatingsBlocked(_catalogueFilters) &&
         _results.isEmpty)
       Text(_t('no_results')),
     if (_results.isNotEmpty)
@@ -891,7 +943,7 @@ class _StackEditorState extends State<_StackEditor>
     ),
     if (!_adding)
       OutlinedButton.icon(
-        onPressed: enabled ? () => setState(() => _adding = true) : null,
+        onPressed: enabled ? _openCatalogue : null,
         icon: const Icon(Icons.add),
         label: Text(_t('stack_add_series')),
       ),

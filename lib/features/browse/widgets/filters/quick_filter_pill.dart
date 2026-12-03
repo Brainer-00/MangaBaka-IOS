@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -7,6 +9,7 @@ ButtonStyle _style(BuildContext context, bool active) {
   return TextButton.styleFrom(
     foregroundColor: active ? colors.onAccent : colors.text,
     backgroundColor: active ? colors.accent : colors.surfaceRaised,
+    textStyle: Theme.of(context).textTheme.labelLarge,
     minimumSize: const Size(48, 48),
     animationDuration: AppMotion.fast,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -49,13 +52,15 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
     required this.value,
     required this.onSelected,
     this.active = false,
+    this.icons = const {},
   });
 
   final String label;
   final Map<T, String> options;
-  final T value;
+  final T? value;
   final ValueChanged<T> onSelected;
   final bool active;
+  final Map<T, IconData> icons;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +68,27 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
     final foreground = active ? colors.onAccent : colors.text;
     final media = MediaQuery.of(context);
     final motion = !MediaQuery.disableAnimationsOf(context);
-    final width = (media.size.width - 24).clamp(100.0, 280.0);
+    final availableWidth = math.max(
+      0.0,
+      media.size.width - media.padding.horizontal - 24,
+    );
+    final labelStyle = Theme.of(context).textTheme.labelLarge;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: media.textScaler,
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    var labelWidth = 0.0;
+    for (final label in options.values) {
+      painter.text = TextSpan(text: label, style: labelStyle);
+      painter.layout();
+      labelWidth = math.max(labelWidth, painter.width);
+    }
+    painter.dispose();
+    final width = (labelWidth + 50 + (icons.isEmpty ? 0 : 26))
+        .ceilToDouble()
+        .clamp(math.min(96.0, availableWidth), availableWidth)
+        .toDouble();
     final height =
         ((media.size.height -
                     media.viewInsets.bottom -
@@ -93,7 +118,7 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
             ),
             constraints: BoxConstraints(
-              minWidth: width.clamp(0.0, 144.0),
+              minWidth: width,
               maxWidth: width,
               maxHeight: height,
             ),
@@ -110,12 +135,21 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
               for (final option in options.entries)
                 PopupMenuItem<T>(
                   value: option.key,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Semantics(
                     selected: option.key == value,
                     child: Row(
                       spacing: 8,
                       children: [
-                        Expanded(child: Text(option.value)),
+                        if (icons.isNotEmpty)
+                          SizedBox(
+                            width: 18,
+                            child: Icon(icons[option.key], size: 18),
+                          ),
+                        Expanded(child: Text(option.value, style: labelStyle)),
                         SizedBox(
                           width: 18,
                           child: option.key == value

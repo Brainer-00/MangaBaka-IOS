@@ -24,9 +24,11 @@ import '../../../shared/transitions/app_transitions.dart';
 import '../../../shared/widgets/floating_search_action.dart';
 import '../../../shared/widgets/scroll_to_top_action.dart';
 import '../../../shared/widgets/seamless_pagination.dart';
+import '../../../shared/widgets/sibling_tab_swipe.dart';
 import '../../browse/models/search_filters.dart';
 import '../../browse/models/sort_options.dart';
 import '../../browse/widgets/filters/quick_filter_pill.dart';
+import '../../browse/widgets/filters/restricted_content_notice.dart';
 import '../../browse/widgets/filters/search_filter_details_section.dart'
     show filterLanguageLabel;
 import '../../browse/widgets/results/browse_results_list.dart';

@@ -74,14 +74,14 @@ void main() {
     expect(navBar.destinations.map((item) => item.icon), [
       MbIcons.house,
       MbIcons.books,
-      MbIcons.compass,
+      Icons.search_outlined,
       MbIcons.newspaper,
       MbIcons.user,
     ]);
     expect(navBar.destinations.map((item) => item.selectedIcon), [
       MbIcons.houseFill,
       MbIcons.booksFill,
-      MbIcons.compassFill,
+      Icons.search_rounded,
       MbIcons.newspaperFill,
       MbIcons.userFill,
     ]);
@@ -105,5 +105,55 @@ void main() {
 
     final navBar = tester.widget<MbBottomNav>(find.byType(MbBottomNav));
     expect(navBar.selectedIndex, 2);
+  });
+
+  testWidgets('active Library reselect respects a guard and returns to root', (
+    tester,
+  ) async {
+    await loadSettings({
+      SettingsKeys.defaultStartPage: AppStartPage.library.index,
+    });
+    await SettingsManager().setLandscapeAppBarPosition(
+      LandscapeAppBarPosition.top,
+    );
+    tester.view.physicalSize = const Size(850, 430);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: MainScreen()));
+    await tester.pumpAndSettle();
+
+    final nested = tester.state<NavigatorState>(find.byType(Navigator).last);
+    final canLeave = ValueNotifier(false);
+    addTearDown(canLeave.dispose);
+    nested.push<void>(
+      MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('Library parent fixture')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    nested.push<void>(
+      MaterialPageRoute(
+        builder: (_) => ValueListenableBuilder<bool>(
+          valueListenable: canLeave,
+          builder: (_, value, _) => PopScope(
+            canPop: value,
+            child: const Scaffold(body: Text('Library child fixture')),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final library = find.byIcon(MbIcons.booksFill);
+    await tester.tap(library);
+    await tester.pumpAndSettle();
+    expect(find.text('Library child fixture'), findsOneWidget);
+    canLeave.value = true;
+    await tester.pump();
+    await tester.tap(library);
+    await tester.pumpAndSettle();
+    expect(nested.canPop(), isFalse);
+    expect(find.text('Library parent fixture'), findsNothing);
+    expect(find.text('Library child fixture'), findsNothing);
   });
 }

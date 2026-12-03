@@ -15,6 +15,7 @@ import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_deta
 import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_categories_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_type_status_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_sort_section.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 
 class SearchFilterBottomSheet extends StatefulWidget {
   final SearchFilters initialFilters;
@@ -26,6 +27,8 @@ class SearchFilterBottomSheet extends StatefulWidget {
   final ({List<Map<String, dynamic>> genres, List<Map<String, dynamic>> tags})?
   localCategories;
   final ({Listenable changes, bool Function() isCurrent})? scope;
+  final ({bool selected, bool available, ValueChanged<bool> onApply})?
+  exclusion;
 
   const SearchFilterBottomSheet({
     super.key,
@@ -37,6 +40,7 @@ class SearchFilterBottomSheet extends StatefulWidget {
     this.categoriesOnly = false,
     this.localCategories,
     this.scope,
+    this.exclusion,
   });
 
   @override
@@ -47,6 +51,8 @@ class SearchFilterBottomSheet extends StatefulWidget {
 class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   late SearchFilters _filters;
   late final SeriesSearchService _searchService;
+  late bool _excludeLibrary = widget.exclusion?.selected ?? false;
+  bool _applying = false;
 
   final List<String> _types = filterSeriesTypes;
   final List<String> _statuses = filterPublicationStatuses;
@@ -101,6 +107,31 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
     }
   }
 
+  Future<void> _apply() async {
+    if (_applying) return;
+    final original = widget.initialFilters;
+    final next = _filters;
+    final previousBlocked = blockedContentRatings(original);
+    final newlyBlocked = blockedContentRatings(
+      next,
+    ).difference(previousBlocked);
+    if (!widget.categoriesOnly && newlyBlocked.isNotEmpty) {
+      setState(() => _applying = true);
+      final accepted = await confirmRestrictedContent(
+        context,
+        next,
+        isCurrent: widget.scope?.isCurrent,
+      );
+      if (!mounted) return;
+      setState(() => _applying = false);
+      if (!accepted || !identical(next, _filters)) return;
+    }
+    if (widget.scope?.isCurrent() == false) return;
+    widget.onApply(next);
+    widget.exclusion?.onApply(_excludeLibrary);
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -142,8 +173,8 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final resetButton = TextButton(
-                      onPressed: () => setState(
-                        () => _filters = widget.categoriesOnly
+                      onPressed: () => setState(() {
+                        _filters = widget.categoriesOnly
                             ? _filters.copyWith(
                                 genre: [],
                                 genreNot: [],
@@ -151,8 +182,9 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                                 tagNot: [],
                                 tagMode: 'and',
                               )
-                            : SearchFilters(),
-                      ),
+                            : SearchFilters();
+                        _excludeLibrary = false;
+                      }),
                       style: TextButton.styleFrom(
                         foregroundColor: MbPalette.ensureContrast(
                           context.colors.textMuted,
@@ -200,10 +232,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                     );
                     final applyButton = MbTappable(
                       pressedScale: 0.95,
-                      onTap: () {
-                        widget.onApply(_filters);
-                        Navigator.pop(context);
-                      },
+                      onTap: _applying ? null : _apply,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
@@ -273,7 +302,8 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                           bottom: 40,
                         ),
                         children: [
-                          if (!widget.categoriesOnly)
+                          if (!widget.categoriesOnly &&
+                              widget.exclusion == null)
                             SearchFilterSortSection(
                               filters: _filters,
                               onFiltersChanged: (newFilters) =>
@@ -312,6 +342,32 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                                   !widget.showLibrarySorts &&
                                   widget.filterContext !=
                                       SearchFilterContext.library,
+                            ),
+                          if (widget.exclusion case final exclusion?)
+                            Material(
+                              type: MaterialType.transparency,
+                              child: SwitchListTile(
+                                secondary: const Icon(
+                                  Icons.library_books_outlined,
+                                ),
+                                title: Text(
+                                  l10n.translate('browse_exclude_library'),
+                                ),
+                                subtitle: exclusion.available
+                                    ? null
+                                    : Text(
+                                        l10n.translate(
+                                          'browse_exclude_unavailable',
+                                        ),
+                                      ),
+                                value: _excludeLibrary,
+                                onChanged:
+                                    exclusion.available || _excludeLibrary
+                                    ? (value) => setState(
+                                        () => _excludeLibrary = value,
+                                      )
+                                    : null,
+                              ),
                             ),
                           const SizedBox(height: 32),
                         ],

@@ -104,14 +104,6 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
       for (final type in filterSeriesTypes) type: _t('type_$type'),
     };
     final format = _filters.type.firstOrNull ?? '';
-    final ratings = {
-      '': _t('any'),
-      for (final rating in ContentRatingFilter.allowed(
-        _settings.contentPreferences,
-      ))
-        rating: _t('content_rating_$rating'),
-    };
-    final rating = _filters.contentRating.firstOrNull ?? '';
     final sorts = _shelf == PublisherShelf.trending
         ? {'trending_7d': '7 days', 'trending_30d': '30 days'}
         : {
@@ -145,17 +137,7 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
             active: sort != _shelf.ranking,
             onSelected: (value) => _apply(_filters.copyWithSortBy(value)),
           ),
-        QuickFilterMenu(
-          label: ratings.containsKey(rating) && rating.isNotEmpty
-              ? ratings[rating]!
-              : _t('content_rating'),
-          value: ratings.containsKey(rating) ? rating : '',
-          options: ratings,
-          active: rating.isNotEmpty,
-          onSelected: (value) => _apply(
-            _filters.copyWith(contentRating: value.isEmpty ? [] : [value]),
-          ),
-        ),
+        ContentRatingQuickMenu(filters: _filters, onSelected: _apply),
         if (!_shelf.finite)
           QuickFilterPill(
             label: _t('genres_and_tags'),
@@ -191,6 +173,7 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _controls(),
+                  RestrictedContentNotice(filters: _filters),
                   if (_results.failed) _PublisherFailure(onRetry: _fetch),
                   Expanded(
                     child: ScrollToTopViewport(
@@ -221,6 +204,9 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
   );
 
   Widget _grid() {
+    if (allRequestedRatingsBlocked(_filters)) {
+      return ListView(controller: _scroll);
+    }
     final items = [
       for (final series in _results.items.values)
         if (_ratings.contains(series.contentRating)) series,

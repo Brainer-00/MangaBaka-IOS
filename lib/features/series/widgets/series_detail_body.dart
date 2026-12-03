@@ -10,6 +10,8 @@ import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_wide
 import 'package:mangabaka_app/features/series/widgets/series_detail_app_bar.dart';
 import 'package:mangabaka_app/features/series/widgets/series_detail_error_banner.dart';
 import 'package:mangabaka_app/features/series/widgets/series_detail_tab_content.dart';
+import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
+import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
@@ -223,53 +225,66 @@ class SeriesDetailBody extends StatelessWidget {
       wideRightPaddingOnly: wideRightPaddingOnly,
     );
 
+    final tabs = SeriesSegmentedControl.tabs;
+    Widget swipe(Widget child) => SiblingTabSwipe(
+      index: tabs.indexOf(state.selectedTab).clamp(0, tabs.length - 1),
+      length: tabs.length,
+      onChanged: (index) => onTabChanged(tabs[index]),
+      enabled: isLoaded && !state.libraryEditorOpen,
+      child: child,
+    );
+
     if (isWide) {
-      return SeriesDetailWideLayout(
+      return swipe(
+        SeriesDetailWideLayout(
+          series: series,
+          title: title,
+          entry: entry,
+          l10n: l10n,
+          isDataLoaded: isLoaded,
+          selectedTab: state.selectedTab,
+          onAuthorTap: onAuthorTap,
+          onPublisherTap: onPublisherTap,
+          onTabChanged: onTabChanged,
+          onStateChanged: setState,
+          editorOpen: state.libraryEditorOpen,
+          canAdd: canAdd,
+          onAdd: () {
+            if (isTrackingSessionCurrent()) state.addSeriesToLibrary();
+          },
+          onUpdateChapter: updateChapter,
+          onUpdateVolume: updateVolume,
+          onUpdateRating: updateRating,
+          onEditEntry: editEntry,
+          buildTabContent:
+              (hPadding, {isWide = false, wideRightPaddingOnly = false}) =>
+                  tabContent(
+                    hPadding: hPadding,
+                    isWide: isWide,
+                    wideRightPaddingOnly: wideRightPaddingOnly,
+                  ),
+        ),
+      );
+    }
+
+    return swipe(
+      SeriesDetailMobileLayout(
         series: series,
         title: title,
         entry: entry,
         l10n: l10n,
         isDataLoaded: isLoaded,
         selectedTab: state.selectedTab,
-        onAuthorTap: onAuthorTap,
-        onPublisherTap: onPublisherTap,
         onTabChanged: onTabChanged,
         onStateChanged: setState,
-        editorOpen: state.libraryEditorOpen,
-        canAdd: canAdd,
-        onAdd: () {
-          if (isTrackingSessionCurrent()) state.addSeriesToLibrary();
-        },
         onUpdateChapter: updateChapter,
         onUpdateVolume: updateVolume,
         onUpdateRating: updateRating,
         onEditEntry: editEntry,
-        buildTabContent:
-            (hPadding, {isWide = false, wideRightPaddingOnly = false}) =>
-                tabContent(
-                  hPadding: hPadding,
-                  isWide: isWide,
-                  wideRightPaddingOnly: wideRightPaddingOnly,
-                ),
-      );
-    }
-
-    return SeriesDetailMobileLayout(
-      series: series,
-      title: title,
-      entry: entry,
-      l10n: l10n,
-      isDataLoaded: isLoaded,
-      selectedTab: state.selectedTab,
-      onTabChanged: onTabChanged,
-      onStateChanged: setState,
-      onUpdateChapter: updateChapter,
-      onUpdateVolume: updateVolume,
-      onUpdateRating: updateRating,
-      onEditEntry: editEntry,
-      onAuthorTap: onAuthorTap,
-      onPublisherTap: onPublisherTap,
-      buildTabContent: (hPadding) => tabContent(hPadding: hPadding),
+        onAuthorTap: onAuthorTap,
+        onPublisherTap: onPublisherTap,
+        buildTabContent: (hPadding) => tabContent(hPadding: hPadding),
+      ),
     );
   }
 }

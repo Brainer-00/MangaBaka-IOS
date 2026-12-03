@@ -26,7 +26,9 @@ import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 /// `widgets/mix/`. Portrait stacks the sections in one scroll view; landscape
 /// puts the controls in a fixed left panel beside a scrolling results pane.
 class MixScreen extends StatefulWidget {
-  const MixScreen({super.key});
+  const MixScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<MixScreen> createState() => _MixScreenState();
@@ -154,15 +156,18 @@ class _MixScreenState extends State<MixScreen> {
       body: ScrollToTopViewport(
         child: CustomScrollView(
           slivers: [
-            SliverAppBar(
-              backgroundColor: context.colors.background,
-              surfaceTintColor: Colors.transparent,
-              leading: _backButton(),
-              title: _title(l10n),
-              centerTitle: true,
-              pinned: true,
-              actions: _actions(),
-            ),
+            if (!widget.embedded)
+              SliverAppBar(
+                backgroundColor: context.colors.background,
+                surfaceTintColor: Colors.transparent,
+                leading: _backButton(),
+                title: _title(l10n),
+                centerTitle: true,
+                pinned: true,
+                actions: _actions(),
+              ),
+            if (widget.embedded && _controller.hasSeeds)
+              SliverToBoxAdapter(child: _embeddedActions()),
             SliverToBoxAdapter(child: _seedSection(l10n)),
             SliverToBoxAdapter(child: _optionsSection(l10n)),
             if (_controller.dna.isNotEmpty)
@@ -188,15 +193,17 @@ class _MixScreenState extends State<MixScreen> {
 
     return Scaffold(
       backgroundColor: context.colors.background,
-      appBar: AppBar(
-        backgroundColor: context.colors.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: _backButton(),
-        title: _title(l10n),
-        centerTitle: true,
-        actions: _actions(),
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: context.colors.background,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              leading: _backButton(),
+              title: _title(l10n),
+              centerTitle: true,
+              actions: _actions(),
+            ),
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -206,6 +213,8 @@ class _MixScreenState extends State<MixScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (widget.embedded && _controller.hasSeeds)
+                    _embeddedActions(),
                   _seedSection(l10n),
                   _optionsSection(l10n),
                   if (_controller.dna.isNotEmpty) _dnaSection(l10n),
@@ -263,6 +272,9 @@ class _MixScreenState extends State<MixScreen> {
         ),
       ),
   ];
+
+  Widget _embeddedActions() =>
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: _actions());
 
   Widget _seedSection(LocalizationService l10n) => MixSeedSection(
     controller: _controller,

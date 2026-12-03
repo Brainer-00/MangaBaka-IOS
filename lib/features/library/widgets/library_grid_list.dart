@@ -24,6 +24,7 @@ class LibraryGridList extends StatelessWidget {
   final ScrollController scrollController;
   final RefreshCallback onRefresh;
   final Function(api.Series) onItemTap;
+  final GlobalKey<MbPullToRefreshState>? refreshKey;
 
   const LibraryGridList({
     super.key,
@@ -32,6 +33,7 @@ class LibraryGridList extends StatelessWidget {
     required this.scrollController,
     required this.onRefresh,
     required this.onItemTap,
+    this.refreshKey,
   });
 
   @override
@@ -42,6 +44,7 @@ class LibraryGridList extends StatelessWidget {
       controller: scrollController,
       enabled: items.isNotEmpty,
       child: MbPullToRefresh(
+        key: refreshKey,
         onRefresh: onRefresh,
         child: items.isEmpty
             ? CustomScrollView(

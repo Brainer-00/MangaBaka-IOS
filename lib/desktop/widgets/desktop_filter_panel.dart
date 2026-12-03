@@ -58,6 +58,8 @@ class _DesktopFilterPanelState extends State<DesktopFilterPanel> {
 
   List<Map<String, dynamic>> _genres = const [];
   List<Map<String, dynamic>> _tags = const [];
+  bool _loadingMetadata = true;
+  bool _metadataFailed = false;
 
   bool _showAllGenres = false;
   String _tagQuery = '';
@@ -97,8 +99,9 @@ class _DesktopFilterPanelState extends State<DesktopFilterPanel> {
         _tags = results[1];
       });
     } catch (_) {
-      // The panel still works without the vocabularies: types, statuses and
-      // ranges need none, and the lists simply stay empty.
+      if (mounted) _metadataFailed = true;
+    } finally {
+      if (mounted) setState(() => _loadingMetadata = false);
     }
   }
 
@@ -336,7 +339,20 @@ class _DesktopFilterPanelState extends State<DesktopFilterPanel> {
   // ─── Genres ──────────────────────────────────────────────────────────────
 
   Widget _genreSection(LocalizationService l10n) {
-    if (_genres.isEmpty) return _loadingLine();
+    if (_loadingMetadata) return _loadingLine();
+    if (_metadataFailed) {
+      return TextButton(
+        onPressed: () {
+          setState(() {
+            _loadingMetadata = true;
+            _metadataFailed = false;
+          });
+          _loadMetadata();
+        },
+        child: Text(l10n.translate('retry')),
+      );
+    }
+    if (_genres.isEmpty) return Text(l10n.translate('no_results'));
 
     // Active genres always show, even when the list is collapsed past them.
     final active = _genres.where((g) {

@@ -1146,10 +1146,14 @@ void main() {
 
       await SettingsManager().setBlurredContentRatings(['safe']);
       await tester.pumpAndSettle();
-      expect(find.byType(CachedNetworkImage), findsNothing);
+      expect(find.byType(CachedNetworkImage), findsOneWidget);
+      expect(find.byType(ImageFiltered), findsOneWidget);
       await SettingsManager().setDiscoveryStackStyle(
         DiscoveryStackStyle.fanned,
       );
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageFiltered), findsOneWidget);
+      await SettingsManager().setContentPreferences(['suggestive']);
       await tester.pumpAndSettle();
       expect(find.byType(CachedNetworkImage), findsNothing);
     },

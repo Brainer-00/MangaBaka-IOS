@@ -1179,6 +1179,71 @@ void main() {
       );
 
       test(
+        'fresh Completed create and reset write authoritative progress together',
+        () async {
+          await seedEntry();
+          final lease = mockAuth.libraryLease!;
+          await getIt<AppDatabase>().ownedLibraryDao.deleteEntry(lease, '1');
+          Map<String, Object?>? remote;
+          final requests = <String>[];
+          final patches = <Object?>[];
+          service = LibraryService(
+            auth: mockAuth,
+            httpClient: MockClient((request) async {
+              requests.add(request.method);
+              if (request.method == 'GET') {
+                return remote == null
+                    ? http.Response('{"status":404}', 404)
+                    : entryResponse(remote!);
+              }
+              final payload = (jsonDecode(request.body) as Map)
+                  .cast<String, Object?>();
+              if (request.method == 'POST') {
+                expect(payload, {
+                  'state': 'completed',
+                  'progress_chapter': 224,
+                });
+                remote = {...payload, 'progress_volume': 9, 'rating': 85};
+                return http.Response('{"status":201,"data":true}', 201);
+              }
+              expect(request.method, 'PATCH');
+              patches.add(payload);
+              remote!.addAll(payload);
+              return http.Response('{"status":200,"data":true}', 200);
+            }),
+          );
+          final created = await service.createCompleteLibraryEntry(
+            LibraryEntryDraft(
+              lease: lease,
+              seriesId: '1',
+              state: const EntryField.set('completed'),
+              progressChapter: const EntryField.set(224),
+            ),
+          );
+          expect(created.entry?.state, 'completed');
+          expect((await storedEntry()).progressChapter, 224);
+          final reset = await service.updateCompleteLibraryEntry(
+            LibraryEntryDraft(
+              lease: lease,
+              seriesId: '1',
+              state: const EntryField.set('reading'),
+              expectedState: 'completed',
+              progressChapter: const EntryField.set(0),
+            ),
+          );
+          expect(reset.outcome, LibrarySaveOutcome.saved);
+          expect(reset.entry?.progressChapter ?? 0, 0);
+          expect(reset.entry?.progressVolume, 9);
+          expect(reset.entry?.rating, 85);
+          expect(reset.entry?.note, 'private');
+          expect((await storedEntry()).state, 'reading');
+          expect((await storedEntry()).progressChapter ?? 0, 0);
+          expect(patches.single, {'state': 'reading', 'progress_chapter': 0});
+          expect(requests, ['GET', 'POST', 'GET', 'GET', 'PATCH', 'GET']);
+        },
+      );
+
+      test(
         'an authoritative cache write rolls back if its lease is revoked at commit',
         () async {
           final pause = _PauseOwnedInsert();

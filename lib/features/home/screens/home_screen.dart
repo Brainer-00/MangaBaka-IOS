@@ -42,12 +42,15 @@ class HomeScreen extends StatefulWidget {
   final Random? random;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
+  final _refresh = GlobalKey<MbPullToRefreshState>();
   late final HomeController _home;
+
+  void reselect() => _refresh.currentState?.show();
 
   @override
   void initState() {
@@ -149,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ScrollToTopViewport(
               controller: _scroll,
               child: MbPullToRefresh(
+                key: _refresh,
                 onRefresh: _home.refresh,
                 child: WidgetUtils.responsiveConstraint(
                   ListView(

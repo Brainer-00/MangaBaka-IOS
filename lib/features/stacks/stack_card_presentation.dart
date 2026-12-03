@@ -9,6 +9,7 @@ class StackCardPresentation extends StatelessWidget {
     required this.creator,
     required this.metadata,
     required this.covers,
+    this.catalogueCovers = false,
     this.onTap,
   });
 
@@ -18,6 +19,7 @@ class StackCardPresentation extends StatelessWidget {
   final String creator;
   final String metadata;
   final Iterable<StackCover> covers;
+  final bool catalogueCovers;
   final VoidCallback? onTap;
 
   static double railWidth(double availableWidth, double inset) =>
@@ -57,11 +59,31 @@ class StackCardPresentation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!catalogueCovers) return _buildCard(context, covers, const {}, false);
+    return _StackCoverPolicy(
+      covers: covers.toList(growable: false),
+      builder: _buildCard,
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    Iterable<StackCover> covers,
+    Map<int, String> ratings,
+    bool blurUnknown,
+  ) {
     final valid = <String, StackCover>{};
     for (final cover in covers) {
       final url = cover.url;
       if (url != null && ExternalUrlLauncher.parseHttpsUrl(url) != null) {
-        valid.putIfAbsent(url, () => cover);
+        final rating = cover.rating ?? ratings[cover.seriesId];
+        final visible =
+            !catalogueCovers || rating == null || _showRating(rating);
+        valid.putIfAbsent(
+          url,
+          () =>
+              StackCover(cover.seriesId, visible ? url : null, rating: rating),
+        );
       }
     }
     final available = valid.values.take(4).toList();
@@ -75,7 +97,7 @@ class StackCardPresentation extends StatelessWidget {
         children: [
           ExcludeSemantics(
             child: fanned
-                ? _fan(context, available)
+                ? _fan(context, available, blurUnknown)
                 : Row(
                     spacing: 4,
                     children: [
@@ -84,12 +106,12 @@ class StackCardPresentation extends StatelessWidget {
                           child: AspectRatio(
                             aspectRatio: 2 / 3,
                             child: LayoutBuilder(
-                              builder: (_, size) => _cover(
+                              builder: (_, size) => _stackCover(
                                 context,
-                                i < available.length ? available[i].url : null,
+                                i < available.length ? available[i] : null,
                                 size.maxWidth,
                                 size.maxHeight,
-                                neutralPlaceholder: true,
+                                blurUnknown: blurUnknown,
                               ),
                             ),
                           ),
@@ -135,22 +157,114 @@ class StackCardPresentation extends StatelessWidget {
     );
   }
 
-  Widget _fan(BuildContext context, List<StackCover> available) {
+  Widget _fan(
+    BuildContext context,
+    List<StackCover> available,
+    bool blurUnknown,
+  ) {
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: SizedBox(
         width: _artworkWidth(width - 8),
         height: _fanHeight(width),
-        child: _FannedStackArtwork(covers: available),
+        child: _FannedStackArtwork(covers: available, blurUnknown: blurUnknown),
       ),
     );
   }
 }
 
-class _FannedStackArtwork extends StatelessWidget {
-  const _FannedStackArtwork({required this.covers});
+Widget _stackCover(
+  BuildContext context,
+  StackCover? cover,
+  double width,
+  double height, {
+  required bool blurUnknown,
+  double radius = 7,
+}) {
+  final url = cover?.url;
+  if (url == null) return _StackCoverPlaceholder(radius: radius);
+  return MbCover(
+    url: url,
+    width: width,
+    height: height,
+    radius: radius,
+    backgroundColor: Colors.transparent,
+    contentRating: cover?.rating ?? '',
+    forceBlur: blurUnknown && cover?.rating == null,
+  );
+}
+
+class _StackCoverPolicy extends StatefulWidget {
+  const _StackCoverPolicy({required this.covers, required this.builder});
 
   final List<StackCover> covers;
+  final Widget Function(
+    BuildContext,
+    Iterable<StackCover>,
+    Map<int, String>,
+    bool,
+  )
+  builder;
+
+  @override
+  State<_StackCoverPolicy> createState() => _StackCoverPolicyState();
+}
+
+class _StackCoverPolicyState extends State<_StackCoverPolicy> {
+  final _settings = SettingsManager();
+  Set<int> _ids = const {};
+  Map<int, String> _ratings = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _settings.addListener(_settingsChanged);
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(_StackCoverPolicy oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _resolve();
+  }
+
+  void _settingsChanged() {
+    _resolve();
+    setState(() {});
+  }
+
+  bool get _blurUnknown => _settings.blurredContentRatings.any(_showRating);
+
+  Future<void> _resolve() async {
+    final ids = {
+      if (_blurUnknown)
+        for (final cover in widget.covers)
+          if (cover.rating == null && cover.url != null) cover.seriesId,
+    };
+    if (setEquals(ids, _ids)) return;
+    _ids = ids;
+    _ratings = const {};
+    if (ids.isEmpty || !getIt.isRegistered<StackController>()) return;
+    final ratings = await getIt<StackController>().service.coverRatings(ids);
+    if (mounted && identical(ids, _ids)) setState(() => _ratings = ratings);
+  }
+
+  @override
+  void dispose() {
+    _settings.removeListener(_settingsChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, widget.covers, _ratings, _blurUnknown);
+}
+
+class _FannedStackArtwork extends StatelessWidget {
+  const _FannedStackArtwork({required this.covers, required this.blurUnknown});
+
+  final List<StackCover> covers;
+  final bool blurUnknown;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -188,15 +302,14 @@ class _FannedStackArtwork extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: covers.isEmpty
-                      ? _StackCoverPlaceholder(radius: radius)
-                      : MbCover(
-                          url: covers[i].url!,
-                          width: coverWidth,
-                          height: coverHeight,
-                          radius: radius,
-                          backgroundColor: Colors.transparent,
-                        ),
+                  child: _stackCover(
+                    context,
+                    covers.isEmpty ? null : covers[i],
+                    coverWidth,
+                    coverHeight,
+                    radius: radius,
+                    blurUnknown: blurUnknown,
+                  ),
                 ),
               ),
             ),

@@ -54,17 +54,45 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
     try {
       num? chapter;
       String? expected;
-      if (LibraryEntryDraft.resumesCompleted(entry.state, next)) {
-        final choice = await confirmLibraryProgressReset(
-          context,
-          state: next,
-          chapter: entry.progressChapter,
-          auth: auth,
-          isCurrent: current,
+      if (next == 'reading' || next == 'rereading') {
+        final latest = await libraryService.fetchAuthoritativeLibraryEntry(
+          id,
+          lease: lease,
         );
-        if (!current() || choice == null) return;
-        expected = entry.state;
-        if (choice == ProgressResetChoice.reset) chapter = 0;
+        if (!mounted || !current() || latest == null || latest.state == next) {
+          return;
+        }
+        expected = latest.state;
+        if (LibraryEntryDraft.resumesCompleted(latest.state, next)) {
+          final choice = await confirmLibraryProgressReset(
+            context,
+            state: next,
+            chapter: latest.progressChapter,
+            auth: auth,
+            isCurrent: current,
+          );
+          if (!current() || choice == null) return;
+          final result = await libraryService.updateCompleteLibraryEntry(
+            LibraryEntryDraft(
+              lease: lease,
+              seriesId: id,
+              expectedState: latest.state,
+              state: EntryField.set(next),
+              progressChapter: choice == ProgressResetChoice.reset
+                  ? const EntryField.set(0)
+                  : const EntryField.omitted(),
+            ),
+          );
+          if (mounted &&
+              current() &&
+              result.outcome != LibrarySaveOutcome.saved) {
+            final key = result.outcome == LibrarySaveOutcome.uncertain
+                ? 'library_editor_uncertain'
+                : 'library_editor_refresh_pending';
+            AppSnackBar.show(context, LocalizationService().translate(key));
+          }
+          return;
+        }
       } else if (next == 'completed') {
         chapter = LibraryEntryDraft.completionChapter(series.totalChapters);
         expected = entry.state;

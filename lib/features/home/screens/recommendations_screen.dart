@@ -14,6 +14,7 @@ import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/models/sort_options.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
@@ -144,7 +145,11 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     final generation = _generation;
     final sort = _filters.sortBy;
     final filters = _filters.copyWithSortBy(null);
-    if (owner == null || _page >= HomeService.recommendationPageLimit) return;
+    if (owner == null ||
+        _allowed.isEmpty ||
+        _page >= HomeService.recommendationPageLimit) {
+      return;
+    }
     bool current() =>
         mounted &&
         generation == _generation &&
@@ -284,19 +289,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       '': _text('any'),
       for (final type in filterSeriesTypes) type: _text('type_$type'),
     };
-    final ratings = {
-      '': _text('any'),
-      for (final rating in SearchFilters().allowedContent(
-        _settings.contentPreferences,
-      ))
-        rating: _text('content_rating_$rating'),
-    };
     final format = _filters.type.length == 1 && _filters.typeNot.isEmpty
         ? _filters.type.single
-        : '';
-    final rating =
-        _filters.contentRating.length == 1 && _filters.contentRatingNot.isEmpty
-        ? _filters.contentRating.single
         : '';
     return MbPillStrip(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -328,22 +322,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
             _filters.copyWith(type: value.isEmpty ? [] : [value], typeNot: []),
           ),
         ),
-        QuickFilterMenu(
-          label: rating.isEmpty
-              ? _text('content_rating')
-              : ratings[rating] ?? _text('content_rating'),
-          value: ratings.containsKey(rating) ? rating : '',
-          options: ratings,
-          active:
-              _filters.contentRating.isNotEmpty ||
-              _filters.contentRatingNot.isNotEmpty,
-          onSelected: (value) => _applyFilters(
-            _filters.copyWith(
-              contentRating: value.isEmpty ? [] : [value],
-              contentRatingNot: [],
-            ),
-          ),
-        ),
+        ContentRatingQuickMenu(filters: _filters, onSelected: _applyFilters),
         QuickFilterPill(
           label: _text('genres_and_tags'),
           active:
@@ -437,6 +416,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _quickFilters(),
+                    RestrictedContentNotice(filters: _filters),
                     if (!_filters.isEmpty &&
                         MediaQuery.viewInsetsOf(context).bottom == 0)
                       FilterChipsRow(
@@ -500,7 +480,9 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                           nextPage: _nextPage ?? _page + 1,
                           itemCount: _items.length,
                           onNext: _fetch,
-                          child: _results(),
+                          child: allRequestedRatingsBlocked(_filters)
+                              ? ListView(controller: _scroll)
+                              : _results(),
                         ),
                       ),
                     ),

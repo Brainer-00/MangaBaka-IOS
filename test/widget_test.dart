@@ -507,7 +507,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await selectTab(MbIcons.compass);
+      await selectTab(Icons.search_outlined);
       expect(home.hitTestable(), findsNothing);
       await settings.setMatchLogoToAccent(true);
       await tester.pumpAndSettle();
@@ -767,7 +767,10 @@ void main() {
     await tester.pump();
     final bottomNav = find.byType(MbBottomNav);
     await tester.tap(
-      find.descendant(of: bottomNav, matching: find.byIcon(MbIcons.compass)),
+      find.descendant(
+        of: bottomNav,
+        matching: find.byIcon(Icons.search_outlined),
+      ),
     );
     await tester.pump();
     expect(tester.widget<MbBottomNav>(bottomNav).selectedIndex, 2);

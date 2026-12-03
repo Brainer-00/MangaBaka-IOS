@@ -44,6 +44,21 @@ abstract final class ContentRatingFilter {
     ];
   }
 
+  static Set<String> blockedExplicit(
+    Iterable<String> global, {
+    required Iterable<String> included,
+    Iterable<String> excluded = const [],
+  }) {
+    final permitted = allowed(global);
+    return {
+      for (final rating in all)
+        if (included.contains(rating) &&
+            !excluded.contains(rating) &&
+            !permitted.contains(rating))
+          rating,
+    };
+  }
+
   /// [excluded] for the current preference.
   static List<String> excludedByPreference() =>
       excluded(SettingsManager().contentPreferences);

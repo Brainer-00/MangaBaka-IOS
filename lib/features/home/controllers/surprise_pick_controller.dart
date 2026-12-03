@@ -293,6 +293,7 @@ class SurprisePickController extends ChangeNotifier {
                 );
           if (!current()) return;
           history.picked(series.id);
+          dismissalSaved = false;
           pick = (
             series: series,
             source: source,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
@@ -97,64 +98,104 @@ class LibrarySectionSelector extends StatelessWidget {
     ];
     const spacing = 6.0;
     final index = selected.clamp(0, labels.length - 1);
-    final start = widths
-        .take(index)
-        .fold(0.0, (sum, width) => sum + width + spacing);
+    final offsets = <double>[0];
+    for (final width in widths) {
+      offsets.add(offsets.last + width + spacing);
+    }
     return Align(
       alignment: alignment,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Stack(
-          children: [
-            AnimatedPositionedDirectional(
-              duration: AppMotion.durationOf(context, AppMotion.base),
-              curve: AppMotion.emphasized,
-              start: start,
-              width: widths[index],
-              top: 3,
-              bottom: 3,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: colors.accent,
-                  shape: const StadiumBorder(),
-                ),
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: spacing,
+        child: TweenAnimationBuilder<Rect?>(
+          duration: AppMotion.durationOf(context, AppMotion.base),
+          curve: AppMotion.emphasized,
+          tween: RectTween(
+            end: Rect.fromLTWH(offsets[index], 0, widths[index], 0),
+          ),
+          builder: (context, bounds, _) {
+            final pill = bounds!;
+            return Stack(
               children: [
-                for (var i = 0; i < labels.length; i++)
-                  SizedBox(
-                    width: widths[i],
-                    child: Semantics(
-                      selected: i == index,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          foregroundColor: i == index
-                              ? colors.onAccent
-                              : colors.text,
-                          animationDuration: AppMotion.durationOf(
-                            context,
-                            AppMotion.fast,
-                          ),
-                          shape: const StadiumBorder(),
-                          textStyle: style,
-                        ),
-                        onPressed: () => onChanged(i),
-                        child: Text(labels[i], maxLines: 1),
-                      ),
+                PositionedDirectional(
+                  start: pill.left,
+                  width: pill.width,
+                  top: 3,
+                  bottom: 3,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: colors.accent,
+                      shape: const StadiumBorder(),
                     ),
                   ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: spacing,
+                  children: [
+                    for (var i = 0; i < labels.length; i++)
+                      _segment(
+                        index: i,
+                        selected: i == index,
+                        width: widths[i],
+                        style: style,
+                        onPill:
+                            pill.left <= offsets[i] + widths[i] / 2 &&
+                            pill.right >= offsets[i] + widths[i] / 2,
+                        colors: colors,
+                      ),
+                  ],
+                ),
               ],
-            ),
-          ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _segment({
+    required int index,
+    required bool selected,
+    required double width,
+    required TextStyle style,
+    required bool onPill,
+    required MbPalette colors,
+  }) {
+    final ink = onPill ? colors.onAccent : colors.text;
+    final background = onPill ? colors.accent : colors.background;
+    return SizedBox(
+      width: width,
+      child: Semantics(
+        selected: selected,
+        child: TextButton(
+          style:
+              TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                backgroundColor: Colors.transparent,
+                overlayColor: Colors.transparent,
+                splashFactory: NoSplash.splashFactory,
+                animationDuration: Duration.zero,
+                shape: const StadiumBorder(),
+                textStyle: style,
+              ).copyWith(
+                foregroundColor: WidgetStateProperty.resolveWith((states) {
+                  return states.contains(WidgetState.pressed)
+                      ? Color.lerp(ink, background, .15)
+                      : ink;
+                }),
+                side: WidgetStateProperty.resolveWith((states) {
+                  return states.contains(WidgetState.focused)
+                      ? BorderSide(color: ink.withValues(alpha: .6))
+                      : BorderSide.none;
+                }),
+              ),
+          onPressed: () => onChanged(index),
+          child: Text(labels[index], maxLines: 1),
         ),
       ),
     );
@@ -342,6 +383,13 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
       final incomplete =
           catalog.snapshotIncomplete ||
           (all?.any((item) => !item.hasCurrentMembers) ?? false);
+      final selected = _private == null
+          ? 0
+          : _private!
+          ? 2
+          : 1;
+      void select(int index) =>
+          setState(() => _private = index == 0 ? null : index == 2);
       final controls = Row(
         children: [
           Expanded(
@@ -352,13 +400,8 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                 _t('collection_public'),
                 _t('collection_private'),
               ],
-              selected: _private == null
-                  ? 0
-                  : _private!
-                  ? 2
-                  : 1,
-              onChanged: (index) =>
-                  setState(() => _private = index == 0 ? null : index == 2),
+              selected: selected,
+              onChanged: select,
             ),
           ),
           Padding(
@@ -388,68 +431,80 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
             child: MbPullToRefresh(
               visible: widget.active && !_stacks,
               onRefresh: catalog.refreshFromServer,
-              child: CustomScrollView(
-                key: const PageStorageKey('my-lists-overview'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(child: controls),
-                  if (catalog.busy && all != null)
-                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
-                  if (all == null && catalog.busy)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  if (catalog.failed || incomplete)
-                    SliverToBoxAdapter(
-                      child: _CollectionMessage(
-                        _t(
-                          catalog.failed
-                              ? 'collection_refresh_failed'
-                              : 'collection_members_incomplete',
-                        ),
-                        onRetry: catalog.refreshFromServer,
+              child: SiblingTabSwipe(
+                index: selected,
+                length: 3,
+                enabled:
+                    widget.active &&
+                    !_stacks &&
+                    !widget.search.lists.focus.hasFocus,
+                onChanged: select,
+                child: CustomScrollView(
+                  key: const PageStorageKey('my-lists-overview'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(child: controls),
+                    if (catalog.busy && all != null)
+                      const SliverToBoxAdapter(
+                        child: LinearProgressIndicator(),
                       ),
-                    ),
-                  if (all != null &&
-                      shown.isEmpty &&
-                      !catalog.failed &&
-                      !(all.isEmpty && incomplete))
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _CollectionMessage(
-                        _t(
-                          all.isEmpty
-                              ? 'collection_no_lists'
-                              : incomplete && query.isNotEmpty
-                              ? 'collection_no_loaded_matches'
-                              : 'no_results',
+                    if (all == null && catalog.busy)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    if (catalog.failed || incomplete)
+                      SliverToBoxAdapter(
+                        child: _CollectionMessage(
+                          _t(
+                            catalog.failed
+                                ? 'collection_refresh_failed'
+                                : 'collection_members_incomplete',
+                          ),
+                          onRetry: catalog.refreshFromServer,
                         ),
                       ),
+                    if (all != null &&
+                        shown.isEmpty &&
+                        !catalog.failed &&
+                        !(all.isEmpty && incomplete))
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _CollectionMessage(
+                          _t(
+                            all.isEmpty
+                                ? 'collection_no_lists'
+                                : incomplete && query.isNotEmpty
+                                ? 'collection_no_loaded_matches'
+                                : 'no_results',
+                          ),
+                        ),
+                      ),
+                    SliverList.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (context, index) {
+                        final (collection, entries, filtered) = shown[index];
+                        return _listSection(
+                          context,
+                          catalog,
+                          collection,
+                          entries,
+                          filtered,
+                        );
+                      },
+                      findChildIndexCallback: (key) {
+                        final index = shown.indexWhere(
+                          (row) =>
+                              row.$1.list.id == (key as ValueKey<int>).value,
+                        );
+                        return index == -1 ? null : index;
+                      },
                     ),
-                  SliverList.builder(
-                    itemCount: shown.length,
-                    itemBuilder: (context, index) {
-                      final (collection, entries, filtered) = shown[index];
-                      return _listSection(
-                        context,
-                        catalog,
-                        collection,
-                        entries,
-                        filtered,
-                      );
-                    },
-                    findChildIndexCallback: (key) {
-                      final index = shown.indexWhere(
-                        (row) => row.$1.list.id == (key as ValueKey<int>).value,
-                      );
-                      return index == -1 ? null : index;
-                    },
-                  ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: FloatingSearchAction.clearance),
-                  ),
-                ],
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: FloatingSearchAction.clearance),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

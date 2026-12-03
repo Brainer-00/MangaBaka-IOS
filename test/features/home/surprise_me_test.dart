@@ -433,6 +433,9 @@ void main() {
       await picker.roll(dismiss: true);
       expect(requests.last.queryParametersAll['exclude_ids'], ['2']);
       expect(picker.pick?.series.id, '3');
+      expect(picker.dismissalSaved, isFalse);
+      expect(picker.canAdd, isTrue);
+      expect(picker.addStatus, SurpriseAddStatus.idle);
       auth.bind(other);
       expect(picker.pick, isNull);
       await picker.roll();
@@ -515,9 +518,10 @@ void main() {
     getIt.registerSingleton<SeriesService>(_DetailService());
     getIt.registerSingleton<SeriesSearchService>(_DetailMetadata());
     var rolls = 0;
+    final pending = Completer<http.Response>();
     final home = serviceWith((_) {
       rolls++;
-      return _recommendations([2]);
+      return pending.future;
     });
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -550,9 +554,12 @@ void main() {
     await tester.tap(dice);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 360));
+    expect(find.byKey(const ValueKey('surprise-rounded-dice')), findsOneWidget);
     await captureReviewWidget(tester, 'surprise-roll-360ms');
     await tester.pump(const Duration(milliseconds: 180));
+    expect(find.byKey(const ValueKey('surprise-rounded-dice')), findsOneWidget);
     await captureReviewWidget(tester, 'surprise-roll-540ms');
+    pending.complete(_recommendations([2]));
     await tester.pumpAndSettle();
     expect(find.text('Title 2'), findsOneWidget);
     expect(find.textContaining('78.5/100'), findsOneWidget);

@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_sign_in_prompt.dart';
 import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
 import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
@@ -105,7 +104,7 @@ void main() {
     );
 
     expect(tester.getSize(find.byType(EirenYuMark)), const Size.square(36));
-    await tester.tap(find.byIcon(MbIcons.compass));
+    await tester.tap(find.byIcon(Icons.search_outlined));
     expect(selected, NavTabs.browse);
   });
 
@@ -127,7 +126,7 @@ void main() {
     );
 
     expect(tester.getSize(find.byType(EirenYuMark)), const Size.square(28));
-    await tester.tap(find.byIcon(MbIcons.compass));
+    await tester.tap(find.byIcon(Icons.search_outlined));
     expect(selected, NavTabs.browse);
   });
 

@@ -62,6 +62,22 @@ class BrowseSearchGateway {
   }) : _series = seriesSearchService ?? getIt<SeriesSearchService>(),
        _publishers = publisherSearchService ?? getIt<PublisherSearchService>();
 
+  Future<({List<Series> items, int? count, int? nextPage})> fetchCatalogue({
+    required String query,
+    required SearchFilters filters,
+    required String sortBy,
+    required int page,
+    required Set<String> allowedRatings,
+    String? excludeUserId,
+  }) => _series.searchCatalogue(
+    query: query,
+    filters: filters,
+    sortBy: sortBy,
+    page: page,
+    allowedRatings: allowedRatings,
+    excludeUserId: excludeUserId,
+  );
+
   Future<BrowsePage<Series>> fetchSeries({
     required String query,
     required int page,
