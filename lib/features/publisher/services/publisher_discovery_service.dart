@@ -201,7 +201,7 @@ class PublisherDiscoveryService {
       ),
     ).then((page) {
       for (final item in page.items) {
-        _cacheCard(item);
+        if (item.logo != null) _cacheCard(item);
       }
       return page;
     });
@@ -222,30 +222,40 @@ class PublisherDiscoveryService {
     if (_cards.length > 256) _cards.remove(_cards.keys.first);
   }
 
+  static const relationshipBatchSize = 5;
+  Future<void> _relationshipWork = Future.value();
+
   Future<Map<int, PublisherCard>> relationshipCards(
-    List<PublisherCard> refs,
-  ) async {
-    final first = {for (final ref in refs.take(5)) ref.id: ref};
-    final resolved = await Future.wait(
-      first.values.map((ref) async {
-        final cached = _cards[ref.id];
-        if (cached != null && DateTime.now().isBefore(cached.$2)) {
-          return cached.$1;
-        }
-        if (ref.logo != null &&
-            ref.languages.isNotEmpty &&
-            ref.country != null) {
-          return ref;
-        }
-        try {
-          final detail = await details(ref.id);
-          return detail.mergedWith == null ? detail.card : ref;
-        } catch (_) {
-          return ref;
-        }
-      }),
+    List<PublisherCard> refs, {
+    bool Function()? isCurrent,
+  }) {
+    final batch = {for (final ref in refs) ref.id: ref};
+    final request = _relationshipWork.then((_) async {
+      if (isCurrent?.call() == false) return <int, PublisherCard>{};
+      final resolved = await Future.wait(
+        batch.values.take(relationshipBatchSize).map((ref) async {
+          final cached = _cards[ref.id];
+          if (cached != null &&
+              DateTime.now().isBefore(cached.$2) &&
+              (cached.$1.logo != null || ref.logo == null)) {
+            return cached.$1;
+          }
+          if (ref.logo != null) return ref;
+          try {
+            final detail = await details(ref.id);
+            return detail.mergedWith == null ? detail.card : ref;
+          } catch (_) {
+            return ref;
+          }
+        }),
+      );
+      return {for (final card in resolved) card.id: card};
+    });
+    _relationshipWork = request.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
     );
-    return {for (final card in resolved) card.id: card};
+    return request;
   }
 
   Future<PublisherStats> stats(int id) => _get(

@@ -15,6 +15,8 @@ import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/review_capture.dart';
+
 class _FakeLibraryService extends Fake implements LibraryService {
   @override
   final syncStatus = ValueNotifier<LibrarySyncStatus>(
@@ -203,6 +205,8 @@ void main() {
           builder: (_, colors, _) => MaterialApp(
             theme: AppTheme.build(showTooltips: true, palette: colors),
             themeAnimationDuration: Duration.zero,
+            builder: (_, child) =>
+                RepaintBoundary(key: reviewCaptureKey, child: child),
             home: Scaffold(
               appBar: AppBar(
                 bottom: LibraryTabBar(
@@ -302,14 +306,15 @@ void main() {
           (tester.widget<TabBar>(find.byType(TabBar)).indicator!
                   as BoxDecoration)
               .color!;
-      final expectedMidpoint = MbPalette.ensureContrast(
-        Color.lerp(
-          EirenYuPalette.crimsonMoon,
-          AppConstants.getColorForState('reading'),
-          controller.animation!.value,
-        )!,
+      Color onSurface(Color source) => MbPalette.ensureContrast(
+        source,
         EirenYuPalette.light.background,
         minimum: 3.0,
+      );
+      final expectedMidpoint = Color.lerp(
+        onSurface(EirenYuPalette.crimsonMoon),
+        onSurface(AppConstants.getColorForState('reading')),
+        controller.animation!.value,
       );
       expect(midpoint, expectedMidpoint);
       expect(
@@ -330,6 +335,38 @@ void main() {
           MbPalette.contrastRatio(text.style!.color!, swipeBackground),
           greaterThanOrEqualTo(4.5),
         );
+      }
+      Color indicator() =>
+          (tester.widget<TabBar>(find.byType(TabBar)).indicator!
+                  as BoxDecoration)
+              .color!;
+      for (final (name, colors) in [
+        ('light', EirenYuPalette.light),
+        ('dark', EirenYuPalette.dark),
+        ('nord', ThemePresets.byId('nord')!.dark!),
+      ]) {
+        palette.value = colors;
+        controller.animateTo(2, duration: Duration.zero);
+        await tester.pumpAndSettle();
+        final paused = indicator();
+        controller.animateTo(1, duration: const Duration(milliseconds: 240));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 72));
+        final towardReading = indicator();
+        expect(towardReading, isNot(paused));
+        expect(towardReading, isNot(Colors.white));
+        await captureReviewWidget(tester, 's71-library-paused-reading-$name');
+        controller.animateTo(3, duration: const Duration(milliseconds: 240));
+        await tester.pump();
+        expect(indicator(), towardReading);
+        await tester.pump(const Duration(milliseconds: 96));
+        expect(indicator(), isNot(Colors.white));
+        expect(indicator(), isNot(towardReading));
+        await captureReviewWidget(
+          tester,
+          's71-library-reading-completed-$name',
+        );
+        await tester.pumpAndSettle();
       }
       expect(tester.takeException(), isNull);
       tester.view.physicalSize = const Size(700, 320);

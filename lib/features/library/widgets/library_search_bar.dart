@@ -112,6 +112,7 @@ class _LibrarySearchBarState extends State<LibrarySearchBar> {
   Widget build(BuildContext context) {
     return SearchBarShell(
       controller: _text,
+      hintKey: 'library_search_placeholder',
       focusNode: widget.focusNode,
       onChanged: widget.onChanged,
       onResultSelected: widget.onResultSelected,

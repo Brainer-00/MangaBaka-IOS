@@ -1,6 +1,7 @@
 import '../../support/library_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_keys.dart';
@@ -15,6 +16,8 @@ import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/review_capture.dart';
+
 class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
   @override
   bool get isLoggedIn => false;
@@ -27,7 +30,10 @@ class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
 }
 
 void main() {
-  setUpAll(prepareWidgetLibraryIdentity);
+  setUpAll(() async {
+    await prepareWidgetLibraryIdentity();
+    await loadReviewFonts();
+  });
   setUp(() async {
     await resetServiceLocator();
     setupServiceLocator();
@@ -49,7 +55,13 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.reset());
 
-    await tester.pumpWidget(MaterialApp(home: MainScreen()));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            RepaintBoundary(key: reviewCaptureKey, child: child),
+        home: MainScreen(),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -63,6 +75,24 @@ void main() {
 
     final navBar = tester.widget<MbBottomNav>(find.byType(MbBottomNav));
     expect(navBar.selectedIndex, 0);
+    final browseIcon = find.byType(MbBrowseIcon);
+    expect(browseIcon, findsOneWidget);
+    final idle = tester.widget<MbBrowseIcon>(browseIcon).color;
+    expect(tester.getSize(browseIcon), const Size.square(23));
+    await captureReviewWidget(tester, 's71-browse-icon-inactive');
+    await tester.tap(browseIcon);
+    await tester.pumpAndSettle();
+    expect(tester.widget<MbBrowseIcon>(browseIcon).color, isNot(idle));
+    await captureReviewWidget(tester, 's71-browse-icon-active');
+    expect(
+      find.descendant(
+        of: find.byType(MbBottomNav),
+        matching: find.byIcon(Icons.search_rounded),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.byIcon(MbIcons.house));
+    await tester.pumpAndSettle();
     expect(NavTabs.library, 1);
     expect(navItems.map((item) => item.labelKey), [
       'home',
@@ -119,7 +149,13 @@ void main() {
     tester.view.physicalSize = const Size(850, 430);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(home: MainScreen()));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            RepaintBoundary(key: reviewCaptureKey, child: child),
+        home: MainScreen(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final nested = tester.state<NavigatorState>(find.byType(Navigator).last);

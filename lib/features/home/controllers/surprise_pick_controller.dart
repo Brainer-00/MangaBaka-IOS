@@ -17,7 +17,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum SurpriseSource { personalized, signedOut, coldStart }
 
-enum SurpriseStatus { idle, pending, ready, unavailable, exhausted, failed }
+enum SurpriseStatus {
+  idle,
+  pending,
+  ready,
+  unavailable,
+  exhausted,
+  failed,
+  historyUnavailable,
+}
 
 enum SurpriseAddStatus { idle, pending, added, existing, uncertain, failed }
 
@@ -36,36 +44,88 @@ typedef _Binding = ({
   RecommendationOwner? owner,
 });
 
-/// Owned by Home for the life of its route. Auth changes clear the ephemeral
-/// history. Only explicitly dismissed authenticated picks persist.
+/// Successful reveals are stored under a stable account key. Session and
+/// authorization generations still fence the operation that publishes a pick.
 class SurpriseHistory {
-  static const recentLimit = 20;
+  static const _anyCooldown = 10;
+  static const _formatCooldown = 8;
   static const dismissalLimit = 80;
-  final _recent = <String>[];
+  static final _rolling = <String?>{};
   final _guestDismissals = <String>[];
-  _Binding? _binding;
+  int? _guestSession;
 
-  void _bind(_Binding binding) {
-    if (_binding == binding) return;
-    _binding = binding;
-    _recent.clear();
+  void _bindGuest(int session) {
+    if (_guestSession == session) return;
+    _guestSession = session;
     _guestDismissals.clear();
   }
 
   static String _key(String account) => 'surprise.dismissed.$account';
+  static String _recentKey(String? account) => account == null
+      ? 'surprise.recent.guest'
+      : 'surprise.recent.account.$account';
 
-  Future<Set<String>> exclusions(String? account) async {
-    final recent = [..._recent];
+  Future<Set<String>> exclusions(
+    SharedPreferences prefs,
+    String? account, {
+    required bool anyFormat,
+  }) async {
+    final recent = prefs.getStringList(_recentKey(account)) ?? const [];
     final dismissed = account == null
-        ? [..._guestDismissals]
-        : (await SharedPreferences.getInstance()).getStringList(
-                _key(account),
-              ) ??
-              [];
-    return {...recent, ...dismissed.take(dismissalLimit)};
+        ? _guestDismissals
+        : prefs.getStringList(_key(account)) ?? const [];
+    return {
+      for (final (index, row) in recent.take(_anyCooldown).indexed)
+        if (row.split(':') case [final id, final cooldown]
+            when index <
+                (anyFormat
+                    ? _anyCooldown
+                    : int.tryParse(cooldown) ?? _anyCooldown))
+          id,
+      ...dismissed.take(dismissalLimit),
+    };
   }
 
-  void picked(String id) => _remember(_recent, id, recentLimit);
+  Future<bool> recordReveal(
+    SharedPreferences prefs,
+    String? account,
+    String id, {
+    required bool anyFormat,
+    required bool Function() current,
+    required VoidCallback reveal,
+  }) async {
+    if (!current()) return false;
+    final key = _recentKey(account);
+    final recent = prefs.getStringList(key);
+    final cooldown = anyFormat ? _anyCooldown : _formatCooldown;
+    var stored = false;
+    try {
+      stored = await prefs.setStringList(key, [
+        '$id:$cooldown',
+        ...?recent?.take(_anyCooldown - 1),
+      ]);
+    } catch (_) {
+      // Treat a thrown storage error like an unacknowledged write.
+    }
+    if (stored && current()) {
+      reveal();
+      return true;
+    }
+
+    // SharedPreferences changes its process cache before the platform write.
+    // Restore that cache even if the single compensating write also fails.
+    // The caller holds the account reservation until both writes settle.
+    try {
+      if (recent == null) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setStringList(key, recent);
+      }
+    } catch (_) {
+      // Durable rollback is best-effort. The tentative title was never shown.
+    }
+    return false;
+  }
 
   Future<void> dismiss(
     String? account,
@@ -104,8 +164,8 @@ class SurprisePickController extends ChangeNotifier {
   }) : _random = random ?? Random(),
        _routeActive = routeActive ?? _alwaysActive {
     _binding = _activeBinding;
-    history._bind(_binding);
     _allowed = _content;
+    if (!_binding.signedIn) history._bindGuest(_binding.session);
     auth.addListener(_contextChanged);
     _settings.addListener(_contextChanged);
   }
@@ -130,9 +190,25 @@ class SurprisePickController extends ChangeNotifier {
   SurpriseAddStatus addStatus = SurpriseAddStatus.idle;
   bool dismissalFailed = false;
   bool dismissalSaved = false;
+  String? format;
+  bool includeAdult = false;
+  static const formats = ['manga', 'manhwa', 'manhua', 'novel', 'oel', 'other'];
+  static const adultRatings = ['erotica', 'pornographic'];
 
-  Set<String> get _content =>
-      ContentRatingFilter.allowed(_settings.contentPreferences);
+  void setFilters({required String? format, required bool includeAdult}) {
+    if (format == this.format && includeAdult == this.includeAdult) return;
+    this.format = format;
+    this.includeAdult = includeAdult;
+    _allowed = _content;
+    _invalidate();
+  }
+
+  int get contextRevision => _revision;
+
+  Set<String> get _content => ContentRatingFilter.allowed(
+    _settings.contentPreferences,
+    excluded: includeAdult ? const [] : adultRatings,
+  );
   _Binding get _activeBinding => (
     session: auth.sessionGeneration,
     authorization: auth.libraryAuthorizationGeneration,
@@ -149,8 +225,12 @@ class SurprisePickController extends ChangeNotifier {
     final content = _content;
     if (active == _binding && setEquals(content, _allowed)) return;
     _binding = active;
+    if (!active.signedIn) history._bindGuest(active.session);
     _allowed = content;
-    history._bind(active);
+    _invalidate();
+  }
+
+  void _invalidate() {
     _revision++;
     pick = null;
     status = SurpriseStatus.idle;
@@ -173,6 +253,10 @@ class SurprisePickController extends ChangeNotifier {
     final binding = _binding;
     final currentPick = pick;
     final account = binding.lease?.owner.id;
+    final rollKey = binding.signedIn ? binding.owner?.$3 ?? account : null;
+    if (!SurpriseHistory._rolling.add(rollKey)) return;
+    final selectedFormat = format;
+    final allowed = _allowed;
     _working = true;
     dismissalFailed = false;
     dismissalSaved = false;
@@ -204,9 +288,14 @@ class SurprisePickController extends ChangeNotifier {
           return;
         }
       }
-      final excluded = await history.exclusions(account);
+      final prefs = await SharedPreferences.getInstance();
+      final excluded = await history.exclusions(
+        prefs,
+        account,
+        anyFormat: selectedFormat == null,
+      );
       if (!current()) return;
-      if (_allowed.isEmpty) {
+      if (allowed.isEmpty) {
         status = SurpriseStatus.exhausted;
         return;
       }
@@ -215,15 +304,23 @@ class SurprisePickController extends ChangeNotifier {
           : SurpriseSource.signedOut;
       int? page = 1;
       var probes = 0;
+      late final seed = _random.nextDouble();
       final seenCandidates = <String>{};
-      for (var batch = 0; batch < 2 && page != null; batch++) {
+      for (
+        var batch = 0;
+        page != null && batch < (source == SurpriseSource.personalized ? 2 : 3);
+        batch++
+      ) {
         if (!current()) return;
         var reasons = const <String, RecommendationReason>{};
         List<Series>? candidates;
         if (source == SurpriseSource.personalized) {
           final response = await home.fetchRecommendations(
             query: '',
-            filters: SearchFilters(),
+            filters: SearchFilters(
+              type: [?selectedFormat],
+              contentRating: allowed.toList(),
+            ),
             page: page,
             limit: 16,
             includeReasons: true,
@@ -244,14 +341,23 @@ class SurprisePickController extends ChangeNotifier {
           }
         }
         if (source != SurpriseSource.personalized) {
-          candidates = await home.fetchHiddenGems();
-          page = null;
+          final response = await home.fetchRandomPicks(
+            page: page!,
+            seed: seed,
+            format: selectedFormat,
+            ratings: allowed,
+          );
+          candidates = response.items;
+          page = response.nextPage;
         }
         if (!current()) return;
         if (candidates == null) throw StateError('Missing discovery page');
         final eligible = [
           for (final series in candidates)
-            if (_allowed.contains(series.contentRating) &&
+            if (series.state == 'active' &&
+                series.mergedWith == null &&
+                allowed.contains(series.contentRating) &&
+                (selectedFormat == null || series.type == selectedFormat) &&
                 !excluded.contains(series.id) &&
                 seenCandidates.add(series.id))
               series,
@@ -292,26 +398,36 @@ class SurprisePickController extends ChangeNotifier {
                   isCurrent: current,
                 );
           if (!current()) return;
-          history.picked(series.id);
-          dismissalSaved = false;
-          pick = (
-            series: series,
-            source: source,
-            reason: reason,
-            seedTitles: seeds.map((seed) => seed.title).toList(),
+          final recorded = await history.recordReveal(
+            prefs,
+            account,
+            series.id,
+            anyFormat: selectedFormat == null,
+            current: current,
+            reveal: () {
+              dismissalSaved = false;
+              pick = (
+                series: series,
+                source: source,
+                reason: reason,
+                seedTitles: seeds.map((seed) => seed.title).toList(),
+              );
+              status = SurpriseStatus.ready;
+            },
           );
-          status = SurpriseStatus.ready;
+          if (!recorded && current()) {
+            status = SurpriseStatus.historyUnavailable;
+          }
           return;
         }
       }
       if (current()) {
-        status = page == null
-            ? SurpriseStatus.exhausted
-            : SurpriseStatus.unavailable;
+        status = SurpriseStatus.exhausted;
       }
     } catch (_) {
-      if (current()) status = SurpriseStatus.failed;
+      if (current() && pick == null) status = SurpriseStatus.failed;
     } finally {
+      SurpriseHistory._rolling.remove(rollKey);
       _working = false;
       if (!_disposed && _routeActive()) notifyListeners();
     }

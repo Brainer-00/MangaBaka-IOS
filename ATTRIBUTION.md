@@ -37,3 +37,5 @@ Flutter, Dart, and third-party packages used by the application remain under the
 ## Branding
 
 “MangaBaka,” MangaBaka branding, the upstream application's branding, and other third-party marks belong to their respective owners. Retaining the existing application logo/icon does not assert ownership, authorization, sponsorship, or endorsement.
+
+The Browse navigation glyph is the MIT-licensed Neuicons Browse SVG by Royyan Wijaya. See [Neuicons](https://github.com/neuicons/neu) and its [license notice](assets/icons/neuicons-LICENSE.txt).

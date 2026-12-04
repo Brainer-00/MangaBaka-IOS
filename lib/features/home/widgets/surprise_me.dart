@@ -3,6 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -82,12 +87,23 @@ class _SurpriseMeViewportState extends State<SurpriseMeViewport> {
           minimum: const EdgeInsets.all(FloatingSearchAction.margin),
           child: Align(
             alignment: AlignmentDirectional.bottomEnd,
-            child: FloatingViewportAction(
-              key: const ValueKey('home-surprise-me'),
-              label: LocalizationService().translate('surprise_me'),
-              icon: Icons.casino_outlined,
-              onPressed: _show,
-              diameter: 60,
+            child: Tooltip(
+              message: LocalizationService().translate('surprise_me'),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const ValueKey('home-surprise-me'),
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: _show,
+                  child: const SizedBox.square(
+                    dimension: 60,
+                    child: _RollingDice(
+                      animation: AlwaysStoppedAnimation(1),
+                      paintKey: ValueKey('surprise-stationary-dice'),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -118,6 +134,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
   bool _rolling = false;
   bool _signingIn = false;
   bool _signInFailed = false;
+  bool _confirmingAdult = false;
 
   String _t(String key) => LocalizationService().translate(key);
 
@@ -159,7 +176,6 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
       await _picker.roll(dismiss: dismiss);
     } finally {
       if (mounted) {
-        _dice.stop();
         setState(() => _rolling = false);
       }
     }
@@ -177,6 +193,74 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
     } finally {
       if (mounted) setState(() => _signingIn = false);
     }
+  }
+
+  Future<void> _toggleAdult(bool value) async {
+    if (_confirmingAdult) return;
+    if (!value) {
+      _picker.setFilters(format: _picker.format, includeAdult: false);
+      return;
+    }
+    setState(() => _confirmingAdult = true);
+    try {
+      final accepted = await confirmRestrictedContent(
+        context,
+        SearchFilters(contentRating: SurprisePickController.adultRatings),
+        isCurrent: () =>
+            _route?.isActive == true &&
+            _route?.animation?.status != AnimationStatus.reverse,
+      );
+      if (!mounted || !accepted) return;
+      final allowed = ContentRatingFilter.allowed(
+        SettingsManager().contentPreferences,
+        included: SurprisePickController.adultRatings,
+      );
+      if (allowed.isNotEmpty) {
+        _picker.setFilters(format: _picker.format, includeAdult: true);
+      }
+    } finally {
+      if (mounted) setState(() => _confirmingAdult = false);
+    }
+  }
+
+  Widget _filters() {
+    final formats = {
+      '': _t('any'),
+      for (final format in SurprisePickController.formats)
+        format: _t('type_$format'),
+    };
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        QuickFilterMenu<String>(
+          label: _picker.format == null
+              ? _t('browse_format')
+              : formats[_picker.format]!,
+          value: _picker.format ?? '',
+          options: formats,
+          active: _picker.format != null,
+          onSelected: (format) => _picker.setFilters(
+            format: format.isEmpty ? null : format,
+            includeAdult: _picker.includeAdult,
+          ),
+        ),
+        MergeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_t('surprise_include_adult')),
+              const SizedBox(width: 4),
+              Switch(
+                value: _picker.includeAdult,
+                onChanged: _confirmingAdult ? null : _toggleAdult,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -220,6 +304,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
                   ),
                 ],
               ),
+              _filters(),
               const SizedBox(height: 12),
               if (_picker.dismissalSaved)
                 Padding(
@@ -264,6 +349,8 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
                     SurpriseStatus.exhausted => 'surprise_exhausted',
                     SurpriseStatus.unavailable => 'surprise_unavailable',
                     SurpriseStatus.failed => 'surprise_failed',
+                    SurpriseStatus.historyUnavailable =>
+                      'surprise_history_unavailable',
                     _ => 'surprise_choose_another',
                   }),
                 ),
@@ -487,9 +574,13 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
 }
 
 class _RollingDice extends StatelessWidget {
-  const _RollingDice({required this.animation});
+  const _RollingDice({
+    required this.animation,
+    this.paintKey = const ValueKey('surprise-rounded-dice'),
+  });
 
   final Animation<double> animation;
+  final Key paintKey;
 
   @override
   Widget build(BuildContext context) {
@@ -497,7 +588,7 @@ class _RollingDice extends StatelessWidget {
     final ink = colors.accentOn(colors.surfaceRaised, minimum: 4.5);
     return RepaintBoundary(
       child: CustomPaint(
-        key: const ValueKey('surprise-rounded-dice'),
+        key: paintKey,
         size: const Size.square(60),
         painter: _RoundedDice(animation, colors.surfaceRaised, ink),
       ),

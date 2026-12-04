@@ -23,6 +23,7 @@ import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_selection_mark.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
@@ -920,7 +921,6 @@ class _CollectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Semantics(
       button: true,
       selected: selected,
@@ -949,30 +949,14 @@ class _CollectionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (selected != null)
-                PositionedDirectional(
-                  bottom: 8,
-                  end: 6,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: selected! ? colors.accent : colors.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: colors.accentForeground),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          selected! ? Icons.check : Icons.circle_outlined,
-                          size: 18,
-                          color: selected!
-                              ? colors.onAccent
-                              : colors.accentForeground,
-                        ),
-                      ),
-                    ),
-                  ),
+              PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: MbSelectionMark(
+                  visible: selected != null,
+                  selected: selected == true,
                 ),
+              ),
             ],
           ),
         ),

@@ -75,5 +75,6 @@ List<MbNavDestination> navDestinations(LocalizationService l10n) => [
       icon: item.icon,
       selectedIcon: item.selectedIcon,
       label: l10n.translate(item.labelKey),
+      useBrowseIcon: item.labelKey == 'browse',
     ),
 ];

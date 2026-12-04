@@ -97,8 +97,9 @@ class LibraryQuickFilters extends StatelessWidget {
     final sort = filters.sortBy ?? 'updated_at';
     final format = filters.type.length == 1 && filters.typeNot.isEmpty
         ? filters.type.single
-        : '';
-    final hasFormat = filters.type.isNotEmpty || filters.typeNot.isNotEmpty;
+        : filters.type.isEmpty && filters.typeNot.isEmpty
+        ? ''
+        : null;
     final hasCategories =
         filters.genre.isNotEmpty ||
         filters.genreNot.isNotEmpty ||
@@ -133,18 +134,20 @@ class LibraryQuickFilters extends StatelessWidget {
                 label: sorts[sort] ?? t('sort_by'),
                 value: sort,
                 options: sorts,
-                active: sort != 'updated_at',
+                defaultValue: 'updated_at',
                 onSelected: (value) => apply(
                   filters.copyWithSortBy(value == 'updated_at' ? null : value),
                 ),
               ),
               ContentRatingQuickMenu(filters: filters, onSelected: apply),
               QuickFilterMenu(
-                label: format.isEmpty
+                label: format == null
+                    ? t('browse_custom_filter')
+                    : format.isEmpty
                     ? t('library_filter_format')
                     : t('type_$format'),
                 value: format,
-                active: hasFormat,
+                defaultValue: '',
                 options: {
                   '': t('any'),
                   for (final value in filterSeriesTypes)
@@ -162,12 +165,19 @@ class LibraryQuickFilters extends StatelessWidget {
                 active: hasCategories,
                 onPressed: () => _openCategories(context, allowed),
               ),
-              if (!filters.isEmpty)
-                TextButton(
-                  onPressed: () => apply(SearchFilters()),
-                  child: Text(t('reset')),
-                ),
             ],
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: padding),
+            child: ClearFiltersAction(
+              active: !filters
+                  .copyWithSortBy(sort == 'updated_at' ? null : sort)
+                  .isEmpty,
+              onPressed: () => apply(SearchFilters()),
+            ),
           ),
         ),
         if (!legacy.isEmpty)
@@ -175,6 +185,7 @@ class LibraryQuickFilters extends StatelessWidget {
             filters: filters,
             onFiltersChanged: apply,
             horizontal: true,
+            showClear: false,
           ),
       ],
     );

@@ -268,7 +268,11 @@ void main() {
     200,
   );
 
-  Widget directory({int? publisherId}) => MaterialApp(
+  Widget directory({int? publisherId, MbPalette? palette}) => MaterialApp(
+    theme: palette == null
+        ? null
+        : AppTheme.build(showTooltips: true, palette: palette),
+    builder: (_, child) => RepaintBoundary(key: reviewCaptureKey, child: child),
     home: PublicStackDirectory(
       reader: controller.service.publicReads,
       controller: controller,
@@ -396,7 +400,10 @@ void main() {
       expect(find.text('Stack member'), findsOneWidget);
       expect(find.text('Restricted title'), findsNothing);
       expect(find.text('Restricted note'), findsNothing);
-      expect(find.text('save'), findsNothing);
+      expect(
+        find.byTooltip(LocalizationService().translate('save')),
+        findsNothing,
+      );
 
       auth.switchTo(owner);
       await tester.pump();
@@ -414,7 +421,10 @@ void main() {
       auth.replaceGrant(read: true, write: true);
       await tester.pumpAndSettle();
       expect(controller.viewer(1)?.relationship, StackRelationship.none);
-      expect(find.text('save'), findsOneWidget);
+      expect(
+        find.byTooltip(LocalizationService().translate('save')),
+        findsOneWidget,
+      );
       expect(controller.detail(1), isNull);
       expect(requests.where((r) => r.method != 'GET'), isEmpty);
     },
@@ -443,18 +453,23 @@ void main() {
       final sort = find.byTooltip(
         LocalizationService().translate('stack_sort'),
       );
-      final save = find.widgetWithText(OutlinedButton, 'save');
+      final save = find.descendant(
+        of: find.byTooltip(LocalizationService().translate('save')),
+        matching: find.byType(TextButton),
+      );
       expect(find.text('Public description'), findsOneWidget);
       expect(
         find.text(LocalizationService().translate('stack_viewer_pending')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
       final before = tester.getTopLeft(sort).dy;
+      await captureReviewWidget(tester, 's71-public-stack-viewer-held');
       held.complete(_response([_status(StackRelationship.none)]));
       await tester.pumpAndSettle();
-      expect(tester.widget<OutlinedButton>(save).onPressed, isNotNull);
+      expect(tester.widget<TextButton>(save).onPressed, isNotNull);
       expect(tester.getTopLeft(sort).dy, before);
+      await captureReviewWidget(tester, 's71-public-stack-viewer-ready');
     },
   );
 
@@ -1952,6 +1967,10 @@ void main() {
           final sort = find.byTooltip('Sort Stack series');
           expect(sort, findsOneWidget);
           expect(find.text('Library verification is pending.'), findsOneWidget);
+          expect(
+            find.textContaining(RegExp(r'^· \d+ in Library$')),
+            findsNothing,
+          );
           final initialSortTop = tester.getTopLeft(sort).dy;
           if (permissionCycle) {
             auth.setLibraryPermissions(read: false, write: false);
@@ -1993,6 +2012,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Paused 1'), findsOneWidget);
           expect(find.text('Not in Library 1'), findsNothing);
+          expect(find.textContaining('1 in Library'), findsOneWidget);
           expect(tester.getTopLeft(sort).dy, initialSortTop);
           expect(reads, permissionCycle ? 2 : 1);
         } finally {
@@ -2929,6 +2949,131 @@ void main() {
     );
   }
 
+  testWidgets('public follow and unfollow animate after confirmation', (
+    tester,
+  ) async {
+    await tester.runAsync(loadStrings);
+    final pending = Completer<http.Response>();
+    intercept = (request) async {
+      final path = request.url.path;
+      if (path.endsWith('/search')) return publicPage(request, [_stack()]);
+      if (path == '/v2/stacks/1') {
+        return _response(_publicDetail(description: 'Public description'));
+      }
+      if (path.endsWith('/followed/1') && request.method == 'PUT') {
+        return pending.future;
+      }
+      if (path.endsWith('/followed/1') && request.method == 'DELETE') {
+        serverState = StackRelationship.saved;
+        return _response(_status(serverState));
+      }
+      if (path.endsWith('/votes/1') && request.method == 'PUT') {
+        return _response({
+          ..._status(serverState),
+          'has_voted': true,
+          'vote_count': 1,
+        });
+      }
+      return null;
+    };
+    await tester.pumpWidget(directory());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manga from the 1970s'));
+    await tester.pumpAndSettle();
+    final follow = find.byTooltip('Follow and save');
+    expect(follow, findsOneWidget);
+    expect(find.byKey(const ValueKey('stack-vote-arrow')), findsOneWidget);
+    await captureReviewWidget(tester, 's71-stack-relationship-inactive');
+    await tester.tap(follow);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(find.text('Following'), findsNothing);
+    final mutations = requests.where((request) => request.method == 'PUT');
+    expect(mutations, hasLength(1));
+    serverState = StackRelationship.following;
+    pending.complete(_response(_status(serverState)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(find.text('Following'), findsOneWidget);
+    await captureReviewWidget(tester, 's71-stack-bell-fill-intermediate');
+    await tester.tap(find.byTooltip('Unfollow'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(find.text('Unfollowed'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    await captureReviewWidget(tester, 's71-stack-bell-unfill');
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
+    expect(find.text('Unfollowed'), findsNothing);
+    expect(controller.viewer(1)?.relationship, StackRelationship.saved);
+    await tester.tap(find.byTooltip('Vote · 0 votes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.viewer(1)?.voted, isTrue);
+    await captureReviewWidget(tester, 's71-stack-arrow-fill-intermediate');
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove vote · 1 vote'), findsOneWidget);
+    await captureReviewWidget(tester, 's71-stack-arrow-filled');
+  });
+
+  testWidgets('R1 coupled Unsave clears the visible Following confirmation', (
+    tester,
+  ) async {
+    await tester.runAsync(loadStrings);
+    final deletion = Completer<http.Response>();
+    var fail = false;
+    intercept = (request) async {
+      final path = request.url.path;
+      if (path.endsWith('/search')) return publicPage(request, [_stack()]);
+      if (path == '/v2/stacks/1') return _response(_publicDetail());
+      if (path.endsWith('/saved/1') && request.method == 'DELETE') {
+        return fail ? http.Response('{}', 403) : deletion.future;
+      }
+      return null;
+    };
+    await tester.pumpWidget(directory(palette: EirenYuPalette.light));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manga from the 1970s'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Follow and save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Following'), findsOneWidget);
+    await captureReviewWidget(tester, 's71-r1-follow-confirmed');
+
+    Future<void> unsave() async {
+      final trigger = find.byTooltip('Unsave and unfollow');
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 310));
+      await tester.tap(find.widgetWithText(TextButton, 'Unsave and unfollow'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 260));
+    }
+
+    await unsave();
+    expect(find.text('Following'), findsOneWidget);
+    serverState = StackRelationship.none;
+    deletion.complete(_response(_status(serverState)));
+    await tester.pump();
+    expect(controller.viewer(1)?.relationship, StackRelationship.none);
+    expect(find.text('Following'), findsNothing);
+    await captureReviewWidget(tester, 's71-r1-coupled-unsave-cleared');
+
+    await tester.tap(find.byTooltip('Follow and save'));
+    await tester.pumpAndSettle();
+    fail = true;
+    await unsave();
+    expect(controller.viewer(1)?.followed, isTrue);
+    expect(find.text('Unfollowed'), findsNothing);
+    auth.replaceGrant(read: false, write: false);
+    await tester.pump();
+    expect(find.text('Following'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('all sections search, and coupled unsave asks before writing', (
     tester,
   ) async {
@@ -2995,14 +3140,14 @@ void main() {
     await tester.tap(find.text('Manga from the 1970s').first);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Unfollow'), findsOneWidget);
-    expect(find.text('Following'), findsOneWidget);
-    expect(find.text('Saved'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    expect(find.text('Saved'), findsNothing);
+    expect(find.byKey(const ValueKey('stack-vote-arrow')), findsOneWidget);
     expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
     expect(find.byIcon(Icons.notifications_rounded), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.byTooltip('Vote · 12 votes'), findsOneWidget);
-    expect(find.text('12 votes'), findsNothing);
+    expect(find.textContaining('12 votes'), findsOneWidget);
     expect(find.byTooltip('Edit stack'), findsNothing);
     await tester.tap(find.byTooltip('Unsave and unfollow'));
     await tester.pump();
@@ -3014,8 +3159,8 @@ void main() {
     expect(requests.where((request) => request.method != 'GET'), isEmpty);
     await tester.tap(find.widgetWithText(TextButton, 'Unsave and unfollow'));
     await tester.pumpAndSettle();
-    expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
     expect(find.byTooltip('Follow and save'), findsOneWidget);
     expect(
       requests.where((request) => request.method == 'DELETE'),

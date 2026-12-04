@@ -193,6 +193,11 @@ class _CollectionDetailState extends State<_CollectionDetail> {
         .intersection(_selected);
     final canWrite = _catalog.canWrite && !_submitting;
     final canSelect = canWrite && collection.hasCurrentMembers;
+    final showEmptyAdd =
+        list.seriesCount == 0 &&
+        collection.hasCurrentMembers &&
+        _search.query.text.trim().isEmpty &&
+        !_selecting;
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = ((constraints.maxWidth - 22) / 145).floor().clamp(
@@ -283,7 +288,7 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                             ),
                           ],
                         )
-                      else
+                      else if (!showEmptyAdd)
                         Wrap(
                           spacing: 8,
                           runSpacing: 4,
@@ -327,19 +332,46 @@ class _CollectionDetailState extends State<_CollectionDetail> {
               if (entries.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: _CollectionMessage(
-                    _t(
-                      collection.membersStale
-                          ? 'collection_members_stale'
-                          : collection.members == null
-                          ? 'collection_list_incomplete'
-                          : list.seriesCount == 0
-                          ? 'collection_no_titles'
-                          : _search.query.text.trim().isNotEmpty
-                          ? 'no_results'
-                          : 'collection_no_visible_titles',
-                    ),
-                  ),
+                  child: showEmptyAdd
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 12,
+                              children: [
+                                Text(
+                                  _t('collection_no_titles'),
+                                  textAlign: TextAlign.center,
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: canSelect
+                                      ? () => _addTitles(
+                                          context,
+                                          _catalog,
+                                          collection,
+                                        )
+                                      : null,
+                                  icon: const Icon(Icons.add),
+                                  label: Text(_t('collection_add_titles')),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : _CollectionMessage(
+                          _t(
+                            collection.membersStale
+                                ? 'collection_members_stale'
+                                : collection.members == null
+                                ? 'collection_list_incomplete'
+                                : list.seriesCount == 0
+                                ? 'collection_no_titles'
+                                : _search.query.text.trim().isNotEmpty
+                                ? 'no_results'
+                                : 'collection_no_visible_titles',
+                          ),
+                        ),
                 ),
               if (entries.isNotEmpty)
                 SliverPadding(

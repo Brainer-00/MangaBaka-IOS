@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
 
 /// One destination in [MbBottomNav] / [MbNavRail].
 @immutable
 class MbNavDestination {
   final IconData icon;
   final IconData selectedIcon;
+  final bool useBrowseIcon;
 
   /// Used as the tooltip and the accessibility label; the reference's nav is
   /// icon-only, so it is never painted.
@@ -16,6 +18,7 @@ class MbNavDestination {
     required this.icon,
     required this.selectedIcon,
     required this.label,
+    this.useBrowseIcon = false,
   });
 }
 
@@ -44,10 +47,17 @@ class _MbNavItem extends StatelessWidget {
         color: selected && !expand ? colors.accent : Colors.transparent,
         shape: BoxShape.circle,
       ),
-      child: Icon(
-        selected ? destination.selectedIcon : destination.icon,
-        size: 23,
-        color: selected ? colors.onAccent : colors.textMuted,
+      child: Center(
+        child: destination.useBrowseIcon
+            ? MbBrowseIcon(
+                size: 23,
+                color: selected ? colors.onAccent : colors.textMuted,
+              )
+            : Icon(
+                selected ? destination.selectedIcon : destination.icon,
+                size: 23,
+                color: selected ? colors.onAccent : colors.textMuted,
+              ),
       ),
     );
 

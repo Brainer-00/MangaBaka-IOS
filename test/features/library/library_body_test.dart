@@ -920,6 +920,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reading room'), findsNothing);
       expect(find.text('Private shelf'), findsOneWidget);
+      await tester.tap(find.text('Private shelf'));
+      await tester.pumpAndSettle();
+      final emptyMessage = find.text('No titles added yet.');
+      final emptyAdd = find.widgetWithText(FilledButton, 'Add titles');
+      expect(emptyMessage, findsOneWidget);
+      expect(emptyAdd, findsOneWidget);
+      expect(
+        tester.getCenter(emptyMessage).dy,
+        lessThan(tester.getCenter(emptyAdd).dy),
+      );
+      await captureReviewWidget(tester, 's71-my-list-empty');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'All'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Focus search'));
@@ -1013,6 +1026,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('0 selected'), findsOneWidget);
       await tester.tap(find.text('Select all'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      await captureReviewWidget(tester, 's71-my-list-selection-intermediate');
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       await tester.tap(find.text('Remove from list'));

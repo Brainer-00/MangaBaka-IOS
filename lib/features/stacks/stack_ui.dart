@@ -31,6 +31,7 @@ import '../../core/theme/theme_context.dart';
 import '../../core/widgets/app_snack_bar.dart';
 import '../../core/widgets/design/detailed_editor_field.dart';
 import '../../core/widgets/design/mb_cover.dart';
+import '../../core/widgets/design/mb_selection_mark.dart';
 import '../../core/widgets/guarded_draggable_sheet.dart';
 import '../library/constants/library_screen_constants.dart';
 import '../library/models/library_entry.dart';
@@ -58,6 +59,9 @@ String _t(String key) => LocalizationService().translate(key);
 String _count(String key, int count) => _t(key).replaceAll('{count}', '$count');
 String _stackSaves(int count) =>
     _count(count == 1 ? 'stack_one_save' : 'stack_save_count', count);
+
+String _stackVotes(int count) =>
+    _count(count == 1 ? 'stack_one_vote' : 'stack_vote_count', count);
 
 const _stackEditorInsets = EdgeInsets.fromLTRB(20, 12, 20, 16);
 

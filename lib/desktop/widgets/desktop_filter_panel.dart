@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -37,6 +38,7 @@ class DesktopFilterPanel extends StatefulWidget {
   /// result types the filters do not apply to.
   final bool enabled;
   final String? disabledMessage;
+  final bool showClear;
 
   const DesktopFilterPanel({
     super.key,
@@ -46,6 +48,7 @@ class DesktopFilterPanel extends StatefulWidget {
     this.header,
     this.enabled = true,
     this.disabledMessage,
+    this.showClear = true,
   });
 
   @override
@@ -158,10 +161,12 @@ class _DesktopFilterPanelState extends State<DesktopFilterPanel> {
               MbBadge.accent(label: '$filterCount'),
             ],
             const Spacer(),
-            if (filterCount > 0 && widget.enabled)
-              _TextAction(
-                label: l10n.translate('clear_all'),
-                onTap: () => _emit(SearchFilters(sortBy: _f.sortBy)),
+            if (widget.showClear)
+              Flexible(
+                child: ClearFiltersAction(
+                  active: filterCount > 0 && widget.enabled,
+                  onPressed: () => _emit(SearchFilters(sortBy: _f.sortBy)),
+                ),
               ),
           ],
         ),

@@ -314,7 +314,11 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           ),
         ),
         QuickFilterMenu(
-          label: format.isEmpty ? _text('filter_format') : formats[format]!,
+          label: format.isNotEmpty
+              ? formats[format]!
+              : _filters.type.isNotEmpty || _filters.typeNot.isNotEmpty
+              ? _text('browse_custom_filter')
+              : _text('filter_format'),
           value: format,
           options: formats,
           active: _filters.type.isNotEmpty || _filters.typeNot.isNotEmpty,
@@ -417,12 +421,20 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                   children: [
                     _quickFilters(),
                     RestrictedContentNotice(filters: _filters),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ClearFiltersAction(
+                        active: !_filters.isEmpty,
+                        onPressed: () => _applyFilters(SearchFilters()),
+                      ),
+                    ),
                     if (!_filters.isEmpty &&
                         MediaQuery.viewInsetsOf(context).bottom == 0)
                       FilterChipsRow(
                         filters: _filters,
                         onFiltersChanged: _applyFilters,
                         horizontal: true,
+                        showClear: false,
                       ),
                     if (_total != null || _previewOnly)
                       Text(

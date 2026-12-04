@@ -13,29 +13,23 @@ import 'package:mangabaka_app/desktop/widgets/desktop_filter_panel.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
 import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
 import 'package:mangabaka_app/features/browse/screens/mix_screen.dart';
 import 'package:mangabaka_app/features/browse/services/camera_scan_launcher.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
 import 'package:mangabaka_app/features/browse/widgets/browse_app_bar.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_content.dart';
 import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/mb_search_bar.dart';
 import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
-import 'package:mangabaka_app/features/collections/screens/collections_browse_screen.dart';
-import 'package:mangabaka_app/features/home/screens/discovery_queue_screen.dart';
 import 'package:mangabaka_app/features/library/widgets/library_collections_panel.dart';
 import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 
@@ -48,11 +42,12 @@ class BrowseScreen extends StatefulWidget {
   State<BrowseScreen> createState() => BrowseScreenState();
 }
 
-enum _BrowseAction { series, publishers, staff, editions, queue, random }
-
 class BrowseScreenState extends State<BrowseScreen> {
   late final controller = BrowseController(catalogue: true);
-  final searchFocusNode = FocusNode();
+  late final _searchAction = FloatingSearchController(
+    query: controller.searchController,
+    ownsQuery: false,
+  );
   final _settings = SettingsManager();
   final _l10n = LocalizationService();
   int _section = 0;
@@ -62,7 +57,7 @@ class BrowseScreenState extends State<BrowseScreen> {
   bool _scanning = false;
 
   String _text(String key) => _l10n.translate(key);
-  bool get _isSeries => controller.currentType == BrowseType.series;
+  FocusNode get searchFocusNode => _searchAction.focus;
 
   @override
   void didChangeDependencies() {
@@ -78,8 +73,8 @@ class BrowseScreenState extends State<BrowseScreen> {
 
   @override
   void dispose() {
+    _searchAction.dispose();
     controller.dispose();
-    searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -96,13 +91,13 @@ class BrowseScreenState extends State<BrowseScreen> {
   void enterSearchMode() {
     _selectSection(0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _visible && _section == 0) searchFocusNode.requestFocus();
+      if (mounted && _visible && _section == 0) _searchAction.open();
     });
   }
 
   void applyExternalFilters(SearchFilters filters) {
-    _selectSection(0);
     controller.startSearchWithFilters(filters);
+    _selectSection(0);
   }
 
   Future<void> refresh() =>
@@ -135,92 +130,9 @@ class BrowseScreenState extends State<BrowseScreen> {
     }
   }
 
-  void handleResultSelected(AutocompleteSeriesResult result) =>
-      _openSeries(BrowseHelpers.convertAutocompleteToSeries(result));
-
   void _openSeries(Series series) => Navigator.of(
     context,
   ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
-
-  void _openResults(
-    String title,
-    String sort, {
-    String? type,
-    String? staff,
-    String? publisher,
-  }) => Navigator.of(context).push(
-    AppTransitions.slideRight(
-      BrowseResultsScreen(
-        sortType: title,
-        sortBy: sort,
-        type: type,
-        staff: staff,
-        publisher: publisher,
-        randomSeed: sort == 'random'
-            ? BrowseController.generateRandomSeed()
-            : null,
-      ),
-    ),
-  );
-
-  void _openQueue() => Navigator.of(
-    context,
-  ).push(AppTransitions.slideRight(const DiscoveryQueueScreen()));
-
-  void _chooseAction(_BrowseAction action) {
-    switch (action) {
-      case _BrowseAction.series:
-      case _BrowseAction.publishers:
-      case _BrowseAction.staff:
-        controller.setType(switch (action) {
-          _BrowseAction.publishers => BrowseType.publishers,
-          _BrowseAction.staff => BrowseType.staff,
-          _ => BrowseType.series,
-        });
-        enterSearchMode();
-      case _BrowseAction.editions:
-        CollectionsBrowseScreen.open(context);
-      case _BrowseAction.queue:
-        _openQueue();
-      case _BrowseAction.random:
-        final types = controller.currentFilters.type;
-        _openResults(
-          _text('random'),
-          'random',
-          type: types.length == 1 ? types.single : null,
-        );
-    }
-  }
-
-  Widget _actions() => PopupMenuButton<_BrowseAction>(
-    tooltip: _text('browse_more'),
-    onSelected: _chooseAction,
-    itemBuilder: (_) => [
-      for (final (action, key, icon) in const [
-        (_BrowseAction.series, 'series', Icons.search_rounded),
-        (_BrowseAction.publishers, 'publishers', Icons.business_outlined),
-        (_BrowseAction.staff, 'staff', Icons.people_outline_rounded),
-        (
-          _BrowseAction.editions,
-          'collections_and_editions',
-          Icons.collections_bookmark_outlined,
-        ),
-        (_BrowseAction.queue, 'discovery_queue', Icons.playlist_play_rounded),
-        (_BrowseAction.random, 'random', Icons.shuffle_rounded),
-      ])
-        if (action != _BrowseAction.series || !_isSeries)
-          PopupMenuItem(
-            value: action,
-            child: Row(
-              spacing: 10,
-              children: [
-                Icon(icon, size: 19),
-                Flexible(child: Text(_text(key))),
-              ],
-            ),
-          ),
-    ],
-  );
 
   void _openFilters() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -254,6 +166,7 @@ class BrowseScreenState extends State<BrowseScreen> {
         type: _text('type_$type'),
     };
     final charts = {
+      if (controller.hasQuery) BrowseController.relevance: _text('relevance'),
       'popularity_asc': _text('most_popular'),
       'popularity_desc': _text('browse_least_popular'),
       'score_desc': _text('highest_rated'),
@@ -274,6 +187,13 @@ class BrowseScreenState extends State<BrowseScreen> {
         IconButton.filledTonal(
           tooltip: _text('filters'),
           onPressed: _openFilters,
+          isSelected: !filters.isEmpty,
+          style: filters.isEmpty
+              ? null
+              : IconButton.styleFrom(
+                  foregroundColor: context.colors.onAccent,
+                  backgroundColor: context.colors.accent,
+                ),
           icon: const Icon(Icons.tune_rounded),
         ),
         Expanded(
@@ -300,8 +220,10 @@ class BrowseScreenState extends State<BrowseScreen> {
                 QuickFilterMenu<String>(
                   label: charts[selectedChart]!,
                   value: selectedChart,
+                  defaultValue: controller.defaultContextChart,
                   options: charts,
                   icons: const {
+                    BrowseController.relevance: Icons.manage_search_rounded,
                     'popularity_asc': Icons.trending_up_rounded,
                     'popularity_desc': Icons.trending_down_rounded,
                     'score_desc': Icons.star_outline_rounded,
@@ -319,8 +241,9 @@ class BrowseScreenState extends State<BrowseScreen> {
                   alignment: AlignmentDirectional.centerStart,
                   child: trending
                       ? QuickFilterMenu<String>(
-                          label: periods[_period]!,
-                          value: _period,
+                          label: periods[controller.chart]!,
+                          value: controller.chart,
+                          defaultValue: 'trending_7d',
                           options: periods,
                           onSelected: (value) {
                             setState(() => _period = value);
@@ -381,7 +304,7 @@ class BrowseScreenState extends State<BrowseScreen> {
         shouldShowRanking: false,
         onSeriesTap: _openSeries,
         heroTagPrefix: 'browse_catalogue',
-        extraBottomPadding: ScrollToTopViewport.clearance,
+        extraBottomPadding: FloatingSearchAction.clearance,
       );
     }
     return Expanded(
@@ -397,12 +320,26 @@ class BrowseScreenState extends State<BrowseScreen> {
                 child: RestrictedContentNotice(filters: filters),
               ),
             ),
-          if (total != null && total > 0)
-            BrowseResultCount(
-              total: total,
-              isCapped: false,
-              typeLabel: _text('series'),
-            ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              if (total != null && total > 0)
+                BrowseResultCount(
+                  total: total,
+                  isCapped: false,
+                  typeLabel: _text('series'),
+                ),
+              ClearFiltersAction(
+                active: controller.hasResettableFilters,
+                onPressed: () {
+                  _period = 'trending_7d';
+                  controller.clearFilters();
+                },
+              ),
+            ],
+          ),
           Expanded(
             child: MbPullToRefresh(
               onRefresh: refresh,
@@ -444,22 +381,20 @@ class BrowseScreenState extends State<BrowseScreen> {
               child: DesktopFilterPanel(
                 filters: controller.currentFilters,
                 onChanged: controller.updateFilters,
-                enabled: _isSeries,
-                disabledMessage: _text('filters_series_only'),
-                header: _isSeries
-                    ? SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(_text('browse_exclude_library')),
-                        subtitle: controller.canExclude
-                            ? null
-                            : Text(_text('browse_exclude_unavailable')),
-                        value: controller.excludeRequested,
-                        onChanged:
-                            controller.canExclude || controller.excludeRequested
-                            ? _settings.setHideLibrarySeriesInBrowse
-                            : null,
-                      )
-                    : null,
+                enabled: true,
+                showClear: false,
+                header: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_text('browse_exclude_library')),
+                  subtitle: controller.canExclude
+                      ? null
+                      : Text(_text('browse_exclude_unavailable')),
+                  value: controller.excludeRequested,
+                  onChanged:
+                      controller.canExclude || controller.excludeRequested
+                      ? _settings.setHideLibrarySeriesInBrowse
+                      : null,
+                ),
               ),
             ),
             Expanded(child: _searchContent()),
@@ -467,64 +402,25 @@ class BrowseScreenState extends State<BrowseScreen> {
         )
       : WidgetUtils.responsiveConstraint(_searchContent());
 
-  Widget _searchContent() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    child: Column(
-      children: [
-        MBSearchBar(
-          controller: controller.searchController,
-          focusNode: searchFocusNode,
-          onChanged: controller.updateSearchQuery,
-          onSubmitted: (_) => refresh(),
-          onScanTap: handleBarcodeScan,
-          hintKey: switch (controller.currentType) {
-            BrowseType.publishers => 'search_publishers_hint',
-            BrowseType.staff => 'browse_search_staff',
-            _ => 'browse_search_catalogue',
-          },
-          onResultSelected: handleResultSelected,
-          showFilterButton: false,
-          suggestionsAllowed: _isSeries,
-        ),
-        if (_isSeries) ...[
-          const SizedBox(height: 4),
-          _quickFilters(),
-          _catalogueResults(),
-        ] else ...[
-          Text(_text(controller.currentType.name)),
-          BrowseContent(
-            searchResults: controller.searchResults,
-            browseType: controller.currentType,
-            isLoading: controller.isLoading,
-            isLoadingMore: false,
-            scrollController: controller.scrollController,
-            error: controller.error == null
-                ? null
-                : _text('catalogue_search_failed'),
-            onRetry: refresh,
-            onNavigateToDetail: _openSeries,
-            onNavigateToResults: _openResults,
-            onNavigateToMix: () => _selectSection(1),
-            onNavigateToDiscoveryQueue: _openQueue,
-            continuation: (
-              generation: controller.resultsGeneration,
-              next: controller.nextPage,
-              ready:
-                  _visible &&
-                  _section == 0 &&
-                  !controller.isLoading &&
-                  !controller.isLoadingMore &&
-                  controller.error == null,
-              onNext: controller.loadMoreResults,
-            ),
-          ),
-          if (controller.error != null && controller.searchResults.isNotEmpty)
-            TextButton(
-              onPressed: controller.loadMoreResults,
-              child: Text(_text('retry')),
-            ),
-        ],
-      ],
+  Widget searchField() => MBSearchBar(
+    controller: controller.searchController,
+    focusNode: _searchAction.focus,
+    onChanged: controller.updateSearchQuery,
+    onSubmitted: (_) => refresh(),
+    onScanTap: handleBarcodeScan,
+    hintKey: 'browse_search_catalogue',
+    showFilterButton: false,
+    suggestionsAllowed: false,
+  );
+
+  Widget _searchContent() => FloatingSearchViewport(
+    controller: _searchAction,
+    enabled: _section == 0,
+    field: searchField(),
+    onClose: () => controller.updateSearchQuery(''),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(children: [_quickFilters(), _catalogueResults()]),
     ),
   );
 
@@ -561,7 +457,6 @@ class BrowseScreenState extends State<BrowseScreen> {
               fontSize: 20,
             ),
           ),
-          leading: _actions(),
           actions: [
             IconButton(
               tooltip: _text('settings'),

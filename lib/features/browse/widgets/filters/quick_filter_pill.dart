@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 
@@ -44,6 +45,31 @@ class QuickFilterPill extends StatelessWidget {
   );
 }
 
+class ClearFiltersAction extends StatelessWidget {
+  const ClearFiltersAction({
+    super.key,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    alignment: AlignmentDirectional.centerStart,
+    duration: AppMotion.durationOf(context, AppMotion.fast),
+    curve: AppMotion.emphasized,
+    child: active
+        ? TextButton.icon(
+            onPressed: onPressed,
+            icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+            label: Text(LocalizationService().translate('clear_filters')),
+          )
+        : const SizedBox.shrink(),
+  );
+}
+
 class QuickFilterMenu<T extends Object> extends StatelessWidget {
   const QuickFilterMenu({
     super.key,
@@ -51,7 +77,8 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
     required this.options,
     required this.value,
     required this.onSelected,
-    this.active = false,
+    this.active,
+    this.defaultValue,
     this.icons = const {},
   });
 
@@ -59,11 +86,14 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
   final Map<T, String> options;
   final T? value;
   final ValueChanged<T> onSelected;
-  final bool active;
+  final bool? active;
+  final T? defaultValue;
   final Map<T, IconData> icons;
 
   @override
   Widget build(BuildContext context) {
+    final active =
+        this.active ?? (defaultValue != null && value != defaultValue);
     final colors = context.colors;
     final foreground = active ? colors.onAccent : colors.text;
     final media = MediaQuery.of(context);
@@ -187,10 +217,14 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
                       child: Text(label),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      size: 18,
-                      color: foreground,
+                    TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: foreground),
+                      duration: motion ? AppMotion.fast : Duration.zero,
+                      builder: (context, color, _) => Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: color,
+                      ),
                     ),
                   ],
                 ),

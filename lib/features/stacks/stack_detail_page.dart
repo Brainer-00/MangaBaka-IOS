@@ -48,7 +48,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   bool _publicReading = false;
   bool _publicStale = false;
   bool _publicUnavailable = false;
-  bool _publicViewerPending = false;
+  Timer? _relationshipNoticeTimer;
+  String? _relationshipNotice;
   int _overlayGeneration = 0;
   bool _showPermission = false;
   late StackAccess? _observedAccess = widget.access;
@@ -203,6 +204,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _controller.removeListener(_accessChanged);
     _controller.recoveries.removeListener(_recover);
     _initialOverlayTimer?.cancel();
+    _relationshipNoticeTimer?.cancel();
     SettingsManager().removeListener(_coverageRatingsChanged);
     _coverageTimer?.cancel();
     unawaited(_library?.cancel());
@@ -254,7 +256,18 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     unawaited(overlays.whenComplete(settle));
   }
 
+  bool _noticeMatches(StackViewer? viewer) =>
+      _relationshipNotice != null &&
+      !_controller.uncertain(_id) &&
+      viewer?.followed == (_relationshipNotice == 'stack_following');
+
+  void _clearRelationshipNotice() {
+    _relationshipNoticeTimer?.cancel();
+    _relationshipNotice = null;
+  }
+
   void _accessChanged() {
+    if (!_noticeMatches(_controller.viewer(_id))) _clearRelationshipNotice();
     final readChanged = _libraryBinding != _currentLibraryBinding;
     final writeChanged = _observedLibraryWrite != _libraryWritable;
     _observedLibraryWrite = _libraryWritable;
@@ -285,9 +298,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     if (grantChanged) {
       _readingAccess = null;
       _statusError = null;
+      _clearRelationshipNotice();
       if (_public) {
         _publicViewerAccess = null;
-        _publicViewerPending = false;
         _overlayGeneration++;
         _showPermission = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -418,7 +431,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       return;
     }
     final generation = ++_overlayGeneration;
-    setState(() => _publicViewerPending = true);
     final coverage = _refreshCoverage(access, detail);
     bool current() =>
         mounted &&
@@ -436,8 +448,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       });
     } catch (error) {
       if (current()) setState(() => _statusError = _error(error));
-    } finally {
-      if (current()) setState(() => _publicViewerPending = false);
     }
     await coverage;
   }
@@ -456,8 +466,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _publicDetail = detail;
         _publicStale = false;
         _publicUnavailable = false;
-        _publicViewerAccess = null;
-        _publicViewerPending = false;
+        _publicViewerAccess = _controller.viewer(_id) == null
+            ? null
+            : _controller.authorization;
         _invalidateCoverage();
       });
       _publicDetailChanges.value++;
@@ -562,6 +573,20 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       },
     );
     if (!mounted || !_controller.liveAccess(access)) return;
+    if (result == StackWriteResult.confirmed &&
+        (action == StackAction.follow || action == StackAction.unfollow) &&
+        _controller.viewer(_id)?.followed == (action == StackAction.follow) &&
+        (!_public || _publicActionsAvailable)) {
+      _relationshipNoticeTimer?.cancel();
+      setState(
+        () => _relationshipNotice = action == StackAction.follow
+            ? 'stack_following'
+            : 'stack_unfollowed',
+      );
+      _relationshipNoticeTimer = Timer(const Duration(milliseconds: 1450), () {
+        if (mounted) setState(_clearRelationshipNotice);
+      });
+    }
     if (result == StackWriteResult.rejected ||
         result == StackWriteResult.uncertain) {
       AppSnackBar.show(
@@ -895,7 +920,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   showSummary ? stack.title : _t('collection_stacks'),
                 ),
                 actions: [
-                  if (_owned && access != null && showSummary && detail != null)
+                  if (access != null && showSummary && detail != null)
                     if (_statusError case final error?)
                       Tooltip(
                         message: error,
@@ -971,11 +996,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                         if (_stale && detail != null)
                                           Text(_t('stack_stale')),
                                         if (showSummary)
-                                          _metadata(stack, viewer),
-                                        if ((eligible.isNotEmpty ||
-                                                _filter != null) &&
-                                            !_addingLibrary)
-                                          _statusTags(eligible, access, detail),
+                                          _metadata(stack, viewer, eligible),
                                         if (canShow)
                                           if (detail?.description
                                               case final text?)
@@ -1052,14 +1073,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                             detail != null) ...[
                                           if (_inSelection)
                                             _actionRow(
-                                              _selectionActions(
-                                                access,
-                                                detail,
-                                                selectable,
-                                                selected,
-                                                librarySelection
-                                                    ? canAdd
-                                                    : canEdit,
+                                              MbEntrance(
+                                                offset: 4,
+                                                child: _selectionActions(
+                                                  access,
+                                                  detail,
+                                                  selectable,
+                                                  selected,
+                                                  librarySelection
+                                                      ? canAdd
+                                                      : canEdit,
+                                                ),
                                               ),
                                               sortable:
                                                   canShow &&
@@ -1090,6 +1114,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                             ),
                                           ],
                                         ],
+                                        if ((eligible.isNotEmpty ||
+                                                _filter != null) &&
+                                            !_addingLibrary)
+                                          _statusTags(eligible, access, detail),
                                         if (detail != null && entries.isEmpty)
                                           Text(
                                             _t(
@@ -1133,7 +1161,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     },
   );
 
-  Widget _metadata(StackSummary stack, StackViewer? viewer) => Column(
+  Widget _metadata(
+    StackSummary stack,
+    StackViewer? viewer,
+    List<StackEntry> eligible,
+  ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
     children: [
@@ -1149,16 +1181,52 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         spacing: 8,
         runSpacing: 4,
         children: [
-          Text(_count('stack_series_count', stack.entryCount)),
-          Text(_stackSaves(viewer?.saveCount ?? stack.saveCount)),
-          if (_owned || _controller.authorization == null)
-            Text(
-              _count('stack_vote_count', viewer?.voteCount ?? stack.voteCount),
+          for (final (index, label) in [
+            _count(
+              stack.entryCount == 1 ? 'stack_one_series' : 'stack_series_count',
+              stack.entryCount,
             ),
+            _stackSaves(viewer?.saveCount ?? stack.saveCount),
+            _stackVotes(viewer?.voteCount ?? stack.voteCount),
+          ].indexed)
+            Text(index == 0 ? label : '· $label'),
+          if (_libraryReadable && eligible.isNotEmpty)
+            _ownershipMetadata(eligible),
         ],
       ),
     ],
   );
+
+  Widget _ownershipMetadata(List<StackEntry> eligible) {
+    String label(int count) => '· ${_count('stack_in_library', count)}';
+    final style = DefaultTextStyle.of(context).style;
+    final placeholder = TextPainter(
+      text: TextSpan(text: label(eligible.length), style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final size = Size(
+      placeholder.width.ceilToDouble(),
+      placeholder.height.ceilToDouble(),
+    );
+    placeholder.dispose();
+    final verified =
+        !_coveragePending &&
+        !_coverageFailed &&
+        eligible.every((entry) => _status(entry.id) != null);
+    return SizedBox.fromSize(
+      size: size,
+      child: verified
+          ? Text(
+              label(
+                eligible.where((entry) => _tracking(entry.id) != null).length,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
+          : null,
+    );
+  }
 
   Widget _statusTags(
     List<StackEntry> eligible,
@@ -1174,65 +1242,69 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         counts.update(status, (count) => count + 1, ifAbsent: () => 1);
       }
     }
-    final pending =
-        _coveragePending || eligible.any((entry) => _status(entry.id) == null);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        spacing: 6,
-        children: [
-          Chip(
-            label: Text(
-              _coverageFailed
-                  ? _t('stack_library_coverage_failed')
-                  : pending
-                  ? _t('stack_bulk_refresh_pending')
-                  : _count(
-                      'stack_in_library',
-                      eligible
-                          .where((entry) => _tracking(entry.id) != null)
-                          .length,
-                    ),
-            ),
-          ),
-          if (_coverageFailed || _coveragePending && _coverageReading.isEmpty)
-            TextButton(
-              onPressed: () => _refreshCoverage(access, detail),
-              child: Text(_t('retry')),
-            ),
-          for (final status in [
-            ...LibraryScreenConstants.statusTabs.map((tab) => tab.key),
-            _untracked,
-          ])
-            if (counts[status] case final count?)
-              FilterChip(
-                selected: _filter == status,
-                chipAnimationStyle: AppMotion.chipStyle(context),
-                onSelected: (selected) => _setFilter(selected ? status : null),
-                backgroundColor: status == _untracked
-                    ? null
-                    : AppConstants.getColorForState(status),
-                selectedColor: status == _untracked
-                    ? null
-                    : AppConstants.getColorForState(status),
-                checkmarkColor: status == _untracked
-                    ? null
-                    : AppConstants.getOnColorForState(status),
-                label: Text(
-                  '${_t(status)} $count',
-                  style: status == _untracked
-                      ? null
-                      : TextStyle(
-                          color: AppConstants.getOnColorForState(status),
-                        ),
-                ),
+    final showCoveragePending =
+        !_public &&
+        !_coverageFailed &&
+        (_coveragePending ||
+            eligible.any((entry) => _status(entry.id) == null));
+    if (counts.isEmpty &&
+        !_coverageFailed &&
+        !_coveragePending &&
+        _filter == null &&
+        !showCoveragePending) {
+      return const SizedBox.shrink();
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 6,
+          children: [
+            if (_coverageFailed || _coveragePending && _coverageReading.isEmpty)
+              TextButton(
+                onPressed: () => _refreshCoverage(access, detail),
+                child: Text(_t('retry')),
               ),
-          if (_filter != null)
-            TextButton(
+            if (showCoveragePending)
+              Text(
+                _t('stack_bulk_refresh_pending'),
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            for (final status in [
+              ...LibraryScreenConstants.statusTabs.map((tab) => tab.key),
+              _untracked,
+            ])
+              if (counts[status] case final count?)
+                FilterChip(
+                  selected: _filter == status,
+                  chipAnimationStyle: AppMotion.chipStyle(context),
+                  onSelected: (selected) =>
+                      _setFilter(selected ? status : null),
+                  backgroundColor: status == _untracked
+                      ? null
+                      : AppConstants.getColorForState(status),
+                  selectedColor: status == _untracked
+                      ? null
+                      : AppConstants.getColorForState(status),
+                  checkmarkColor: status == _untracked
+                      ? null
+                      : AppConstants.getOnColorForState(status),
+                  label: Text(
+                    '${_t(status)} $count',
+                    style: status == _untracked
+                        ? null
+                        : TextStyle(
+                            color: AppConstants.getOnColorForState(status),
+                          ),
+                  ),
+                ),
+            ClearFiltersAction(
+              active: _filter != null,
               onPressed: () => _setFilter(null),
-              child: Text(_t('stack_clear')),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1298,106 +1370,94 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _statusError == null &&
         !_stale &&
         !uncertain;
-    final colors = context.colors;
     Widget button({
       required StackAction action,
       required String description,
-      required String label,
-      required IconData icon,
       required bool selected,
-    }) => Tooltip(
-      message: description,
-      excludeFromSemantics: true,
-      child: Semantics(
-        label: description,
-        selected: selected,
-        child: OutlinedButton.icon(
-          onPressed: enabled
-              ? () => _change(access, stack, viewer, action)
-              : null,
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            foregroundColor: selected ? colors.onAccent : colors.text,
-            backgroundColor: selected ? colors.accent : colors.surface,
-            disabledBackgroundColor: colors.surfaceRaised,
-            disabledForegroundColor: colors.textMuted,
-            side: BorderSide(
-              color: selected && enabled
-                  ? colors.accentForeground
-                  : colors.border,
-            ),
-          ),
-          icon: ExcludeSemantics(child: Icon(icon, size: 20)),
-          label: ExcludeSemantics(child: Text(label)),
-        ),
-      ),
+      IconData? outline,
+      IconData? fill,
+      int? count,
+    }) => _StackRelationshipButton(
+      label: description,
+      selected: selected,
+      onPressed: enabled ? () => _change(access, stack, viewer, action) : null,
+      outline: outline,
+      fill: fill,
+      count: count,
     );
+
     final voted = viewer?.voted ?? false;
     final saved = viewer?.saved ?? false;
     final followed = viewer?.followed ?? false;
     final votes = viewer?.voteCount ?? stack.voteCount;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        spacing: 8,
-        children: [
-          button(
-            action: voted ? StackAction.unvote : StackAction.vote,
-            description:
-                "${_t(voted ? 'stack_unvote' : 'stack_vote')} · ${_count('stack_vote_count', votes)}",
-            label: '$votes',
-            icon: Icons.arrow_upward_rounded,
-            selected: voted,
+    final notice = _noticeMatches(viewer) ? _relationshipNotice : null;
+    return Row(
+      children: [
+        button(
+          action: voted ? StackAction.unvote : StackAction.vote,
+          description:
+              "${_t(voted ? 'stack_unvote' : 'stack_vote')} · ${_stackVotes(votes)}",
+          selected: voted,
+          count: votes,
+        ),
+        button(
+          action: saved ? StackAction.unsave : StackAction.save,
+          description: _t(
+            followed
+                ? 'stack_unsave_and_unfollow'
+                : saved
+                ? 'stack_unsave'
+                : 'save',
           ),
-          button(
-            action: saved ? StackAction.unsave : StackAction.save,
-            description: _t(
-              followed
-                  ? 'stack_unsave_and_unfollow'
-                  : saved
-                  ? 'stack_unsave'
-                  : 'save',
-            ),
-            label: _t(saved ? 'stack_saved' : 'save'),
-            icon: saved
-                ? Icons.bookmark_rounded
-                : Icons.bookmark_border_rounded,
-            selected: saved,
+          selected: saved,
+          outline: Icons.bookmark_border_rounded,
+          fill: Icons.bookmark_rounded,
+        ),
+        button(
+          action: followed ? StackAction.unfollow : StackAction.follow,
+          description: _t(
+            followed
+                ? 'stack_unfollow'
+                : saved
+                ? 'stack_follow'
+                : 'stack_follow_and_save',
           ),
-          button(
-            action: followed ? StackAction.unfollow : StackAction.follow,
-            description: _t(
-              followed
-                  ? 'stack_unfollow'
-                  : saved
-                  ? 'stack_follow'
-                  : 'stack_follow_and_save',
-            ),
-            label: _t(followed ? 'stack_following' : 'stack_follow'),
-            icon: followed
-                ? Icons.notifications_rounded
-                : Icons.notifications_none_rounded,
-            selected: followed,
-          ),
-          if (_statusError != null || uncertain)
-            TextButton(
-              onPressed: _refresh,
-              child: Text(_statusError ?? _t('stack_outcome_uncertain')),
-            )
-          else if (viewer == null)
-            Text(
-              _t(
-                _publicViewerPending || _reading
-                    ? 'stack_viewer_pending'
-                    : 'stack_viewer_unavailable',
+          selected: followed,
+          outline: Icons.notifications_none_rounded,
+          fill: Icons.notifications_rounded,
+        ),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Semantics(
+              liveRegion: true,
+              child: AnimatedSwitcher(
+                key: ValueKey((access, viewer?.followed, uncertain)),
+                duration: AppMotion.durationOf(context, AppMotion.fast),
+                child: notice != null
+                    ? MbEntrance(
+                        key: ValueKey(notice),
+                        duration: AppMotion.fast,
+                        offset: 0,
+                        child: Text(
+                          _t(notice),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
             ),
-        ],
-      ),
+          ),
+        ),
+        if (uncertain)
+          IconButton(
+            tooltip: _t('stack_outcome_uncertain'),
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+      ],
     );
   }
 
@@ -1687,20 +1747,14 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       settings: SettingsManager(),
                       l10n: LocalizationService(),
                     ),
-                  if (_inSelection && selectable)
-                    PositionedDirectional(
-                      top: 6,
-                      end: 6,
-                      child: Icon(
-                        selected
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: selected ? context.colors.accent : Colors.white,
-                        shadows: const [
-                          Shadow(blurRadius: 6, color: Colors.black),
-                        ],
-                      ),
+                  PositionedDirectional(
+                    top: 6,
+                    end: 6,
+                    child: MbSelectionMark(
+                      visible: _inSelection && selectable,
+                      selected: selected,
                     ),
+                  ),
                 ],
               ),
               if (tracked != null)
@@ -2038,4 +2092,136 @@ class _StackSortMenuState extends State<_StackSortMenu> {
       ),
     );
   }
+}
+
+class _StackRelationshipButton extends StatelessWidget {
+  const _StackRelationshipButton({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+    this.outline,
+    this.fill,
+    this.count,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+  final IconData? outline;
+  final IconData? fill;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final duration = AppMotion.durationOf(context, AppMotion.base);
+    final ink = onPressed == null ? colors.textMuted : colors.text;
+    final active = colors.accentOn(colors.surface, minimum: 3);
+    return Semantics(
+      selected: selected,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: label,
+          child: TextButton(
+            onPressed: onPressed,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 3,
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: selected ? 1 : 0),
+                    duration: duration,
+                    curve: AppMotion.emphasized,
+                    builder: (context, value, _) {
+                      final moving = math.sin(math.pi * value);
+                      final color = Color.lerp(ink, active, value)!;
+                      final icon = outline == null
+                          ? CustomPaint(
+                              key: const ValueKey('stack-vote-arrow'),
+                              painter: _StackVoteArrow(ink, active, value),
+                              size: const Size.square(24),
+                            )
+                          : Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Icon(outline, size: 24, color: color),
+                                Icon(
+                                  fill,
+                                  size: 24,
+                                  color: active.withValues(alpha: value),
+                                ),
+                              ],
+                            );
+                      return Transform.rotate(
+                        angle: outline == Icons.notifications_none_rounded
+                            ? moving * math.sin(value * 6 * math.pi) * .20
+                            : 0,
+                        child: Transform.scale(
+                          scale: 1 + moving * .09,
+                          child: icon,
+                        ),
+                      );
+                    },
+                  ),
+                  if (count != null)
+                    AnimatedSwitcher(
+                      duration: duration,
+                      child: Text(
+                        '$count',
+                        key: ValueKey(count),
+                        style: TextStyle(color: ink),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StackVoteArrow extends CustomPainter {
+  const _StackVoteArrow(this.outline, this.fill, this.progress);
+
+  final Color outline;
+  final Color fill;
+  final double progress;
+
+  static final _arrow = Path()
+    ..moveTo(12, 3)
+    ..lineTo(21, 12)
+    ..lineTo(16, 12)
+    ..lineTo(16, 21)
+    ..lineTo(8, 21)
+    ..lineTo(8, 12)
+    ..lineTo(3, 12)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(_arrow, Paint()..color = fill.withValues(alpha: progress));
+    canvas.drawPath(
+      _arrow,
+      Paint()
+        ..color = Color.lerp(outline, fill, progress)!
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2.3,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StackVoteArrow oldDelegate) =>
+      progress != oldDelegate.progress ||
+      fill != oldDelegate.fill ||
+      outline != oldDelegate.outline;
 }

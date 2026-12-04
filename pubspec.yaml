@@ -66,6 +66,7 @@ flutter_native_splash:
 flutter:
   assets:
     - .env
+    - assets/icons/
     - assets/lang/
     - assets/fonts/licenses/
     - assets/branding/eirenyu/runtime/

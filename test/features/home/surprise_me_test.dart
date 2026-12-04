@@ -28,6 +28,9 @@ import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart'
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// The platform interface is needed to simulate storage failures.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../../support/library_identity.dart';
 import '../../support/review_capture.dart';
@@ -180,7 +183,24 @@ http.Response _recommendations(
   'profile_stale': false,
 });
 
+class _RecentStore extends InMemorySharedPreferencesStore {
+  _RecentStore(super.data) : super.withData();
+
+  Future<bool> Function()? intercept;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key.startsWith('flutter.surprise.recent.') && intercept != null) {
+      final operation = intercept!;
+      intercept = null;
+      if (!await operation()) return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 void main() {
+  var currentCandidate = 1;
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
   late _Library library;
@@ -306,7 +326,7 @@ void main() {
         'malformed' ||
         'unresolved' ||
         'invalid continuation' => SurpriseStatus.failed,
-        'budget' => SurpriseStatus.unavailable,
+        'budget' => SurpriseStatus.exhausted,
         'empty' => SurpriseStatus.exhausted,
         _ => SurpriseStatus.ready,
       };
@@ -341,6 +361,10 @@ void main() {
         (11, '4'),
         (14, '4'),
       ]) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(
+          'surprise.recent.account.${testLibraryLease.owner.id}',
+        );
         final random = _TicketRandom(ticket);
         final picker = SurprisePickController(
           home: home,
@@ -442,7 +466,7 @@ void main() {
       expect(requests.last.queryParametersAll['exclude_ids'], isNull);
       auth.bind(testLibraryLease);
       await picker.roll();
-      expect(requests.last.queryParametersAll['exclude_ids'], ['2']);
+      expect(requests.last.queryParametersAll['exclude_ids'], ['3', '2']);
     },
   );
 
@@ -478,10 +502,11 @@ void main() {
       var fail = false;
       var publicReads = 0;
       final home = serviceWith((req) {
-        if (req.url.path.endsWith('/hidden-gems')) {
+        if (req.url.queryParameters['sort_by'] == 'random') {
           publicReads++;
           return _response({
             'status': 200,
+            'pagination': {'page': 1, 'limit': 24, 'next': null},
             'data': [_catalogue('10')],
           });
         }
@@ -508,6 +533,324 @@ void main() {
       await picker.roll();
       expect(picker.status, SurpriseStatus.failed);
       expect(publicReads, 3);
+    },
+  );
+
+  test(
+    'guest cooldown persists across recreated controllers and mixed formats',
+    () async {
+      final home = serviceWith((request) {
+        expect(request.url.queryParameters['sort_by'], 'random');
+        final id = currentCandidate;
+        return _response({
+          'status': 200,
+          'pagination': {'page': 1, 'limit': 24, 'next': null},
+          'data': [_catalogue('$id')],
+        });
+      });
+      SurprisePickController start() => SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        random: Random(12),
+      );
+      var picker = start();
+      currentCandidate = 1;
+      await picker.roll();
+      expect(picker.pick?.series.id, '1');
+      picker.dispose();
+      picker = start();
+      addTearDown(picker.dispose);
+      picker.setFilters(format: 'manga', includeAdult: false);
+      for (var id = 2; id <= 11; id++) {
+        currentCandidate = 1;
+        await picker.roll();
+        expect(picker.status, SurpriseStatus.exhausted);
+        currentCandidate = id;
+        await picker.roll();
+        expect(picker.pick?.series.id, '$id');
+      }
+      picker.setFilters(format: null, includeAdult: false);
+      currentCandidate = 1;
+      await picker.roll();
+      expect(picker.pick?.series.id, '1');
+    },
+  );
+
+  test('eight specific successes and Any retains the longer history', () async {
+    final home = serviceWith(
+      (request) => _response({
+        'status': 200,
+        'pagination': {'page': 1, 'limit': 24, 'next': null},
+        'data': [_catalogue('$currentCandidate')],
+      }),
+    );
+    final picker = SurprisePickController(
+      home: home,
+      auth: auth,
+      library: library,
+      history: SurpriseHistory(),
+    );
+    addTearDown(picker.dispose);
+    picker.setFilters(format: 'manga', includeAdult: false);
+    currentCandidate = 1;
+    await picker.roll();
+    for (var id = 2; id <= 9; id++) {
+      currentCandidate = 1;
+      await picker.roll();
+      expect(picker.status, SurpriseStatus.exhausted);
+      currentCandidate = id;
+      await picker.roll();
+    }
+    currentCandidate = 1;
+    picker.setFilters(format: null, includeAdult: false);
+    await picker.roll();
+    expect(picker.status, SurpriseStatus.exhausted);
+    picker.setFilters(format: 'manga', includeAdult: false);
+    await picker.roll();
+    expect(picker.pick?.series.id, '1');
+  });
+
+  test(
+    'same account refresh and sheet recreation retain the last reveal',
+    () async {
+      auth.bind(testLibraryLease);
+      final home = serviceWith((_) => _recommendations([1]));
+      SurprisePickController start() => SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+      );
+      final first = start();
+      await first.roll();
+      expect(first.pick?.series.id, '1');
+      first.dispose();
+      auth.bind(testLibraryLease);
+      final second = start();
+      addTearDown(second.dispose);
+      await second.roll();
+      expect(second.status, SurpriseStatus.exhausted);
+      auth.bind(other);
+      await second.roll();
+      expect(second.pick?.series.id, '1');
+    },
+  );
+
+  test(
+    'a cancelled roll holds the account reservation and leaves no history',
+    () async {
+      final held = Completer<http.Response>();
+      final started = Completer<void>();
+      var reads = 0;
+      http.Response page() => _response({
+        'status': 200,
+        'pagination': {'page': 1, 'limit': 24, 'next': null},
+        'data': [_catalogue('1')],
+      });
+      final home = serviceWith((_) {
+        if (reads++ == 0) {
+          started.complete();
+          return held.future;
+        }
+        return page();
+      });
+      var active = true;
+      final first = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        routeActive: () => active,
+      );
+      final second = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+      );
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final roll = first.roll();
+      await started.future;
+      await second.roll();
+      expect(reads, 1);
+      expect(second.pick, isNull);
+      active = false;
+      held.complete(page());
+      await roll;
+      expect(first.pick, isNull);
+      await second.roll();
+      expect(reads, 2);
+      expect(second.pick?.series.id, '1');
+    },
+  );
+
+  for (final throws in [false, true]) {
+    test(
+      'history storage failure blocks reveal and preserves cooldown (throws: $throws)',
+      () async {
+        final original = SharedPreferencesStorePlatform.instance;
+        final store = _RecentStore(await original.getAll());
+        SharedPreferencesStorePlatform.instance = store;
+        addTearDown(() => SharedPreferencesStorePlatform.instance = original);
+        var id = 1;
+        final home = serviceWith(
+          (_) => _response({
+            'status': 200,
+            'pagination': {'page': 1, 'limit': 24, 'next': null},
+            'data': [_catalogue('$id')],
+          }),
+        );
+        SurprisePickController create() {
+          final picker = SurprisePickController(
+            home: home,
+            auth: auth,
+            library: library,
+            history: SurpriseHistory(),
+          );
+          addTearDown(picker.dispose);
+          return picker;
+        }
+
+        final first = create();
+        await first.roll();
+        expect(first.pick?.series.id, '1');
+        id = 2;
+        store.intercept = () async {
+          if (throws) throw StateError('fixture storage failure');
+          return false;
+        };
+        await first.roll();
+        expect(first.status, SurpriseStatus.historyUnavailable);
+        expect(first.pick, isNull);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        final second = create();
+        id = 1;
+        await second.roll();
+        expect(second.status, SurpriseStatus.exhausted);
+        id = 2;
+        await second.roll();
+        expect(second.pick?.series.id, '2');
+      },
+    );
+  }
+
+  for (final replaceAccount in [false, true]) {
+    test(
+      'held history write cannot publish after invalidation (account: $replaceAccount)',
+      () async {
+        final original = SharedPreferencesStorePlatform.instance;
+        final store = _RecentStore(await original.getAll());
+        SharedPreferencesStorePlatform.instance = store;
+        addTearDown(() => SharedPreferencesStorePlatform.instance = original);
+        auth.bind(testLibraryLease);
+        final home = serviceWith((_) => _recommendations([1]));
+        var active = true;
+        final first = SurprisePickController(
+          home: home,
+          auth: auth,
+          library: library,
+          history: SurpriseHistory(),
+          routeActive: () => active,
+        );
+        addTearDown(first.dispose);
+        final writing = Completer<void>();
+        final held = Completer<bool>();
+        store.intercept = () {
+          writing.complete();
+          return held.future;
+        };
+        final roll = first.roll();
+        await writing.future;
+        expect(first.status, SurpriseStatus.pending);
+        expect(first.pick, isNull);
+        if (replaceAccount) {
+          auth.bind(other);
+        } else {
+          active = false;
+        }
+        held.complete(true);
+        await roll;
+        expect(first.pick, isNull);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        auth.bind(testLibraryLease);
+        final replacement = SurprisePickController(
+          home: home,
+          auth: auth,
+          library: library,
+          history: SurpriseHistory(),
+        );
+        addTearDown(replacement.dispose);
+        await replacement.roll();
+        expect(replacement.pick?.series.id, '1');
+      },
+    );
+  }
+
+  testWidgets(
+    'adult inclusion confirms eligibility and invalidates the result',
+    (tester) async {
+      await tester.runAsync(
+        () => SettingsManager().setContentPreferences(['safe']),
+      );
+      final ratings = <List<String>>[];
+      final home = serviceWith((request) {
+        ratings.add(request.url.queryParametersAll['content_rating']!);
+        final adult = ratings.last.contains('erotica');
+        return _response({
+          'status': 200,
+          'pagination': {'page': 1, 'limit': 24, 'next': null},
+          'data': [
+            {
+              ..._catalogue(adult ? '2' : '1'),
+              'content_rating': adult ? 'erotica' : 'safe',
+            },
+          ],
+        });
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SurpriseMeViewport(service: home, child: const SizedBox()),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-surprise-me')));
+      await tester.pumpAndSettle();
+      expect(find.text('Title 1'), findsOneWidget);
+      expect(ratings.single, ['safe']);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      final decline = LocalizationService().translate(
+        'content_restricted_decline',
+      );
+      final enable = LocalizationService().translate(
+        'content_restricted_enable',
+      );
+      await tester.tap(find.widgetWithText(TextButton, decline));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, enable));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(find.text('Title 1'), findsNothing);
+      await tester.tap(
+        find.text(LocalizationService().translate('surprise_roll_again')),
+      );
+      await tester.pumpAndSettle();
+      expect(ratings.last, containsAll(['safe', 'erotica', 'pornographic']));
+      expect(find.text('Title 2'), findsOneWidget);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(find.text('Title 2'), findsNothing);
+      expect(SettingsManager().contentPreferences, contains('erotica'));
     },
   );
 
@@ -550,15 +893,20 @@ void main() {
     expect(tester.getSize(dice), const Size.square(60));
     expect(tester.getBottomRight(dice), const Offset(378, 832));
     expect(find.byTooltip('Surprise me'), findsOneWidget);
-    await captureReviewWidget(tester, 'surprise-launcher-fixture');
+    expect(
+      find.byKey(const ValueKey('surprise-stationary-dice')),
+      findsOneWidget,
+    );
+    await captureReviewWidget(tester, 's71-surprise-stationary');
     await tester.tap(dice);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 360));
     expect(find.byKey(const ValueKey('surprise-rounded-dice')), findsOneWidget);
-    await captureReviewWidget(tester, 'surprise-roll-360ms');
+    expect(find.text('Include 18+'), findsOneWidget);
+    await captureReviewWidget(tester, 's71-surprise-roll-360ms');
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.byKey(const ValueKey('surprise-rounded-dice')), findsOneWidget);
-    await captureReviewWidget(tester, 'surprise-roll-540ms');
+    await captureReviewWidget(tester, 's71-surprise-roll-540ms');
     pending.complete(_recommendations([2]));
     await tester.pumpAndSettle();
     expect(find.text('Title 2'), findsOneWidget);

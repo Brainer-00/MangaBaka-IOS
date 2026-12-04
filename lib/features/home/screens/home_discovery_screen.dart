@@ -101,7 +101,38 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
   SearchFilters _filters = SearchFilters();
   late String _type;
   late int _days;
-  String _sort = 'published_start_date_desc';
+  static const _defaultReleaseSort = 'published_start_date_desc';
+  String _sort = _defaultReleaseSort;
+
+  bool get _hasFilters => switch (_kind) {
+    HomeDiscovery.rising => widget.home.risingWindow != 7,
+    HomeDiscovery.topIn =>
+      !_filters
+          .copyWithSortBy(
+            _filters.sortBy == 'score_desc' ? null : _filters.sortBy,
+          )
+          .isEmpty,
+    _ =>
+      _type.isNotEmpty ||
+          _days != _defaultDays ||
+          _sort != _defaultReleaseSort ||
+          !_filters.isEmpty,
+  };
+
+  int get _defaultDays => _kind == HomeDiscovery.trending ? 7 : 365;
+
+  void _clearFilters() {
+    if (_kind == HomeDiscovery.rising) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      widget.home.selectRising(7);
+      return;
+    }
+    _type = '';
+    _days = _defaultDays;
+    _sort = _defaultReleaseSort;
+    _apply(SearchFilters());
+  }
+
   late Map<String, String> _releaseDates;
   int _generation = 0;
   int _page = 1;
@@ -295,7 +326,11 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
             )
         else ...[
           QuickFilterMenu(
-            label: format.isEmpty ? _t('filter_format') : formats[format]!,
+            label: format.isEmpty
+                ? (formatActive
+                      ? _t('browse_custom_filter')
+                      : _t('filter_format'))
+                : formats[format]!,
             value: format,
             options: formats,
             active: formatActive,
@@ -325,7 +360,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                 ])
                   days: _period(days),
               },
-              active: _days != (_kind == HomeDiscovery.trending ? 7 : 365),
+              defaultValue: _defaultDays,
               onSelected: (days) {
                 if (days == _days) return;
                 _days = days;
@@ -453,11 +488,19 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                           ),
                         ],
                       ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ClearFiltersAction(
+                        active: _hasFilters,
+                        onPressed: _clearFilters,
+                      ),
+                    ),
                     if (_kind == HomeDiscovery.topIn && !_filters.isEmpty)
                       FilterChipsRow(
                         filters: _filters,
                         onFiltersChanged: _apply,
                         horizontal: true,
+                        showClear: false,
                       ),
                     Expanded(
                       child: rising

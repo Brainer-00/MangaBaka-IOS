@@ -433,6 +433,13 @@ void main() {
         final semantics = tester.ensureSemantics();
         await _size(tester, const Size(1024, 1140));
         final requests = <Uri>[];
+        final logoUrls = {
+          for (final id in [101, 103, 105, 106, 108, 111])
+            id: 'https://cdn.mangabaka.dev/stage71-fixture/logo-$id.webp',
+        };
+        await fixturePortraitArtwork(tester, logoUrls.values.toList(), [
+          null,
+        ], size: const Size.square(80));
         final service = PublisherDiscoveryService(
           client: MockClient((request) async {
             final uri = request.url;
@@ -522,7 +529,7 @@ void main() {
                   },
                 ],
                 'shares_with': [
-                  for (var i = 1; i <= 8; i++)
+                  for (var i = 1; i <= 13; i++)
                     {
                       'id': 100 + i,
                       'name': 'Related publisher $i',
@@ -535,14 +542,15 @@ void main() {
             if (uri.path.endsWith('/similar')) return response([]);
             if (uri.path.startsWith('/v2/publishers/')) {
               final id = int.parse(uri.pathSegments.last);
-              return response(
-                publisher(
+              return response({
+                ...publisher(
                   id,
                   name: id == 32
                       ? 'Aurora Press'
                       : 'Related publisher ${id - 100}',
                 ),
-              );
+                if (logoUrls[id] case final url?) 'logo': {'x150': url},
+              });
             }
             return response(
               [],
@@ -614,7 +622,7 @@ void main() {
         );
         await _capture(tester, 'publisher-info-$name');
 
-        final more = find.widgetWithText(TextButton, 'Show more');
+        final more = find.widgetWithText(TextButton, 'Show More');
         final info = find.byKey(const ValueKey(('publisher-info', 32)));
         final vertical = find
             .descendant(
@@ -637,12 +645,37 @@ void main() {
         final before = requests.length;
         await tester.tap(more);
         await tester.pumpAndSettle();
-        final less = find.widgetWithText(TextButton, 'Show less');
+        final less = find.widgetWithText(TextButton, 'Show Less');
         await tester.ensureVisible(less);
         await tester.pumpAndSettle();
         expect(find.text('Related publisher 8'), findsOneWidget);
-        expect(requests, hasLength(before));
-        await _capture(tester, 'publisher-relationships-$name-expanded');
+        expect(requests.skip(before).map((uri) => uri.path), [
+          '/v2/publishers/106',
+          '/v2/publishers/107',
+          '/v2/publishers/108',
+          '/v2/publishers/109',
+          '/v2/publishers/110',
+        ]);
+        final hydrated = find.widgetWithText(ListTile, 'Related publisher 8');
+        expect(
+          tester
+              .widgetList<RawImage>(
+                find.descendant(of: hydrated, matching: find.byType(RawImage)),
+              )
+              .any((image) => image.image != null),
+          isTrue,
+        );
+        await _capture(tester, 's71-publisher-relationships-$name-expanded');
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(find.text('Related publisher 13'), findsOneWidget);
+        expect(requests.skip(before + 5).map((uri) => uri.path), [
+          '/v2/publishers/111',
+          '/v2/publishers/112',
+          '/v2/publishers/113',
+        ]);
+        await tester.ensureVisible(less);
+        await tester.pumpAndSettle();
         await tester.tap(less);
         await tester.pumpAndSettle();
         expect(find.text('Related publisher 8'), findsNothing);

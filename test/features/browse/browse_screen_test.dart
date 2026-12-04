@@ -30,6 +30,7 @@ import 'package:mangabaka_app/features/publisher/services/publisher_search_servi
 import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
+import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import '../../support/review_capture.dart';
 import '../../support/library_identity.dart';
 
@@ -55,7 +56,9 @@ class MockSeriesSearchService extends Fake implements SeriesSearchService {
       (index) => Series.fromJson({
         'id': index + 1,
         'state': 'active',
-        'title': 'Fixture title ${index + 1}',
+        'title': query.isEmpty
+            ? 'Fixture title ${index + 1}'
+            : '$query match ${index + 1}',
         'type': 'manga',
         'content_rating': allowedRatings.first,
         'cover': {'x250': 'assets/series_222_cover.jpg'},
@@ -429,7 +432,7 @@ void main() {
   );
 
   testWidgets(
-    'Browse starts with one visible search field and a queryless catalogue',
+    'Browse starts with contextual search hidden and a queryless catalogue',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -438,6 +441,20 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(find.byType(BrowseShortcuts), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byType(MBSearchBar), findsNothing);
+      final launcher = find.byType(FloatingSearchAction);
+      expect(launcher.hitTestable(), findsOneWidget);
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/series_222_cover.jpg'),
+          tester.element(find.byType(BrowseScreen)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await captureReviewWidget(tester, 's71-browse-hidden-search');
+      await tester.tap(launcher);
+      await tester.pumpAndSettle();
       expect(find.byType(MBSearchBar), findsOneWidget);
       expect(
         tester.widget<MBSearchBar>(find.byType(MBSearchBar)).showFilterButton,
@@ -457,10 +474,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await captureReviewWidget(tester, 'stage7-browse-default');
+      await captureReviewWidget(tester, 's71-browse-revealed-search');
       await tester.pumpWidget(createWidgetUnderTest(dark: false));
       await tester.pumpAndSettle();
-      await captureReviewWidget(tester, 'stage7-browse-light');
+      await captureReviewWidget(tester, 's71-browse-light-search');
     },
   );
 
@@ -471,16 +488,27 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byType(FloatingSearchAction));
+    await tester.pumpAndSettle();
     final searchField = find.byType(TextField);
+    expect(tester.widget<TextField>(searchField).focusNode?.hasFocus, isTrue);
     await tester.enterText(searchField, 'One Piece');
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
 
     expect(find.text('One Piece'), findsOneWidget);
     expect(search.calls.last.$1, 'One Piece');
-    expect(search.calls.last.$3, 'popularity_asc');
+    expect(search.calls.last.$3, 'relevance_desc');
+    expect(
+      tester.widget<MBSearchBar>(find.byType(MBSearchBar)).suggestionsAllowed,
+      isFalse,
+    );
+    expect(find.byType(EntryListItem), findsWidgets);
+    expect(find.text('One Piece match 1'), findsOneWidget);
+    await captureReviewWidget(tester, 's71-browse-relevance');
     await tester.tap(find.text('Mix'));
     await tester.pumpAndSettle();
     expect(find.byType(MixScreen), findsOneWidget);
+    expect(find.byType(FloatingSearchAction).hitTestable(), findsNothing);
     await tester.tap(find.text('Search'));
     await tester.pumpAndSettle();
     expect(find.text('One Piece'), findsOneWidget);
@@ -512,6 +540,38 @@ void main() {
       await tester.tap(find.text('30 days'));
       await tester.pumpAndSettle();
       expect(search.calls.last.$3, 'trending_30d');
+      expect(find.text('Clear filters'), findsOneWidget);
+      await captureReviewWidget(tester, 's71-browse-active-clear');
+    },
+  );
+
+  test(
+    'text relevance and filter reset keep independent catalogue ordering',
+    () async {
+      final controller = BrowseController(catalogue: true);
+      addTearDown(controller.dispose);
+      controller.setCatalogueActive(true);
+      await controller.searchSeries();
+      controller.setChart('score_desc');
+      await controller.searchSeries();
+      controller.updateSearchQuery('Monster');
+      await controller.searchSeries();
+      expect(search.calls.last.$3, 'relevance_desc');
+      controller.setChart('trending_30d');
+      await controller.searchSeries();
+      expect(search.calls.last.$3, 'trending_30d');
+      controller.updateFilters(SearchFilters(type: ['manga']));
+      await controller.searchSeries();
+      final before = search.calls.length;
+      controller.clearFilters();
+      await controller.searchSeries();
+      expect(search.calls.length, before + 1);
+      expect(search.calls.last.$1, 'Monster');
+      expect(search.calls.last.$2.isEmpty, isTrue);
+      expect(search.calls.last.$3, 'relevance_desc');
+      controller.updateSearchQuery('');
+      await controller.searchSeries();
+      expect(search.calls.last.$3, 'score_desc');
     },
   );
 

@@ -19,6 +19,7 @@ import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/theme/theme_presets.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
 import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
 import 'package:mangabaka_app/core/widgets/eirenyu_startup.dart';
@@ -499,19 +500,23 @@ void main() {
       await expectPaintedMark(EirenYuPalette.horizonBlue);
 
       final nav = find.byType(landscape ? MainTopNavBar : MbBottomNav);
-      Future<void> selectTab(IconData icon) async {
-        final tab = find.descendant(of: nav, matching: find.byIcon(icon));
+      Future<void> selectTab(Finder destination) async {
+        final tab = find.descendant(of: nav, matching: destination);
         await tester.ensureVisible(tab);
         await tester.pumpAndSettle();
         await tester.tap(tab);
         await tester.pumpAndSettle();
       }
 
-      await selectTab(Icons.search_outlined);
+      await selectTab(
+        landscape
+            ? find.byIcon(Icons.search_outlined)
+            : find.byType(MbBrowseIcon),
+      );
       expect(home.hitTestable(), findsNothing);
       await settings.setMatchLogoToAccent(true);
       await tester.pumpAndSettle();
-      await selectTab(MbIcons.house);
+      await selectTab(find.byIcon(MbIcons.house));
       expect(home.hitTestable(), findsOneWidget);
       expectBrand(nord, dialogOpen: false);
       await expectPaintedMark(nord);
@@ -767,10 +772,7 @@ void main() {
     await tester.pump();
     final bottomNav = find.byType(MbBottomNav);
     await tester.tap(
-      find.descendant(
-        of: bottomNav,
-        matching: find.byIcon(Icons.search_outlined),
-      ),
+      find.descendant(of: bottomNav, matching: find.byType(MbBrowseIcon)),
     );
     await tester.pump();
     expect(tester.widget<MbBottomNav>(bottomNav).selectedIndex, 2);

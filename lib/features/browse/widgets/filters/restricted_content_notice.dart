@@ -47,7 +47,14 @@ class ContentRatingQuickMenu extends StatelessWidget {
           : options[rating] ?? _text('browse_custom_filter'),
       options: options,
       value: rating,
-      active: rating != '',
+      defaultValue: '',
+      icons: const {
+        '': Icons.shield_outlined,
+        'safe': Icons.verified_user_outlined,
+        'suggestive': Icons.shield_outlined,
+        'erotica': Icons.visibility_outlined,
+        'pornographic': Icons.warning_amber_rounded,
+      },
       onSelected: (value) => onSelected(
         filters.copyWith(
           contentRating: [if (value.isNotEmpty) value],

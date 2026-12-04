@@ -1,6 +1,7 @@
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
@@ -12,12 +13,14 @@ class FilterChipsRow extends StatelessWidget {
   final SearchFilters filters;
   final ValueChanged<SearchFilters> onFiltersChanged;
   final bool horizontal;
+  final bool showClear;
 
   const FilterChipsRow({
     super.key,
     required this.filters,
     required this.onFiltersChanged,
     this.horizontal = false,
+    this.showClear = true,
   });
 
   @override
@@ -28,16 +31,6 @@ class FilterChipsRow extends StatelessWidget {
         final l10n = LocalizationService();
         final metadata = getIt<MetadataService>();
         final chips = <Widget>[];
-        final resetBackground = Color.alphaBlend(
-          context.colors.error.withValues(alpha: 0.1),
-          context.colors.background,
-        );
-        final resetForeground = MbPalette.ensureContrast(
-          context.colors.error,
-          resetBackground,
-          minimum: 4.5,
-        );
-
         // Sort By
         if (filters.sortBy != null && filters.sortBy!.isNotEmpty) {
           final label = _getSortLabel(filters.sortBy!, l10n);
@@ -292,34 +285,14 @@ class FilterChipsRow extends StatelessWidget {
 
         if (chips.isEmpty) return const SizedBox.shrink();
 
-        chips.add(
-          GestureDetector(
-            onTap: () => onFiltersChanged(SearchFilters()),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: resetBackground,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.refresh_rounded, size: 16, color: resetForeground),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.translate('reset').toUpperCase(),
-                    style: AppTypography.sans(
-                      color: resetForeground,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ],
-              ),
+        if (showClear) {
+          chips.add(
+            ClearFiltersAction(
+              active: true,
+              onPressed: () => onFiltersChanged(SearchFilters()),
             ),
-          ),
-        );
+          );
+        }
         final content = Wrap(
           spacing: 8,
           runSpacing: 8,

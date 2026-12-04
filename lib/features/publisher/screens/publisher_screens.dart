@@ -502,6 +502,21 @@ class _PublisherDirectoryState extends State<PublisherDirectory> {
                       ),
                     ],
                   ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ClearFiltersAction(
+                      active:
+                          _language.isNotEmpty || _sort != PublisherSort.most,
+                      onPressed: () {
+                        _sort = PublisherSort.most;
+                        if (_language.isNotEmpty) {
+                          _selectLanguage('');
+                        } else {
+                          _restart();
+                        }
+                      },
+                    ),
+                  ),
                   if (_results.total case final total?)
                     Text(
                       total == 1

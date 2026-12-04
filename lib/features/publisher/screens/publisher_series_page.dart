@@ -103,7 +103,9 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
       '': _t('any'),
       for (final type in filterSeriesTypes) type: _t('type_$type'),
     };
-    final format = _filters.type.firstOrNull ?? '';
+    final format = _filters.typeNot.isNotEmpty || _filters.type.length > 1
+        ? null
+        : _filters.type.firstOrNull ?? '';
     final sorts = _shelf == PublisherShelf.trending
         ? {'trending_7d': '7 days', 'trending_30d': '30 days'}
         : {
@@ -122,20 +124,31 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
       pills: [
         if (!_shelf.finite)
           QuickFilterMenu(
-            label: format.isEmpty ? _t('filter_format') : formats[format]!,
+            label: format == null
+                ? _t('browse_custom_filter')
+                : format.isEmpty
+                ? _t('filter_format')
+                : formats[format]!,
+
             value: format,
             options: formats,
-            active: format.isNotEmpty,
-            onSelected: (value) =>
-                _apply(_filters.copyWith(type: value.isEmpty ? [] : [value])),
+            defaultValue: '',
+            onSelected: (value) => _apply(
+              _filters.copyWith(
+                type: value.isEmpty ? [] : [value],
+                typeNot: [],
+              ),
+            ),
           ),
         if (!_shelf.finite)
           QuickFilterMenu(
             label: sorts[sort]!,
             value: sort,
             options: sorts,
-            active: sort != _shelf.ranking,
-            onSelected: (value) => _apply(_filters.copyWithSortBy(value)),
+            defaultValue: _shelf.ranking,
+            onSelected: (value) => _apply(
+              _filters.copyWithSortBy(value == _shelf.ranking ? null : value),
+            ),
           ),
         ContentRatingQuickMenu(filters: _filters, onSelected: _apply),
         if (!_shelf.finite)
@@ -173,6 +186,13 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _controls(),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ClearFiltersAction(
+                      active: !_filters.isEmpty,
+                      onPressed: () => _apply(SearchFilters()),
+                    ),
+                  ),
                   RestrictedContentNotice(filters: _filters),
                   if (_results.failed) _PublisherFailure(onRetry: _fetch),
                   Expanded(

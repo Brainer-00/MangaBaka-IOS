@@ -55,8 +55,26 @@ class BrowseController extends ChangeNotifier {
   bool _countUncertain = false;
   Future<void>? _initialRequest;
   Timer? _debounce;
-  String _chart = 'popularity_asc';
-  String get chart => _chart;
+  static const defaultChart = 'popularity_asc';
+  static const relevance = 'relevance_desc';
+  String _catalogueChart = defaultChart;
+  String _queryChart = relevance;
+  bool get hasQuery => _currentSearchQuery.isNotEmpty;
+  String get defaultContextChart => hasQuery ? relevance : defaultChart;
+  String get chart => hasQuery ? _queryChart : _catalogueChart;
+  bool get hasResettableFilters =>
+      !_currentFilters.isEmpty || chart != defaultContextChart;
+
+  void clearFilters() {
+    if (!hasResettableFilters) return;
+    if (hasQuery) {
+      _queryChart = relevance;
+    } else {
+      _catalogueChart = defaultChart;
+    }
+    updateFilters(SearchFilters());
+  }
+
   bool get excludeRequested => _excludeRequested;
   bool get canExclude => _verifiedExclusionId != null;
   bool get exclusionUnavailable => _excludeRequested && !canExclude;
@@ -90,14 +108,19 @@ class BrowseController extends ChangeNotifier {
   }
 
   void setCatalogueActive(bool active) {
+    if (active == _active) return;
     _active = active;
     if (!active) _debounce?.cancel();
     if (active && _needsLoad) unawaited(searchSeries());
   }
 
   void setChart(String chart) {
-    if (_chart == chart) return;
-    _chart = chart;
+    if (this.chart == chart || (!hasQuery && chart == relevance)) return;
+    if (hasQuery) {
+      _queryChart = chart;
+    } else {
+      _catalogueChart = chart;
+    }
     _restartCatalogue();
   }
 
@@ -268,6 +291,7 @@ class BrowseController extends ChangeNotifier {
     if (catalogue) {
       final query = text.trim();
       if (query == _currentSearchQuery) return;
+      if (query.isEmpty || !hasQuery) _queryChart = relevance;
       _currentSearchQuery = query;
       _restartCatalogue(debounce: query.isNotEmpty);
       return;
@@ -325,6 +349,7 @@ class BrowseController extends ChangeNotifier {
   /// in the app, where a leftover query would silently narrow the results.
   void _startFilteredSearch(SearchFilters filters) {
     searchController.clear();
+    _queryChart = relevance;
     _currentSearchQuery = '';
     _currentType = BrowseType.series;
     if (catalogue) {
@@ -424,7 +449,7 @@ class BrowseController extends ChangeNotifier {
       final result = await _gateway.fetchCatalogue(
         query: _currentSearchQuery,
         filters: _currentFilters,
-        sortBy: _chart,
+        sortBy: chart,
         page: page,
         allowedRatings: _allowedRatings,
         excludeUserId: _excludeId,

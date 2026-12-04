@@ -106,6 +106,46 @@ class HomeService {
     );
   }
 
+  /// Public catalogue fallback. Keep the same seed for continuation pages.
+  Future<({List<Series> items, int? nextPage})> fetchRandomPicks({
+    required int page,
+    required double seed,
+    required String? format,
+    required Set<String> ratings,
+  }) {
+    const size = 24;
+    return _api
+        .withContext('home:surprise-random')
+        .getJson(
+          ApiClient.uri('$_v2Base/series/search', {
+            'sort_by': 'random',
+            'random_seed': seed,
+            'type': ?format,
+            'content_rating': ratings,
+            'page': page,
+            'limit': size,
+          }),
+          operation: 'fetch random catalogue picks',
+          parse: (json) {
+            final pagination = json['pagination'];
+            if (pagination is! Map ||
+                pagination['page'] != page ||
+                pagination['limit'] != size ||
+                !pagination.containsKey('next')) {
+              throw const FormatException('Invalid random catalogue page');
+            }
+            final items = _parseCatalogueRows(json);
+            if (items.length > size) {
+              throw const FormatException('Oversized random catalogue page');
+            }
+            return (
+              items: items,
+              nextPage: pagination['next'] == null ? null : page + 1,
+            );
+          },
+        );
+  }
+
   /// Series gaining popularity the fastest. [windowDays] is 7 or 30; [type] is
   /// one of manga|manhwa|manhua|novel, or null for every type.
   ///

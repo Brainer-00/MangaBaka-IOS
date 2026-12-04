@@ -7,10 +7,13 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 /// Visibility and focus for an inline field paired with the floating action.
 /// The only query value is the text field's controller.
 class FloatingSearchController extends ChangeNotifier {
-  FloatingSearchController({TextEditingController? query})
-    : query = query ?? TextEditingController();
+  FloatingSearchController({
+    TextEditingController? query,
+    this.ownsQuery = true,
+  }) : query = query ?? TextEditingController();
 
   final TextEditingController query;
+  final bool ownsQuery;
   final focus = FocusNode();
   bool _visible = false;
   int _focusRequest = 0;
@@ -73,7 +76,7 @@ class FloatingSearchController extends ChangeNotifier {
   @override
   void dispose() {
     _visible = false;
-    query.dispose();
+    if (ownsQuery) query.dispose();
     focus.dispose();
     super.dispose();
   }

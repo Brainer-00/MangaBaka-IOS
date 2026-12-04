@@ -483,6 +483,16 @@ class _PublicStackDirectoryState extends State<PublicStackDirectory> {
                 ),
               ],
             ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ClearFiltersAction(
+                active: _sort != PublicStackSort.newest,
+                onPressed: () {
+                  _sort = PublicStackSort.newest;
+                  _restart();
+                },
+              ),
+            ),
             if (_total case final total?)
               Text(
                 _count('stack_public_total', total),
