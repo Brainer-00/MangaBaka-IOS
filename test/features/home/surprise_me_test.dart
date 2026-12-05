@@ -178,7 +178,7 @@ http.Response _recommendations(
         },
       },
   ],
-  'pagination': {'count': ids.length, 'page': page, 'limit': 16, 'next': next},
+  'pagination': {'count': ids.length, 'page': page, 'limit': 24, 'next': next},
   'cold_start': cold,
   'profile_stale': false,
 });
@@ -236,6 +236,7 @@ void main() {
   HomeService serviceWith(
     FutureOr<http.Response> Function(http.Request) request, {
     http.Response? Function(List<String>)? batchOverride,
+    bool publicCatalogue = false,
   }) {
     final home = HomeService(
       auth: auth,
@@ -244,6 +245,15 @@ void main() {
           final ids = req.url.queryParametersAll['id']!;
           return batchOverride?.call(ids) ??
               _response({'status': 200, 'data': ids.map(_catalogue).toList()});
+        }
+        if (auth.isLoggedIn &&
+            !publicCatalogue &&
+            req.url.queryParameters['sort_by'] == 'random') {
+          return _response({
+            'status': 200,
+            'pagination': {'page': 1, 'limit': 24, 'next': null},
+            'data': [],
+          });
         }
         return request(req);
       }),
@@ -319,6 +329,7 @@ void main() {
         library: library,
         history: SurpriseHistory(),
         random: Random(2),
+        explorationChance: 0,
       );
       addTearDown(picker.dispose);
       await picker.roll();
@@ -348,6 +359,126 @@ void main() {
   }
 
   test(
+    'authenticated exploration traverses real pages with one seed',
+    () async {
+      auth.bind(testLibraryLease);
+      await SettingsManager().setContentPreferences([
+        'safe',
+        'suggestive',
+        'erotica',
+        'pornographic',
+      ]);
+      final randomRequests = <Uri>[];
+      final home = serviceWith((request) {
+        randomRequests.add(request.url);
+        final page = int.parse(request.url.queryParameters['page']!);
+        return _response({
+          'status': 200,
+          'pagination': {
+            'page': page,
+            'limit': 24,
+            'next': page == 1 ? '?page=2' : null,
+          },
+          'data': [
+            if (page == 1) {..._catalogue('1'), 'content_rating': 'safe'},
+            if (page == 2)
+              {..._catalogue('2'), 'content_rating': 'pornographic'},
+          ],
+        });
+      }, publicCatalogue: true);
+      library.ownedIds.add('1');
+      final picker = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        explorationChance: 1,
+        random: Random(17),
+      );
+      addTearDown(picker.dispose);
+      picker.setFilters(format: null, includeAdult: true);
+      await picker.roll();
+      expect(picker.pick?.series.id, '2');
+      expect(picker.pick?.source, SurpriseSource.exploration);
+      expect(picker.pick?.reason, isNull);
+      expect(randomRequests.map((uri) => uri.queryParameters['page']), [
+        '1',
+        '2',
+      ]);
+      expect(
+        randomRequests.map((uri) => uri.queryParameters['random_seed']).toSet(),
+        hasLength(1),
+      );
+      expect(
+        randomRequests.first.queryParametersAll['content_rating'],
+        unorderedEquals(['safe', 'suggestive', 'erotica', 'pornographic']),
+      );
+    },
+  );
+
+  test('confirmed add and dismissal weight real traits per account', () async {
+    auth.bind(testLibraryLease);
+    var id = 1;
+    final home = serviceWith(
+      (_) => _recommendations([id]),
+      batchOverride: (ids) => _response({
+        'status': 200,
+        'data': [
+          for (final value in ids)
+            {
+              ..._catalogue(value),
+              'genres': ['Mystery'],
+            },
+        ],
+      }),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'surprise.feedback.${testLibraryLease.owner.id}';
+    SurprisePickController start(Random random) => SurprisePickController(
+      home: home,
+      auth: auth,
+      library: library,
+      history: SurpriseHistory(),
+      explorationChance: 0,
+      random: random,
+    );
+    final first = start(_TicketRandom(0));
+    addTearDown(first.dispose);
+    await first.roll();
+    expect(first.pick?.series.genres, ['Mystery']);
+    library.outcome = LibrarySaveOutcome.uncertain;
+    await first.quickAdd();
+    expect(prefs.getStringList(key), isNull);
+
+    id = 2;
+    await first.roll(dismiss: true);
+    expect(prefs.getStringList(key), ['1|-|genre%3Amystery']);
+    library.outcome = LibrarySaveOutcome.saved;
+    await first.quickAdd();
+    expect(prefs.getStringList(key), [
+      '2|+|genre%3Amystery',
+      '1|-|genre%3Amystery',
+    ]);
+
+    id = 3;
+    await first.roll();
+    await first.quickAdd();
+    id = 4;
+    final local = _TicketRandom(0);
+    final reopened = start(local);
+    addTearDown(reopened.dispose);
+    await reopened.roll();
+    expect(local.bounds, [224]);
+    auth.bind(other);
+    id = 5;
+    final replacement = _TicketRandom(0);
+    final otherPicker = start(replacement);
+    addTearDown(otherPicker.dispose);
+    await otherPicker.roll();
+    expect(replacement.bounds, [2]);
+  });
+
+  test(
     'ranked tickets favor the strongest eligible rows and keep the tail selectable',
     () async {
       auth.bind(testLibraryLease);
@@ -372,6 +503,7 @@ void main() {
           library: library,
           history: SurpriseHistory(),
           random: random,
+          explorationChance: 0,
         );
         await picker.roll();
         expect(random.bounds, [15]);
@@ -439,6 +571,7 @@ void main() {
         library: library,
         history: SurpriseHistory(),
         random: Random(2),
+        explorationChance: 0,
       );
       addTearDown(picker.dispose);
       await picker.roll();
@@ -513,12 +646,13 @@ void main() {
         return fail
             ? http.Response('{}', 403)
             : _recommendations([], cold: true);
-      });
+      }, publicCatalogue: true);
       final picker = SurprisePickController(
         home: home,
         auth: auth,
         library: library,
         history: SurpriseHistory(),
+        explorationChance: 0,
       );
       addTearDown(picker.dispose);
       await picker.roll();
@@ -547,7 +681,7 @@ void main() {
           'pagination': {'page': 1, 'limit': 24, 'next': null},
           'data': [_catalogue('$id')],
         });
-      });
+      }, publicCatalogue: true);
       SurprisePickController start() => SurprisePickController(
         home: home,
         auth: auth,

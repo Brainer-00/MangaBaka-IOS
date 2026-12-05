@@ -25,8 +25,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   Set<int> _verifiedLibraryIds = {};
   Map<int, LibraryEntry> _batchMembers = {};
   Timer? _coverageTimer;
-  Timer? _initialOverlayTimer;
+  static const _initialDeadline = Duration(seconds: 8);
   bool _initialOverlayPending = false;
+  bool _initialReady = false;
+  bool _initialFailed = false;
+  int _detailRequest = 0;
   Future<void>? _refreshInFlight;
   late int _observedRecovery;
   bool _recovering = false;
@@ -50,9 +53,12 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   bool _publicUnavailable = false;
   Timer? _relationshipNoticeTimer;
   String? _relationshipNotice;
+  ({StackAccess access, StackViewer original, StackAction action})?
+  _provisional;
+  bool _reservingRelationship = false;
   int _overlayGeneration = 0;
   bool _showPermission = false;
-  late StackAccess? _observedAccess = widget.access;
+  StackAccess? _observedAccess;
   int _observedDetailAccess = 0;
   String? _readError;
   String? _statusError;
@@ -134,12 +140,18 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   @override
   void initState() {
     super.initState();
+    _observedAccess = _controller.authorization;
     _observedDetailAccess = _controller.detailAccessVersion(_id);
     _observedLibraryWrite = _libraryWritable;
     _controller.addListener(_accessChanged);
     _observedRecovery = _controller.recoveries.value;
     _controller.recoveries.addListener(_recover);
-    _initialOverlayPending = _detail == null && _controller.canRead;
+    _initialReady =
+        _detail != null &&
+        !_stale &&
+        !_libraryReadable &&
+        (!_controller.canRead || _controller.viewer(_id) != null);
+    _initialOverlayPending = !_initialReady;
     _coverageRatings = _ratings().join(',');
     SettingsManager().addListener(_coverageRatingsChanged);
     _bindLibrary();
@@ -203,7 +215,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   void dispose() {
     _controller.removeListener(_accessChanged);
     _controller.recoveries.removeListener(_recover);
-    _initialOverlayTimer?.cancel();
     _relationshipNoticeTimer?.cancel();
     SettingsManager().removeListener(_coverageRatingsChanged);
     _coverageTimer?.cancel();
@@ -244,18 +255,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     }
   }
 
-  void _settleInitialOverlay(Future<void> overlays) {
-    if (!_initialOverlayPending) return;
-    void settle() {
-      if (!mounted || !_initialOverlayPending) return;
-      _initialOverlayTimer?.cancel();
-      setState(() => _initialOverlayPending = false);
-    }
-
-    _initialOverlayTimer ??= Timer(const Duration(milliseconds: 450), settle);
-    unawaited(overlays.whenComplete(settle));
-  }
-
   bool _noticeMatches(StackViewer? viewer) =>
       _relationshipNotice != null &&
       !_controller.uncertain(_id) &&
@@ -284,6 +283,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     final next = _controller.authorization;
     final nextDetail = _controller.detailAccessVersion(_id);
     final grantChanged = next != _observedAccess;
+    if (!_initialReady && (grantChanged || readChanged)) _restartInitialRead();
     if (!grantChanged && nextDetail == _observedDetailAccess) return;
     _priorSortOrder = const {};
     _observedAccess = next;
@@ -295,6 +295,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _showSpoilers = false;
     _invalidateCoverage();
     _search.close();
+    _provisional = null;
+    _reservingRelationship = false;
     if (grantChanged) {
       _readingAccess = null;
       _statusError = null;
@@ -304,7 +306,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _overlayGeneration++;
         _showPermission = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _publicDetail != null) {
+          if (mounted && _initialReady && _publicDetail != null) {
             unawaited(_refreshPublicOverlays(_publicDetail!));
           }
         });
@@ -317,6 +319,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         });
       }
     }
+  }
+
+  void _restartInitialRead() {
+    _detailRequest++;
+    _overlayGeneration++;
+    _refreshInFlight = null;
+    _publicReading = false;
+    _readingAccess = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refresh());
+    });
   }
 
   void _invalidateCoverage() {
@@ -336,7 +349,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     _coverageRatings = next;
     _priorSortOrder = const {};
     _invalidateCoverage();
-    if (_public && _publicDetail != null) {
+    if (_initialOverlayPending && _refreshInFlight != null) {
+      _restartInitialRead();
+    } else if (_public && _initialReady && _publicDetail != null) {
       unawaited(_refreshPublicOverlays(_publicDetail!));
     } else {
       _scheduleCoverage();
@@ -346,7 +361,12 @@ class _StackDetailPageState extends State<_StackDetailPage> {
   void _scheduleCoverage() {
     final detail = _detail;
     final access = _controller.authorization;
-    if (detail == null || access == null || !_libraryReadable) return;
+    if (!_initialReady ||
+        detail == null ||
+        access == null ||
+        !_libraryReadable) {
+      return;
+    }
     _coverageTimer?.cancel();
     _coverageTimer = Timer(const Duration(milliseconds: 350), () {
       if (mounted) unawaited(_refreshCoverage(access, detail));
@@ -404,6 +424,22 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     }
   }
 
+  Future<void> _initialCoverage(StackAccess access, StackDetail detail) async {
+    final request = _detailRequest;
+    await _refreshCoverage(access, detail);
+    if (!_initialReady &&
+        _initialOverlayPending &&
+        request == _detailRequest &&
+        mounted &&
+        _libraryReadable &&
+        _controller.liveAccess(access) &&
+        identical(_detail, detail) &&
+        !_coverageFailed &&
+        _eligible(detail).any((entry) => _status(entry.id) == null)) {
+      await _refreshCoverage(access, detail);
+    }
+  }
+
   void _publishCoverage(
     Set<int> ids,
     Map<int, LibraryEntry> members,
@@ -431,7 +467,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       return;
     }
     final generation = ++_overlayGeneration;
-    final coverage = _refreshCoverage(access, detail);
+    final coverage = _initialCoverage(access, detail);
     bool current() =>
         mounted &&
         generation == _overlayGeneration &&
@@ -452,7 +488,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     await coverage;
   }
 
-  Future<void> _refreshPublic() async {
+  Future<void> _refreshPublic(bool Function() current) async {
     if (_publicReading) return;
     setState(() {
       _publicReading = true;
@@ -460,8 +496,8 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       _statusError = null;
     });
     try {
-      final detail = await widget.reader!.detail(_id, active: () => mounted);
-      if (!mounted) return;
+      final detail = await widget.reader!.detail(_id, active: current);
+      if (!current()) return;
       setState(() {
         _publicDetail = detail;
         _publicStale = false;
@@ -473,10 +509,13 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       });
       _publicDetailChanges.value++;
       final overlays = _refreshPublicOverlays(detail);
-      _settleInitialOverlay(overlays);
-      unawaited(overlays);
+      if (_initialReady) {
+        unawaited(overlays);
+      } else {
+        await overlays;
+      }
     } catch (error) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         if (error is StackFailure && error.verifiedDetailDenial) {
           _publicDetail = null;
@@ -493,21 +532,68 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _publicDetailChanges.value++;
       }
     } finally {
-      if (mounted) setState(() => _publicReading = false);
+      if (current()) setState(() => _publicReading = false);
     }
   }
 
-  Future<void> _refresh() =>
-      _refreshInFlight ??= Future<void>.microtask(() async {
-        try {
-          if (mounted) await _refreshDetail();
-        } finally {
-          _refreshInFlight = null;
-        }
-      });
+  Future<void> _refresh() {
+    if (_refreshInFlight case final pending?) return pending;
+    final request = ++_detailRequest;
+    bool current() => mounted && request == _detailRequest;
+    late final Future<void> work;
+    work =
+        Future<void>.microtask(() async {
+          if (!current()) return;
+          final initial = !_initialReady;
+          if (initial) {
+            setState(() {
+              _initialOverlayPending = true;
+              _initialFailed = false;
+            });
+          }
+          try {
+            final read = _refreshDetail(current);
+            if (!initial) {
+              await read;
+              return;
+            }
+            await read.timeout(_initialDeadline);
+            if (!current()) return;
+            setState(() {
+              _initialOverlayPending = false;
+              final detail = _detail;
+              _initialReady =
+                  detail != null &&
+                  _readError == null &&
+                  _statusError == null &&
+                  !_coverageFailed &&
+                  (!_libraryReadable ||
+                      _eligible(
+                        detail,
+                      ).every((entry) => _status(entry.id) != null));
+              _initialFailed = !_initialReady;
+            });
+          } on TimeoutException {
+            if (!current()) return;
+            setState(() {
+              _detailRequest++;
+              _overlayGeneration++;
+              _initialOverlayPending = false;
+              _initialFailed = true;
+              _publicReading = false;
+              _readingAccess = null;
+              _publicViewerAccess = null;
+              _invalidateCoverage();
+            });
+          }
+        }).whenComplete(() {
+          if (identical(_refreshInFlight, work)) _refreshInFlight = null;
+        });
+    return _refreshInFlight = work;
+  }
 
-  Future<void> _refreshDetail() async {
-    if (_public) return _refreshPublic();
+  Future<void> _refreshDetail(bool Function() relevant) async {
+    if (_public) return _refreshPublic(relevant);
     final access = _controller.authorization;
     if (access == null ||
         access.lease != _owner ||
@@ -515,32 +601,35 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         _readingAccess == access) {
       return;
     }
-    bool current() => mounted && _controller.liveAccess(access);
+    bool current() => relevant() && _controller.liveAccess(access);
     setState(() {
       _readingAccess = access;
       _readError = null;
       _statusError = null;
       _invalidateCoverage();
     });
-    try {
-      final detail = await _controller.readDetail(access, _id, owned: _owned);
-      if (detail != null && current()) {
-        setState(() => _readingAccess = null);
-        Future<void> status() async {
-          try {
-            await _controller.refreshStatus(access, _id);
-          } catch (error) {
-            if (current()) setState(() => _statusError = _error(error));
-          }
-        }
-
-        final overlays = Future.wait<void>([
-          status(),
-          _refreshCoverage(access, detail),
-        ]);
-        _settleInitialOverlay(overlays);
-        await overlays;
+    Future<void> status() async {
+      try {
+        await _controller.refreshStatus(access, _id, active: current);
+      } catch (error) {
+        if (current()) setState(() => _statusError = _error(error));
       }
+    }
+
+    try {
+      Future<void> detailAndCoverage() async {
+        final detail = await _controller.readDetail(
+          access,
+          _id,
+          owned: _owned,
+          active: current,
+        );
+        if (detail != null && current()) {
+          await _initialCoverage(access, detail);
+        }
+      }
+
+      await Future.wait<void>([detailAndCoverage(), status()]);
     } catch (error) {
       if (current()) _readError = _error(error);
     } finally {
@@ -554,6 +643,14 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     StackViewer viewer,
     StackAction action,
   ) async {
+    if (_reservingRelationship) return;
+    final intent = (access: access, original: viewer, action: action);
+    final coupled = action == StackAction.unsave && viewer.followed;
+    setState(() {
+      _reservingRelationship = true;
+      _clearRelationshipNotice();
+      if (!coupled) _provisional = intent;
+    });
     final result = await _controller.changeRelationship(
       access,
       stack,
@@ -562,7 +659,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       available: _public ? () => mounted && _publicActionsAvailable : null,
       confirmCoupledRemoval: () async {
         if (!mounted) return false;
-        return _confirm(
+        final approved = await _confirm(
           context,
           _controller,
           access,
@@ -570,9 +667,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           _t('stack_unsave_confirm').replaceAll('{title}', stack.title),
           available: () => _public ? _publicActionsAvailable : _detail != null,
         );
+        if (approved && mounted && _controller.liveAccess(access)) {
+          setState(() => _provisional = intent);
+        }
+        return approved;
       },
     );
     if (!mounted || !_controller.liveAccess(access)) return;
+    setState(() {
+      _provisional = null;
+      _reservingRelationship = false;
+    });
     if (result == StackWriteResult.confirmed &&
         (action == StackAction.follow || action == StackAction.unfollow) &&
         _controller.viewer(_id)?.followed == (action == StackAction.follow) &&
@@ -684,7 +789,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           setState(() => _publicDetail = fresh);
           _publicDetailChanges.value++;
         } catch (_) {
-          if (canSubmit()) unawaited(_refreshPublic());
+          if (canSubmit()) unawaited(_refresh());
           return false;
         }
       } else {
@@ -813,11 +918,12 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           live &&
           !deleted &&
           !unavailable &&
-          (detail == null || _initialOverlayPending) &&
+          _initialOverlayPending &&
           _readError == null &&
           (_public || _controller.canRead);
       final showSummary =
           !initialLoading &&
+          !_initialFailed &&
           (_public
               ? !unavailable && _stackVisible(stack)
               : live &&
@@ -833,8 +939,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   _publicActionsAvailable)
           ? _controller.viewer(_id)
           : null;
+      final displayedViewer = _displayViewer(access, viewer);
       final busy = _controller.busy(_id);
       final canEdit =
+          showSummary &&
           access != null &&
           _owned &&
           _controller.canWrite &&
@@ -892,7 +1000,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
             if (entry.available && _seriesVisible(entry.series)) id,
       };
       final selected = _selected.intersection(selectable);
-      final canSearch = live && canShow && detail != null;
+      final canSearch = showSummary && canShow && detail != null;
       final searching = canSearch && _search.visible;
       return PopScope(
         canPop: !searching,
@@ -953,9 +1061,17 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       caption: _t('stack_detail_loading'),
                       artworkKey: const ValueKey('stack-detail-eren'),
                     )
+                  : _initialFailed
+                  ? _StackNotice(
+                      _readError ??
+                          _statusError ??
+                          _t('stack_initial_unavailable'),
+                      retry: _refresh,
+                    )
                   : FloatingSearchViewport(
                       controller: _search,
                       label: _t('stack_search_detail'),
+                      clearance: 8,
                       enabled: canSearch,
                       onChanged: (_) => _selected.clear(),
                       onClose: _selected.clear,
@@ -996,7 +1112,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                                         if (_stale && detail != null)
                                           Text(_t('stack_stale')),
                                         if (showSummary)
-                                          _metadata(stack, viewer, eligible),
+                                          _metadata(
+                                            stack,
+                                            displayedViewer,
+                                            eligible,
+                                          ),
                                         if (canShow)
                                           if (detail?.description
                                               case final text?)
@@ -1355,6 +1475,50 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     });
   }
 
+  StackViewer? _displayViewer(StackAccess? access, StackViewer? viewer) {
+    final intent = _provisional;
+    if (intent == null ||
+        intent.access != access ||
+        viewer == null ||
+        _controller.uncertain(_id) ||
+        _stale) {
+      return viewer;
+    }
+    final original = intent.original;
+    final relationship = switch (intent.action) {
+      StackAction.save || StackAction.unfollow => StackRelationship.saved,
+      StackAction.follow => StackRelationship.following,
+      StackAction.unsave => StackRelationship.none,
+      _ => original.relationship,
+    };
+    final voted = switch (intent.action) {
+      StackAction.vote => true,
+      StackAction.unvote => false,
+      _ => original.voted,
+    };
+    int delta(bool before, bool after) => (after ? 1 : 0) - (before ? 1 : 0);
+    return StackViewer(
+      id: original.id,
+      relationship: relationship,
+      voted: voted,
+      saveCount: math.max(
+        0,
+        original.saveCount +
+            delta(original.saved, relationship != StackRelationship.none),
+      ),
+      followCount: math.max(
+        0,
+        original.followCount +
+            delta(
+              original.followed,
+              relationship == StackRelationship.following,
+            ),
+      ),
+      voteCount: math.max(0, original.voteCount + delta(original.voted, voted)),
+      libraryCount: original.libraryCount,
+    );
+  }
+
   Widget _relationships(
     StackAccess access,
     StackSummary stack,
@@ -1365,6 +1529,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     final enabled =
         viewer != null &&
         _controller.canWrite &&
+        !_reservingRelationship &&
         !busy &&
         !_reading &&
         _statusError == null &&
@@ -1386,10 +1551,11 @@ class _StackDetailPageState extends State<_StackDetailPage> {
       count: count,
     );
 
-    final voted = viewer?.voted ?? false;
-    final saved = viewer?.saved ?? false;
-    final followed = viewer?.followed ?? false;
-    final votes = viewer?.voteCount ?? stack.voteCount;
+    final displayed = _displayViewer(access, viewer);
+    final voted = displayed?.voted ?? false;
+    final saved = displayed?.saved ?? false;
+    final followed = displayed?.followed ?? false;
+    final votes = displayed?.voteCount ?? stack.voteCount;
     final notice = _noticeMatches(viewer) ? _relationshipNotice : null;
     return Row(
       children: [

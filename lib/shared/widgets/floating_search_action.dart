@@ -25,8 +25,18 @@ class FloatingSearchController extends ChangeNotifier {
     return false;
   }
 
+  bool get _canFocus {
+    final context = focus.context;
+    return _visible &&
+        context != null &&
+        context.mounted &&
+        focus.canRequestFocus &&
+        ModalRoute.of(context)?.isCurrent != false;
+  }
+
   void open() {
-    if (_visible && focus.context != null) {
+    final request = ++_focusRequest;
+    if (_visible && _canFocus) {
       focus.requestFocus();
       return;
     }
@@ -34,15 +44,11 @@ class FloatingSearchController extends ChangeNotifier {
       _visible = true;
       notifyListeners();
     }
-    final request = ++_focusRequest;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_visible &&
-          request == _focusRequest &&
-          focus.context != null &&
-          ModalRoute.of(focus.context!)?.isCurrent != false) {
-        focus.requestFocus();
-      }
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      if (request == _focusRequest && _canFocus) focus.requestFocus();
     });
+    binding.ensureVisualUpdate();
   }
 
   bool close() {
@@ -91,6 +97,8 @@ class FloatingSearchViewport extends StatelessWidget {
     required this.child,
     this.label,
     this.field,
+    this.controls,
+    this.clearance = 0,
     this.enabled = true,
     this.onChanged,
     this.onClose,
@@ -100,6 +108,8 @@ class FloatingSearchViewport extends StatelessWidget {
   final Widget child;
   final String? label;
   final Widget? field;
+  final Widget? controls;
+  final double clearance;
   final bool enabled;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onClose;
@@ -113,38 +123,56 @@ class FloatingSearchViewport extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedSize(
-            alignment: Alignment.topCenter,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : AppMotion.base,
-            curve: AppMotion.enter,
-            child: !visible
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child:
-                        field ??
-                        TextField(
-                          controller: controller.query,
-                          focusNode: controller.focus,
-                          textInputAction: TextInputAction.search,
-                          onChanged: onChanged,
-                          onSubmitted: (_) => controller.focus.unfocus(),
-                          decoration: InputDecoration(
-                            hintText: label,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            filled: true,
-                            fillColor: context.colors.surfaceRaised,
-                            isDense: true,
-                          ),
-                        ),
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: visible ? 1.0 : 0.0),
+            duration: AppMotion.durationOf(context, AppMotion.base),
+            curve: AppMotion.emphasized,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child:
+                  field ??
+                  TextField(
+                    controller: controller.query,
+                    focusNode: controller.focus,
+                    textInputAction: TextInputAction.search,
+                    onChanged: onChanged,
+                    onSubmitted: (_) => controller.focus.unfocus(),
+                    decoration: InputDecoration(
+                      hintText: label,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      filled: true,
+                      fillColor: context.colors.surfaceRaised,
+                      isDense: true,
+                    ),
                   ),
+            ),
+            builder: (context, fraction, field) => Offstage(
+              offstage: !visible && fraction == 0,
+              child: ExcludeFocus(
+                excluding: !visible,
+                child: ExcludeSemantics(
+                  excluding: !visible || fraction < 1,
+                  child: IgnorePointer(
+                    ignoring: !visible,
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: fraction,
+                        child: field,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
+          ?controls,
+          if (clearance > 0) SizedBox(height: clearance),
           Expanded(
             child: Stack(
+              clipBehavior: Clip.hardEdge,
               fit: StackFit.expand,
               children: [
                 NotificationListener<ScrollNotification>(

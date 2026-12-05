@@ -340,6 +340,7 @@ class BrowseScreenState extends State<BrowseScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
           Expanded(
             child: MbPullToRefresh(
               onRefresh: refresh,

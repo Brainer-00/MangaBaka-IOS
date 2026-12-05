@@ -40,6 +40,8 @@ class MockSeriesSearchService extends Fake implements SeriesSearchService {
   final calls = <(String, SearchFilters, String, int, Set<String>, String?)>[];
   Future<CataloguePage> Function(String query, int page)? respond;
 
+  String cover = 'assets/series_222_cover.jpg';
+
   @override
   Future<({List<Series> items, int? count, int? nextPage})> searchCatalogue({
     required String query,
@@ -61,7 +63,7 @@ class MockSeriesSearchService extends Fake implements SeriesSearchService {
             : '$query match ${index + 1}',
         'type': 'manga',
         'content_rating': allowedRatings.first,
-        'cover': {'x250': 'assets/series_222_cover.jpg'},
+        'cover': {'x250': cover},
       }),
     );
     return (items: titles, count: titles.length, nextPage: null);
@@ -437,6 +439,7 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      search.cover = 'assets/branding/eirenyu/runtime/symbol_512.png';
       await tester.pumpWidget(createWidgetUnderTest());
 
       await tester.pumpAndSettle();
@@ -447,14 +450,26 @@ void main() {
       expect(launcher.hitTestable(), findsOneWidget);
       await tester.runAsync(
         () => precacheImage(
-          const AssetImage('assets/series_222_cover.jpg'),
+          AssetImage(search.cover),
           tester.element(find.byType(BrowseScreen)),
         ),
       );
       await tester.pumpAndSettle();
-      await captureReviewWidget(tester, 's71-browse-hidden-search');
+      final controls = find.text('Format');
+      final closedY = tester.getTopLeft(controls).dy;
+      await captureReviewWidget(tester, 's72-browse-search-closed');
       await tester.tap(launcher);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 95));
+      expect(find.byType(MBSearchBar), findsOneWidget);
+      final field = tester.widget<MBSearchBar>(find.byType(MBSearchBar));
+      expect(tester.getTopLeft(controls).dy, greaterThan(closedY));
+      await captureReviewWidget(tester, 's72-browse-search-opening-95ms');
       await tester.pumpAndSettle();
+      expect(
+        tester.widget<MBSearchBar>(find.byType(MBSearchBar)).controller,
+        same(field.controller),
+      );
       expect(find.byType(MBSearchBar), findsOneWidget);
       expect(
         tester.widget<MBSearchBar>(find.byType(MBSearchBar)).showFilterButton,
@@ -469,12 +484,25 @@ void main() {
       expect(search.calls.single.$3, 'popularity_asc');
       await tester.runAsync(
         () => precacheImage(
-          const AssetImage('assets/series_222_cover.jpg'),
+          AssetImage(search.cover),
           tester.element(find.byType(BrowseScreen)),
         ),
       );
       await tester.pumpAndSettle();
-      await captureReviewWidget(tester, 's71-browse-revealed-search');
+      await captureReviewWidget(tester, 's72-browse-search-open');
+      final openY = tester.getTopLeft(controls).dy;
+      await tester.tap(launcher);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 145));
+      final closingY = tester.getTopLeft(controls).dy;
+      expect(closingY, allOf(greaterThan(closedY), lessThan(openY)));
+      await captureReviewWidget(tester, 's72-browse-search-closing-145ms');
+      await tester.tap(launcher);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MBSearchBar>(find.byType(MBSearchBar)).controller,
+        same(field.controller),
+      );
       await tester.pumpWidget(createWidgetUnderTest(dark: false));
       await tester.pumpAndSettle();
       await captureReviewWidget(tester, 's71-browse-light-search');

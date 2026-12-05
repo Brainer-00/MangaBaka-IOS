@@ -53,6 +53,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   late final SeriesSearchService _searchService;
   late bool _excludeLibrary = widget.exclusion?.selected ?? false;
   bool _applying = false;
+  bool get _mix => widget.filterContext == SearchFilterContext.mix;
 
   final List<String> _types = filterSeriesTypes;
   final List<String> _statuses = filterPublicationStatuses;
@@ -302,7 +303,8 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                           bottom: 40,
                         ),
                         children: [
-                          if (!widget.categoriesOnly &&
+                          if (!_mix &&
+                              !widget.categoriesOnly &&
                               widget.exclusion == null)
                             SearchFilterSortSection(
                               filters: _filters,

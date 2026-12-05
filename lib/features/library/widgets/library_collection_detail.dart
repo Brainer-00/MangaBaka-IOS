@@ -333,31 +333,10 @@ class _CollectionDetailState extends State<_CollectionDetail> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: showEmptyAdd
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 12,
-                              children: [
-                                Text(
-                                  _t('collection_no_titles'),
-                                  textAlign: TextAlign.center,
-                                ),
-                                FilledButton.tonalIcon(
-                                  onPressed: canSelect
-                                      ? () => _addTitles(
-                                          context,
-                                          _catalog,
-                                          collection,
-                                        )
-                                      : null,
-                                  icon: const Icon(Icons.add),
-                                  label: Text(_t('collection_add_titles')),
-                                ),
-                              ],
-                            ),
-                          ),
+                      ? _EmptyListAction(
+                          onAdd: canSelect
+                              ? () => _addTitles(context, _catalog, collection)
+                              : null,
                         )
                       : _CollectionMessage(
                           _t(

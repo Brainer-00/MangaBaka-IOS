@@ -357,6 +357,7 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
         ? l10n.translate('all')
         : l10n.translate(_status);
 
+    final lease = _session.lease;
     return ValueListenableBuilder<LibrarySyncStatus>(
       valueListenable: _libraryService.syncStatus,
       builder: (context, status, _) {
@@ -411,18 +412,21 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                 ),
               ),
             ),
-            if (_session.lease case final lease?)
-              LibraryQuickFilters(
-                filters: _filters,
-                entries: _entries ?? const [],
-                auth: getIt<ProfileAuthService>(),
-                padding: DesktopTokens.pagePadding,
-                onChanged: _setFilters,
-                isCurrent: () => mounted && identical(lease, _session.lease),
-              ),
             Expanded(
               child: FloatingSearchViewport(
                 controller: _search,
+                clearance: 8,
+                controls: lease != null
+                    ? LibraryQuickFilters(
+                        filters: _filters,
+                        entries: _entries ?? const [],
+                        auth: getIt<ProfileAuthService>(),
+                        padding: DesktopTokens.pagePadding,
+                        onChanged: _setFilters,
+                        isCurrent: () =>
+                            mounted && identical(lease, _session.lease),
+                      )
+                    : null,
                 enabled: !_showCollections && _session.lease != null,
                 field: Align(
                   alignment: AlignmentDirectional.centerStart,

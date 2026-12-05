@@ -52,7 +52,7 @@ Map<String, String> searchSortOptions(
   };
 }
 
-enum SearchFilterContext { browse, library, recommendations, topIn }
+enum SearchFilterContext { browse, library, recommendations, topIn, mix }
 
 Map<String, String> topInSortOptions(LocalizationService l10n) => {
   ...searchSortOptions(l10n)

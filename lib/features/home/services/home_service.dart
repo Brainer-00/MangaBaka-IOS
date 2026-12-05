@@ -39,11 +39,18 @@ class HomeService {
   final Map<String, (DateTime, Series)> _catalogue = {};
   final Map<Uri, (DateTime, RecommendationPage)> _recommendationPages = {};
   RecommendationOwner? _recommendationOwner;
+  int _recommendationCacheGeneration = 0;
   static const _cacheLifetime = Duration(minutes: 5);
 
   ProfileAuthService get _auth => _injectedAuth ?? getIt<ProfileAuthService>();
 
   RecommendationOwner? get recommendationOwner => ownerFor(_auth);
+
+  void invalidateRecommendations(RecommendationOwner owner) {
+    if (owner != recommendationOwner) return;
+    _recommendationCacheGeneration++;
+    _recommendationPages.clear();
+  }
 
   static RecommendationOwner? ownerFor(ProfileAuthService auth) {
     if (!auth.isLoggedIn || !auth.canReadLibrary) return null;
@@ -114,17 +121,18 @@ class HomeService {
     required Set<String> ratings,
   }) {
     const size = 24;
+    final uri = ApiClient.uri('$_v2Base/series/search', {
+      'sort_by': 'random',
+      'random_seed': seed,
+      'type': ?format,
+      'content_rating': ratings,
+      'page': page,
+      'limit': size,
+    });
     return _api
         .withContext('home:surprise-random')
         .getJson(
-          ApiClient.uri('$_v2Base/series/search', {
-            'sort_by': 'random',
-            'random_seed': seed,
-            'type': ?format,
-            'content_rating': ratings,
-            'page': page,
-            'limit': size,
-          }),
+          uri,
           operation: 'fetch random catalogue picks',
           parse: (json) {
             final pagination = json['pagination'];
@@ -138,10 +146,20 @@ class HomeService {
             if (items.length > size) {
               throw const FormatException('Oversized random catalogue page');
             }
-            return (
-              items: items,
-              nextPage: pagination['next'] == null ? null : page + 1,
-            );
+            final next = pagination['next'];
+            if (next == null) return (items: items, nextPage: null);
+            final link = next is String ? uri.resolve(next) : null;
+            if (link == null ||
+                link.origin != uri.origin ||
+                link.path != uri.path ||
+                link.hasFragment ||
+                link.userInfo.isNotEmpty ||
+                link.queryParameters['page'] != '${page + 1}') {
+              throw const FormatException(
+                'Invalid random catalogue continuation',
+              );
+            }
+            return (items: items, nextPage: page + 1);
           },
         );
   }
@@ -263,7 +281,8 @@ class HomeService {
         if (excludeIds.isNotEmpty) 'exclude_ids': excludeIds.take(100).toList(),
       },
     );
-    if (refresh && page == 1) _recommendationPages.clear();
+    if (refresh && page == 1) invalidateRecommendations(owner);
+    final cacheGeneration = _recommendationCacheGeneration;
     final cached = _recommendationPages[uri];
     if (!includeReasons &&
         !refresh &&
@@ -322,7 +341,9 @@ class HomeService {
       rawSize: raw.items.length,
       reasons: raw.reasons,
     );
-    if (!includeReasons && !result.incomplete) {
+    if (!includeReasons &&
+        !result.incomplete &&
+        cacheGeneration == _recommendationCacheGeneration) {
       if (_recommendationPages.length >= recommendationPageLimit) {
         _recommendationPages.remove(_recommendationPages.keys.first);
       }

@@ -195,6 +195,7 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
                   ),
                   RestrictedContentNotice(filters: _filters),
                   if (_results.failed) _PublisherFailure(onRetry: _fetch),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: ScrollToTopViewport(
                       controller: _scroll,

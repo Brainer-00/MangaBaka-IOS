@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/browse/models/mix_result.dart';
+import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
 
-/// The three switches that shape a mix.
-///
-/// Two of them need an account — they are rendered dimmed with a "Requires
-/// login" subtitle rather than hidden, so the feature is discoverable to a
-/// logged-out user instead of silently absent.
 class MixOptionsSection extends StatelessWidget {
   final MixController controller;
   final LocalizationService l10n;
@@ -25,7 +20,11 @@ class MixOptionsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLoggedIn = getIt<ProfileAuthService>().isLoggedIn;
+    final canBind = controller.canBindLibrary;
+    final popularity = {
+      for (final value in MixPopularity.values)
+        value: l10n.translate('mix_popularity_${value.name}'),
+    };
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -36,31 +35,52 @@ class MixOptionsSection extends StatelessWidget {
         ),
         child: Column(
           children: [
-            MixToggleRow(
-              icon: Icons.tune_rounded,
-              title: 'Strict Mode',
-              subtitle: 'Hard-filter tags instead of vector boost',
-              value: controller.strictMode,
-              onChanged: controller.setStrictMode,
-              isFirst: true,
+            ListTile(
+              leading: Icon(
+                Icons.trending_up,
+                size: 20,
+                color: context.colors.accentOn(
+                  context.colors.surface,
+                  minimum: 3,
+                ),
+              ),
+              title: Text(
+                l10n.translate('mix_popularity'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              subtitle: Text(l10n.translate('mix_popularity_description')),
+              trailing: SizedBox(
+                width: 116,
+                child: QuickFilterMenu<MixPopularity>(
+                  label: popularity[controller.popularity]!,
+                  options: popularity,
+                  value: controller.popularity,
+                  defaultValue: MixPopularity.balanced,
+                  onSelected: controller.setPopularity,
+                ),
+              ),
             ),
             const _OptionDivider(),
             MixToggleRow(
               icon: Icons.visibility_off_outlined,
-              title: l10n.translate('hide_library'),
-              subtitle: l10n.translate('hide_library_subtext'),
+              title: l10n.translate('browse_exclude_library'),
+              subtitle: l10n.translate('mix_exclude_description'),
               value: controller.excludeLibrary,
-              onChanged: isLoggedIn ? controller.setExcludeLibrary : null,
-              requiresLogin: !isLoggedIn,
+              onChanged: canBind || controller.excludeLibrary
+                  ? controller.setExcludeLibrary
+                  : null,
+              requiresLogin: !canBind,
             ),
             const _OptionDivider(),
             MixToggleRow(
               icon: Icons.merge_type_rounded,
-              title: 'Blend My Taste',
-              subtitle: 'Mix recommendations with your library taste',
+              title: l10n.translate('mix_blend_taste'),
+              subtitle: l10n.translate('mix_blend_description'),
               value: controller.blendUser,
-              onChanged: isLoggedIn ? controller.setBlendUser : null,
-              requiresLogin: !isLoggedIn,
+              onChanged: canBind || controller.blendUser
+                  ? controller.setBlendUser
+                  : null,
+              requiresLogin: !canBind,
               isLast: true,
             ),
           ],
@@ -148,7 +168,9 @@ class MixToggleRow extends StatelessWidget {
           ),
         ),
         subtitle: Text(
-          requiresLogin ? 'Requires login' : subtitle,
+          requiresLogin
+              ? LocalizationService().translate('mix_library_unavailable')
+              : subtitle,
           style: AppTypography.sans(
             color: MbPalette.ensureContrast(
               colors.textMuted,

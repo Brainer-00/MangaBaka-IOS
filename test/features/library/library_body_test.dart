@@ -323,6 +323,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.tune), findsNothing);
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      final quickFilters = find.text('Genres & Tags');
+      expect(
+        tester.getBottomLeft(field).dy,
+        lessThan(tester.getTopLeft(quickFilters).dy),
+      );
+      final viewportY = tester.getTopLeft(viewport).dy;
+      expect(
+        viewportY - tester.getBottomLeft(quickFilters).dy,
+        greaterThanOrEqualTo(8),
+      );
+      await captureReviewWidget(tester, 's72-library-search-above-filters');
       await tester.enterText(field, 'Night Library');
       await tester.pumpAndSettle();
       expect(find.text('Another series'), findsNothing);
@@ -334,7 +345,8 @@ void main() {
       expect(field, findsOneWidget);
       expect(find.byTooltip('Clear search'), findsOneWidget);
       expect(find.byType(ScrollToTopAction), findsOneWidget);
-      await captureReviewWidget(tester, 'library-search-filtered');
+      expect(tester.getTopLeft(viewport).dy, viewportY);
+      await captureReviewWidget(tester, 's72-library-scrolled-clearance');
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pumpAndSettle();
       expect(field, findsNothing);
@@ -878,7 +890,21 @@ void main() {
         lessThan(tester.getCenter(find.byTooltip('Create list')).dx),
       );
       expect(find.text('2 titles'), findsOneWidget);
-      expect(find.text('No titles added yet.'), findsOneWidget);
+      final inlineMessage = find.text('No titles added yet.');
+      final inlineAction = find.widgetWithText(FilledButton, 'Add titles');
+      expect(inlineMessage, findsOneWidget);
+      expect(inlineAction, findsOneWidget);
+      final inlineScroll = Scrollable.of(tester.element(inlineAction)).position;
+      final originalScroll = inlineScroll.pixels;
+      await tester.ensureVisible(inlineAction);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(inlineMessage).dy,
+        lessThan(tester.getTopLeft(inlineAction).dy),
+      );
+      await captureReviewWidget(tester, 's72-inline-my-list-empty');
+      inlineScroll.jumpTo(originalScroll);
+      await tester.pumpAndSettle();
       // Verify the overview under representative tablet and compact split
       // constraints, with large text and Amber on a light palette.
       tester.platformDispatcher.textScaleFactorTestValue = 1.8;
@@ -930,7 +956,7 @@ void main() {
         tester.getCenter(emptyMessage).dy,
         lessThan(tester.getCenter(emptyAdd).dy),
       );
-      await captureReviewWidget(tester, 's71-my-list-empty');
+      await captureReviewWidget(tester, 's72-expanded-my-list-empty');
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'All'));

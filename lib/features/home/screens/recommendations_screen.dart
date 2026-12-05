@@ -482,6 +482,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                           ),
                         ],
                       ),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: ScrollToTopViewport(
                         controller: _scroll,

@@ -1,43 +1,86 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/browse/models/mix_result.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
 
-/// The "DNA" readout: which traits the recommendations were actually drawn
-/// from, weighted.
-///
-/// The top few get a labelled bar; the rest are listed as plain chips, because
-/// past the leading traits the exact weight stops being informative and the
-/// bars just add visual noise.
 class MixDnaSection extends StatelessWidget {
-  /// Weight-descending. [MixService] sorts on the way in, so this widget does
-  /// no sorting of its own — it used to copy and re-sort the whole list on
-  /// every rebuild, which a settings change or a keystroke was enough to
-  /// trigger.
+  const MixDnaSection({super.key, required this.dna, required this.l10n});
+
   final List<MixDnaTag> dna;
   final LocalizationService l10n;
 
-  /// How many traits get a weighted bar before the rest become chips.
-  static const int _barCount = 5;
-
-  /// Cap on the chip tail — a long DNA list would otherwise push the results
-  /// off the first screen.
-  static const int _chipCount = 10;
-
-  const MixDnaSection({super.key, required this.dna, required this.l10n});
+  static const _colors = [
+    Color(0xFF4D84CE),
+    Color(0xFFD8716F),
+    Color(0xFF48A48B),
+    Color(0xFF9A76C4),
+    Color(0xFFBA934C),
+    Color(0xFFC86F9B),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    if (dna.isEmpty) return const SizedBox.shrink();
+    final tagsById = <int, MixDnaTag>{};
+    for (final tag in dna) {
+      if (tag.tagId > 0 &&
+          tag.name.isNotEmpty &&
+          tag.weight.isFinite &&
+          tag.weight > 0 &&
+          tag.weight > (tagsById[tag.tagId]?.weight ?? 0)) {
+        tagsById[tag.tagId] = tag;
+      }
+    }
+    final tags = tagsById.values.toList()
+      ..sort((a, b) {
+        final order = b.weight.compareTo(a.weight);
+        return order == 0 ? a.tagId.compareTo(b.tagId) : order;
+      });
+    if (tags.isEmpty) return const SizedBox.shrink();
 
-    // Bars are drawn relative to the strongest trait, so the leading bar is
-    // always full and the rest read as a share of it.
-    final maxWeight = dna.first.weight;
-    final tail = dna.skip(_barCount).take(_chipCount).toList();
+    // Scaling by the largest weight keeps the sum finite even for large values.
+    final scale = tags.first.weight;
+    final palette = _colors.toList();
+    final leaders = tags.take(_colors.length).toList();
+    // Resolve palette collisions in tag-ID order so weights cannot swap colors.
+    final colorsByTag = {
+      for (final tag in [
+        ...leaders,
+      ]..sort((a, b) => a.tagId.compareTo(b.tagId)))
+        tag.tagId: palette.removeAt(tag.tagId % palette.length),
+    };
+    final segments = [
+      for (final tag in leaders)
+        (
+          name: tag.name,
+          weight: tag.weight / scale,
+          color: colorsByTag[tag.tagId]!,
+        ),
+      if (tags.length > _colors.length)
+        (
+          name: l10n.translate('mix_dna_other'),
+          weight: tags
+              .skip(_colors.length)
+              .fold<double>(0, (sum, tag) => sum + tag.weight / scale),
+          color: const Color(0xFF888A96),
+        ),
+    ];
+    final total = segments.fold<double>(0, (sum, tag) => sum + tag.weight);
+    final shares = segments.map((tag) => 1000 * tag.weight / total).toList();
+    final tenths = shares.map((share) => share.floor()).toList();
+    final remainder = (List<int>.generate(shares.length, (index) => index)
+      ..sort(
+        (a, b) => (shares[b] - tenths[b]).compareTo(shares[a] - tenths[a]),
+      ));
+    final left = 1000 - tenths.fold<int>(0, (sum, share) => sum + share);
+    for (final index in remainder.take(left)) {
+      tenths[index]++;
+    }
+    final labels = [
+      for (var i = 0; i < segments.length; i++)
+        '${segments[i].name} ${(tenths[i] / 10).toStringAsFixed(tenths[i] % 10 == 0 ? 0 : 1)}%',
+    ];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -45,154 +88,75 @@ class MixDnaSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MixSectionHeader(
-            icon: Icons.biotech_rounded,
+            icon: Icons.biotech_outlined,
             title: l10n.translate('mix_dna'),
-            trailing: l10n.translate('mix_dna_subtitle'),
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
+          const SizedBox(height: 8),
+          DecoratedBox(
             decoration: BoxDecoration(
               color: context.colors.surface,
               borderRadius: BorderRadius.circular(AppConstants.cardRadius),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final tag in dna.take(_barCount))
-                  _DnaBar(
-                    tag: tag,
-                    fraction: maxWeight > 0 ? tag.weight / maxWeight : 0.0,
-                  ),
-                if (tail.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: context.colors.border,
-                  ),
-                  const SizedBox(height: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Additional DNA elements:',
-                    style: AppTypography.sans(
-                      color: MbPalette.ensureContrast(
-                        context.colors.textMuted,
-                        context.colors.surface,
-                        minimum: 4.5,
+                    l10n.translate('mix_dna_share'),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  ExcludeSemantics(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        key: const ValueKey('mix-dna-segments'),
+                        height: 8,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < segments.length; i++)
+                              if (tenths[i] > 0)
+                                Expanded(
+                                  flex: tenths[i],
+                                  child: ColoredBox(color: segments[i].color),
+                                ),
+                          ],
+                        ),
                       ),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 6,
+                    spacing: 12,
                     runSpacing: 6,
                     children: [
-                      for (final tag in tail) _DnaChip(name: tag.name),
+                      for (var i = 0; i < segments.length; i++)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 9,
+                              color: segments[i].color,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                labels[i],
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ],
-              ],
+              ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DnaBar extends StatelessWidget {
-  final MixDnaTag tag;
-
-  /// This trait's weight as a share of the strongest one, 0–1.
-  final double fraction;
-
-  const _DnaBar({required this.tag, required this.fraction});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                tag.name,
-                style: AppTypography.sans(
-                  color: colors.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                '${(fraction * 100).round()}%',
-                style: AppTypography.sans(
-                  color: colors.accentOn(colors.surface),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Stack(
-            children: [
-              Container(
-                height: 8,
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              FractionallySizedBox(
-                // Floor of 2% so a very weak trait is still a visible sliver
-                // rather than an empty track.
-                widthFactor: fraction.clamp(0.02, 1.0),
-                child: Container(
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: colors.progressIndicator,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DnaChip extends StatelessWidget {
-  final String name;
-
-  const _DnaChip({required this.name});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceRaised,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        name,
-        style: AppTypography.sans(
-          color: MbPalette.ensureContrast(
-            context.colors.textMuted,
-            context.colors.surfaceRaised,
-            minimum: 4.5,
-          ),
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-        ),
       ),
     );
   }

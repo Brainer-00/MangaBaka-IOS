@@ -532,6 +532,7 @@ class _PublisherDirectoryState extends State<PublisherDirectory> {
                         child: Text(_t('retry')),
                       ),
                     ),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: Stack(
                       fit: StackFit.expand,

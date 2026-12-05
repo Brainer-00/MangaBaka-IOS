@@ -5,7 +5,9 @@ import 'package:mangabaka_app/features/browse/models/mix_result.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
 
 void main() {
-  testWidgets('the DNA bars are flat, with no glow behind them', (tester) async {
+  testWidgets('the DNA contribution bar is flat, with no glow behind them', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -23,7 +25,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Fantasy'), findsOneWidget);
+    expect(find.text('Fantasy 52.6%'), findsOneWidget);
 
     final shadows = tester
         .widgetList<Container>(find.byType(Container))

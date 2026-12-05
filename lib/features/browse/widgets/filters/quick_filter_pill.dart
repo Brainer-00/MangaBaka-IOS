@@ -208,13 +208,19 @@ class QuickFilterMenu<T extends Object> extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AnimatedDefaultTextStyle(
-                      duration: motion ? AppMotion.fast : Duration.zero,
-                      style:
-                          (Theme.of(context).textTheme.labelLarge ??
-                                  const TextStyle())
-                              .copyWith(color: foreground),
-                      child: Text(label),
+                    Flexible(
+                      child: AnimatedDefaultTextStyle(
+                        duration: motion ? AppMotion.fast : Duration.zero,
+                        style:
+                            (Theme.of(context).textTheme.labelLarge ??
+                                    const TextStyle())
+                                .copyWith(color: foreground),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 4),
                     TweenAnimationBuilder<Color?>(

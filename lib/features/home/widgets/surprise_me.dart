@@ -463,11 +463,11 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
         const SizedBox(height: 14),
         if (pick.source != SurpriseSource.personalized)
           Text(
-            _t(
-              pick.source == SurpriseSource.signedOut
-                  ? 'surprise_public_guest'
-                  : 'surprise_public_cold',
-            ),
+            _t(switch (pick.source) {
+              SurpriseSource.signedOut => 'surprise_public_guest',
+              SurpriseSource.coldStart => 'surprise_public_cold',
+              _ => 'surprise_public_exploration',
+            }),
           )
         else ...[
           if (core.isNotEmpty)

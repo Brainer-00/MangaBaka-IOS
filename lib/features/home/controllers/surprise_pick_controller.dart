@@ -15,7 +15,7 @@ import 'package:mangabaka_app/features/profile/services/profile_auth_service.dar
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum SurpriseSource { personalized, signedOut, coldStart }
+enum SurpriseSource { personalized, exploration, signedOut, coldStart }
 
 enum SurpriseStatus {
   idle,
@@ -146,6 +146,62 @@ class SurpriseHistory {
     }
   }
 
+  static const _feedbackLimit = 40;
+  static String _feedbackKey(String account) => 'surprise.feedback.$account';
+
+  static Set<String> _traits(Series series) => {
+    for (final genre in series.genres.take(8))
+      if (genre.trim().isNotEmpty) 'genre:${genre.trim().toLowerCase()}',
+    for (final tag in series.tags.take(8))
+      if (tag.trim().isNotEmpty) 'tag:${tag.trim().toLowerCase()}',
+  };
+
+  Future<void> recordFeedback(
+    String account,
+    Series series, {
+    required bool added,
+    required bool Function() current,
+  }) async {
+    final traits = _traits(series);
+    if (traits.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!current()) return;
+    final key = _feedbackKey(account);
+    final rows = prefs.getStringList(key) ?? [];
+    final kind = added ? '+' : '-';
+    final prefix = '${series.id}|';
+    rows.removeWhere((row) => row.startsWith(prefix));
+    // Bound by title. A single action applies a small selection weight and a
+    // fresh action for the same title replaces its previous contribution.
+    rows.insert(0, '$prefix$kind|${traits.map(Uri.encodeComponent).join('|')}');
+    await prefs.setStringList(key, rows.take(_feedbackLimit).toList());
+  }
+
+  Map<String, int> _feedback(SharedPreferences prefs, String? account) {
+    if (account == null) return const {};
+    final rows = prefs.getStringList(_feedbackKey(account)) ?? [];
+    final signals = <String, int>{};
+    for (final row in rows.take(_feedbackLimit)) {
+      final fields = row.split('|');
+      if (fields.length < 3 || !const {'+', '-'}.contains(fields[1])) continue;
+      final sign = fields[1] == '+' ? 1 : -1;
+      for (final trait in fields.skip(2).toSet()) {
+        signals.update(trait, (count) => count + sign, ifAbsent: () => sign);
+      }
+    }
+    return signals;
+  }
+
+  int _weightAdjustment(Series series, Map<String, int> signals) {
+    final values = _traits(series)
+        .map((trait) => signals[Uri.encodeComponent(trait)] ?? 0)
+        .where((value) => value != 0)
+        .toList();
+    if (values.isEmpty) return 0;
+    final average = values.fold(0, (sum, value) => sum + value) / values.length;
+    return (average.clamp(-2, 2) * 12).round();
+  }
+
   static void _remember(List<String> ids, String id, int limit) {
     ids.remove(id);
     ids.insert(0, id);
@@ -160,6 +216,7 @@ class SurprisePickController extends ChangeNotifier {
     required this.library,
     required this.history,
     Random? random,
+    this.explorationChance = .25,
     bool Function()? routeActive,
   }) : _random = random ?? Random(),
        _routeActive = routeActive ?? _alwaysActive {
@@ -175,6 +232,10 @@ class SurprisePickController extends ChangeNotifier {
   final LibraryService? library;
   final SurpriseHistory history;
   final Random _random;
+
+  /// An eligible authenticated roll starts with public discovery 25% of the
+  /// time by default. Fresh seeds vary the catalogue pages without offsets.
+  final double explorationChance;
   final bool Function() _routeActive;
   final _settings = SettingsManager();
 
@@ -279,6 +340,14 @@ class SurprisePickController extends ChangeNotifier {
         try {
           await history.dismiss(account, currentPick.series.id, current);
           if (current()) dismissalSaved = true;
+          if (account != null) {
+            await _saveLocalFeedback(
+              account,
+              currentPick.series,
+              added: false,
+              current: current,
+            );
+          }
         } catch (_) {
           if (current()) {
             pick = currentPick;
@@ -299,65 +368,85 @@ class SurprisePickController extends ChangeNotifier {
         status = SurpriseStatus.exhausted;
         return;
       }
-      var source = binding.signedIn
-          ? SurpriseSource.personalized
-          : SurpriseSource.signedOut;
-      int? page = 1;
+      final explorationFirst =
+          binding.signedIn &&
+          explorationChance > 0 &&
+          _random.nextDouble() < explorationChance;
+      final sources = [
+        if (!binding.signedIn)
+          SurpriseSource.signedOut
+        else ...[
+          if (explorationFirst) SurpriseSource.exploration,
+          SurpriseSource.personalized,
+          if (!explorationFirst) SurpriseSource.exploration,
+        ],
+      ];
+      final signals = history._feedback(prefs, account);
       var probes = 0;
       late final seed = _random.nextDouble();
       final seenCandidates = <String>{};
-      for (
-        var batch = 0;
-        page != null && batch < (source == SurpriseSource.personalized ? 2 : 3);
-        batch++
-      ) {
-        if (!current()) return;
-        var reasons = const <String, RecommendationReason>{};
-        List<Series>? candidates;
+      var cold = false;
+      for (var source in sources) {
+        if (cold && source == SurpriseSource.exploration) {
+          source = SurpriseSource.coldStart;
+        }
+        final reasons = <String, RecommendationReason>{};
+        final candidates = <Series>[];
         if (source == SurpriseSource.personalized) {
-          final response = await home.fetchRecommendations(
-            query: '',
-            filters: SearchFilters(
-              type: [?selectedFormat],
-              contentRating: allowed.toList(),
-            ),
-            page: page,
-            limit: 16,
-            includeReasons: true,
-            excludeIds: excluded.map(int.tryParse).whereType<int>().toList(),
-            isCurrent: current,
-          );
-          if (!current()) return;
-          if (response == null) throw StateError('Missing recommendation page');
-          if (response.incomplete) {
-            throw StateError('Incomplete recommendation page');
+          int? page = 1;
+          const recommendationPages = 2;
+          for (
+            var batch = 0;
+            page != null && batch < recommendationPages;
+            batch++
+          ) {
+            final response = await home.fetchRecommendations(
+              query: '',
+              filters: SearchFilters(
+                type: [?selectedFormat],
+                contentRating: allowed.toList(),
+              ),
+              page: page,
+              limit: 24,
+              includeReasons: true,
+              excludeIds: excluded.map(int.tryParse).whereType<int>().toList(),
+              isCurrent: current,
+            );
+            if (!current()) return;
+            if (response == null || response.incomplete) {
+              throw StateError('Incomplete recommendation page');
+            }
+            if (response.coldStart) {
+              cold = true;
+              break;
+            }
+            candidates.addAll(response.items);
+            reasons.addAll(response.reasons);
+            page = response.nextPage;
           }
-          if (response.coldStart) {
-            source = SurpriseSource.coldStart;
-          } else {
-            candidates = response.items;
-            reasons = response.reasons;
+        } else {
+          int? page = 1;
+          const cataloguePages = 2;
+          for (var batch = 0; page != null && batch < cataloguePages; batch++) {
+            final response = await home.fetchRandomPicks(
+              page: page,
+              seed: seed,
+              format: selectedFormat,
+              ratings: allowed,
+            );
+            if (!current()) return;
+            candidates.addAll(response.items);
             page = response.nextPage;
           }
         }
-        if (source != SurpriseSource.personalized) {
-          final response = await home.fetchRandomPicks(
-            page: page!,
-            seed: seed,
-            format: selectedFormat,
-            ratings: allowed,
-          );
-          candidates = response.items;
-          page = response.nextPage;
-        }
         if (!current()) return;
-        if (candidates == null) throw StateError('Missing discovery page');
         final eligible = [
           for (final series in candidates)
             if (series.state == 'active' &&
                 series.mergedWith == null &&
                 allowed.contains(series.contentRating) &&
                 (selectedFormat == null || series.type == selectedFormat) &&
+                _isCanonical(series.id) &&
                 !excluded.contains(series.id) &&
                 seenCandidates.add(series.id))
               series,
@@ -377,9 +466,11 @@ class SurprisePickController extends ChangeNotifier {
         eligible.removeWhere((series) => owned.contains(series.id));
         while (eligible.isNotEmpty) {
           if (!current()) return;
-          final series = source == SurpriseSource.personalized
-              ? _takeRanked(eligible)
-              : eligible.removeAt(_random.nextInt(eligible.length));
+          final series = _takeWeighted(
+            eligible,
+            personalized: source == SurpriseSource.personalized,
+            signals: signals,
+          );
           if (lease != null) {
             if (probes++ == 8) {
               status = SurpriseStatus.unavailable;
@@ -433,18 +524,57 @@ class SurprisePickController extends ChangeNotifier {
     }
   }
 
-  // Give earlier eligible server ranks up to twice the weight of later ones.
-  // A failed ownership probe removes that candidate before the next draw.
-  Series _takeRanked(List<Series> candidates) {
+  static bool _isCanonical(String value) {
+    final id = int.tryParse(value);
+    return id != null && id > 0 && id <= 2147483647 && value == '$id';
+  }
+
+  // Earlier personalized ranks receive up to twice the base weight.
+  // Local feedback changes the draw modestly and never excludes a category.
+  Series _takeWeighted(
+    List<Series> candidates, {
+    required bool personalized,
+    required Map<String, int> signals,
+  }) {
     final count = candidates.length;
-    final total = count * (3 * count + 1) ~/ 2;
-    var ticket = _random.nextInt(total);
+    if (!personalized && signals.isEmpty) {
+      return candidates.removeAt(_random.nextInt(count));
+    }
+    final weights = [
+      for (final (index, series) in candidates.indexed)
+        (personalized ? 2 * count - index : 1) *
+            (100 + history._weightAdjustment(series, signals)),
+    ];
+    // Preserve the simpler rank tickets where there is no local signal.
+    final scale = signals.isEmpty ? 100 : 1;
+    var ticket = _random.nextInt(
+      weights.fold(0, (sum, value) => sum + value ~/ scale),
+    );
     var index = 0;
-    while (ticket >= 2 * count - index) {
-      ticket -= 2 * count - index;
+    while (ticket >= weights[index] ~/ scale) {
+      ticket -= weights[index] ~/ scale;
       index++;
     }
     return candidates.removeAt(index);
+  }
+
+  Future<void> _saveLocalFeedback(
+    String account,
+    Series series, {
+    required bool added,
+    required bool Function() current,
+  }) async {
+    try {
+      await history.recordFeedback(
+        account,
+        series,
+        added: added,
+        current: current,
+      );
+    } catch (_) {
+      // Local weighting is optional. The dismissal or authoritative add has
+      // already settled and retains its own outcome.
+    }
   }
 
   Future<void> quickAdd() async {
@@ -476,6 +606,16 @@ class SurprisePickController extends ChangeNotifier {
         addStatus = result.outcome == LibrarySaveOutcome.uncertain
             ? SurpriseAddStatus.uncertain
             : SurpriseAddStatus.added;
+        final owner = _binding.owner;
+        if (result.outcome == LibrarySaveOutcome.saved && owner != null) {
+          home.invalidateRecommendations(owner);
+          await _saveLocalFeedback(
+            lease.owner.id,
+            selected.series,
+            added: true,
+            current: () => _current(revision),
+          );
+        }
       }
     } on ApiException catch (error) {
       if (_current(revision)) {

@@ -502,6 +502,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                         horizontal: true,
                         showClear: false,
                       ),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: rising
                           ? _grid(

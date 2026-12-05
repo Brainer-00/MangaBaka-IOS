@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/database/database.dart'
+    show LibraryCacheLease;
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
@@ -10,6 +12,7 @@ import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_presets.dart';
 import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
 import 'package:mangabaka_app/features/browse/models/mix_result.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/screens/mix_screen.dart';
 import 'package:mangabaka_app/features/browse/services/mix_service.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
@@ -19,22 +22,32 @@ import 'package:mangabaka_app/features/browse/widgets/mix/mix_state_views.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/review_capture.dart';
 
 class _MixService extends Fake implements MixService {
   int requests = 0;
+  MixResult Function(int page, SearchFilters? filters)? resultForPage;
+  final requestedPages = <int>[];
 
   @override
   Future<MixResult> fetchMix({
     required List<int> seriesIds,
     int limit = 24,
+    int page = 1,
+    MixPopularity popularity = MixPopularity.balanced,
+    SearchFilters? filters,
     List<String>? contentRating,
     List<String>? notContentRating,
-    bool strict = false,
+    bool strict = true,
     String? blendUserId,
     String? excludeUserLibrary,
   }) async {
     requests++;
+    requestedPages.add(page);
+    if (resultForPage case final fixture?) return fixture(page, filters);
     return const MixResult(series: [], dna: [], seedCount: 1);
   }
 
@@ -49,6 +62,45 @@ class _MixService extends Fake implements MixService {
 class _LoggedOutAuth extends Fake implements ProfileAuthService {
   @override
   bool get isLoggedIn => false;
+  @override
+  LibraryCacheLease? get libraryLease => null;
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
+}
+
+class _SeedCatalogue extends Fake implements SeriesSearchService {
+  final pages = <int>[];
+
+  @override
+  Future<({List<Series> items, int? count, int? nextPage})> searchCatalogue({
+    required String query,
+    required SearchFilters filters,
+    required String sortBy,
+    required int page,
+    required Set<String> allowedRatings,
+    String? excludeUserId,
+  }) async {
+    expect(query, 'moon');
+    expect(sortBy, 'relevance_desc');
+    pages.add(page);
+    return (
+      items: [
+        for (var index = (page - 1) * 16 + 1; index <= page * 16; index++)
+          Series.fromJson({
+            'id': index,
+            'title': 'Moon Archive ${index.toString().padLeft(2, '0')}',
+            'state': 'active',
+            'type': 'manga',
+            'year': '2024',
+            'content_rating': 'safe',
+          }),
+      ],
+      count: 32,
+      nextPage: page == 1 ? 2 : null,
+    );
+  }
 }
 
 Series _series(int id) => Series.fromJson({
@@ -94,55 +146,241 @@ void main() {
     EirenYuPalette.dark.withAccent(const Color(0xFF808080)),
   ];
 
-  testWidgets('Mix screen follows palette and retains search and options', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final palette = ValueNotifier<MbPalette>(palettes.first);
-    addTearDown(palette.dispose);
-    await tester.pumpWidget(
-      ValueListenableBuilder<MbPalette>(
-        valueListenable: palette,
-        builder: (_, colors, _) => _app(colors, const MixScreen()),
-      ),
-    );
-
-    final field = find.byType(TextField);
-    await tester.enterText(field, 'a');
-    await tester.tap(find.byType(Switch).first);
-    await tester.pump();
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
-
-    for (final colors in palettes) {
-      palette.value = colors;
-      await tester.pump();
-      final mixScaffold = tester.widget<Scaffold>(
-        find.descendant(
-          of: find.byType(MixScreen),
-          matching: find.byType(Scaffold),
+  testWidgets(
+    'Mix screen follows palette and retains popularity across layouts',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final palette = ValueNotifier<MbPalette>(palettes.first);
+      addTearDown(palette.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder<MbPalette>(
+          valueListenable: palette,
+          builder: (_, colors, _) => _app(colors, const MixScreen()),
         ),
       );
-      expect(mixScaffold.backgroundColor, colors.background);
-      expect(tester.widget<TextField>(field).controller!.text, 'a');
-      expect(tester.widget<TextField>(field).style!.color, colors.text);
-      expect(tester.widget<Text>(find.text('MIX')).style!.color, colors.text);
-      expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
-      expect(find.byType(MixEmptyState), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }
-    expect(service.requests, 0);
-    tester.view.physicalSize = const Size(700, 320);
-    await tester.pump();
-    expect(
-      tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
-      palette.value.background,
-    );
-    expect(tester.takeException(), isNull);
-  });
 
-  testWidgets('DNA card, bars and chips follow all palettes with contrast', (
+      await tester.tap(find.byTooltip('mix_popularity_balanced'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('mix_popularity_strong').last);
+      await tester.pumpAndSettle();
+
+      for (final colors in palettes) {
+        palette.value = colors;
+        await tester.pump();
+        final mixScaffold = tester.widget<Scaffold>(
+          find.descendant(
+            of: find.byType(MixScreen),
+            matching: find.byType(Scaffold),
+          ),
+        );
+        expect(mixScaffold.backgroundColor, colors.background);
+        expect(tester.widget<Text>(find.text('MIX')).style!.color, colors.text);
+        expect(find.byTooltip('mix_popularity_strong'), findsOneWidget);
+        expect(find.byType(MixEmptyState), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      expect(service.requests, 0);
+      tester.view.physicalSize = const Size(700, 320);
+      await tester.pump();
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+        palette.value.background,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Mix seed picker keeps query, scroll and selection after keyboard dismissal',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalizationService().init();
+        await loadReviewFonts();
+      });
+      addTearDown(LocalizationService.resetForTesting);
+      final catalogue = _SeedCatalogue();
+      getIt.registerSingleton<SeriesSearchService>(catalogue);
+      tester.view.physicalSize = const Size(390, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ),
+          builder: (_, child) =>
+              RepaintBoundary(key: reviewCaptureKey, child: child),
+          home: const MixScreen(),
+        ),
+      );
+      await captureReviewWidget(tester, 's72-mix-empty');
+      await tester.tap(find.text('Add seed series'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'moon');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      final list = find.byType(ListView);
+      final controller = tester.widget<ListView>(list).controller!;
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(find.text('Moon Archive 01'), findsOneWidget);
+      await captureReviewWidget(tester, 's72-mix-picker-keyboard-insets');
+      await tester.drag(list, const Offset(0, -310));
+      await tester.pumpAndSettle();
+      final beforeInsetChange = controller.offset;
+      expect(beforeInsetChange, greaterThan(0));
+      expect(tester.testTextInput.isVisible, isFalse);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(controller.offset, beforeInsetChange);
+      expect(tester.widget<TextField>(field).controller!.text, 'moon');
+      expect(catalogue.pages, [1]);
+      await captureReviewWidget(tester, 's72-mix-picker-dismissed-keyboard');
+      final row = find.text('Moon Archive 08');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Moon Archive 08'), findsOneWidget);
+      expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, 'Moon Archive 08'))
+            .selected,
+        isTrue,
+      );
+      await tester.fling(list, const Offset(0, -1100), 1800);
+      await tester.pumpAndSettle();
+      expect(catalogue.pages, [1, 2]);
+      final nextRow = find.text('Moon Archive 32');
+      await tester.scrollUntilVisible(
+        nextRow,
+        230,
+        scrollable: find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(nextRow);
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 25'), findsOneWidget);
+      await captureReviewWidget(tester, 's72-mix-picker-multiple-seeds');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Moon Archive 08'), findsOneWidget);
+      expect(find.text('Moon Archive 32'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'desktop Mix sorts the entire five-page window and resets filters',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalizationService().init();
+        await loadReviewFonts();
+      });
+      addTearDown(LocalizationService.resetForTesting);
+      getIt.registerSingleton<SeriesSearchService>(_SeedCatalogue());
+      service.resultForPage = (page, filters) => MixResult(
+        series: [
+          for (var index = (page - 1) * 24 + 1; index <= page * 24; index++)
+            if (filters?.type.isEmpty != false || index.isEven)
+              Series.fromJson({
+                'id': 100 + index,
+                'title': 'Mix series $index',
+                'type': index.isEven ? 'novel' : 'manga',
+                'state': 'active',
+                'content_rating': 'safe',
+                'rating': (index / 1.2).toStringAsFixed(2),
+              }),
+        ],
+        dna: const [
+          MixDnaTag(tagId: 1, name: 'Mystery', weight: 50),
+          MixDnaTag(tagId: 2, name: 'Adventure', weight: 24),
+          MixDnaTag(tagId: 3, name: 'Folklore', weight: 13),
+          MixDnaTag(tagId: 4, name: 'Friendship', weight: 8),
+          MixDnaTag(tagId: 5, name: 'Travel', weight: 3),
+          MixDnaTag(tagId: 6, name: 'School Life', weight: 1),
+          MixDnaTag(tagId: 7, name: 'Found Family', weight: 1),
+        ],
+        seedCount: 1,
+        nextPage: page == 5 ? null : page + 1,
+        total: filters?.type.isEmpty != false ? 120 : 60,
+      );
+      tester.view.physicalSize = const Size(1180, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final palette = ValueNotifier(EirenYuPalette.dark);
+      addTearDown(palette.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder<MbPalette>(
+          valueListenable: palette,
+          builder: (_, colors, _) => MaterialApp(
+            theme: AppTheme.build(showTooltips: true, palette: colors),
+            themeAnimationDuration: Duration.zero,
+            builder: (_, child) =>
+                RepaintBoundary(key: reviewCaptureKey, child: child),
+            home: const MixScreen(),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Add seed series'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'moon');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moon Archive 01'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('24 loaded'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Balanced'));
+      await tester.pumpAndSettle();
+      for (final option in ['Off', 'Light', 'Balanced', 'Strong']) {
+        expect(find.text(option), findsWidgets);
+      }
+      await captureReviewWidget(tester, 's72-mix-popularity-menu');
+      await tester.tap(find.text('Strong').last);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Strong'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Best Match'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .text(LocalizationService().translate('mix_sort_highest_rated'))
+            .last,
+      );
+      await tester.pumpAndSettle();
+      expect(service.requestedPages.toSet(), {1, 2, 3, 4, 5});
+      expect(find.text('120 loaded'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mix_220')), findsOneWidget);
+      await captureReviewWidget(tester, 's72-desktop-mix-full-sort-dark');
+      palette.value = EirenYuPalette.light;
+      await tester.pumpAndSettle();
+      await captureReviewWidget(tester, 's72-desktop-mix-full-sort-light');
+
+      await tester.tap(find.byTooltip('Format'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Novel').last);
+      await tester.pumpAndSettle();
+      expect(find.text('60 loaded'), findsOneWidget);
+      expect(find.text('Clear filters'), findsOneWidget);
+      await captureReviewWidget(tester, 's72-mix-active-filters');
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Best Match'), findsOneWidget);
+      expect(find.text('Moon Archive 01'), findsOneWidget);
+      expect(find.byTooltip('Strong'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('DNA uses one bar with stable colors and normalized shares', (
     tester,
   ) async {
     const dna = [
@@ -153,6 +391,7 @@ void main() {
       MixDnaTag(tagId: 5, name: 'Comedy', weight: .2),
       MixDnaTag(tagId: 6, name: 'Adventure', weight: .1),
     ];
+    List<Color>? previous;
     for (final colors in palettes) {
       await tester.pumpWidget(
         _app(
@@ -162,78 +401,71 @@ void main() {
           ),
         ),
       );
-      final boxes = tester
-          .widgetList<Container>(
-            find.descendant(
-              of: find.byType(MixDnaSection),
-              matching: find.byType(Container),
-            ),
+      final bar = find.byKey(const ValueKey('mix-dna-segments'));
+      expect(bar, findsOneWidget);
+      final segments = tester
+          .widgetList<ColoredBox>(
+            find.descendant(of: bar, matching: find.byType(ColoredBox)),
           )
-          .map(_box)
+          .map((box) => box.color)
           .toList();
-      expect(boxes.any((box) => box.color == colors.surface), isTrue);
-      expect(boxes.any((box) => box.color == colors.surfaceRaised), isTrue);
-      expect(boxes.any((box) => box.color == colors.progressIndicator), isTrue);
-      expect(
-        MbPalette.contrastRatio(colors.progressIndicator, colors.surfaceRaised),
-        greaterThanOrEqualTo(3),
-      );
-      final percent = tester.widget<Text>(find.text('100%'));
-      expect(
-        MbPalette.contrastRatio(percent.style!.color!, colors.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(find.text('Adventure'), findsOneWidget);
+      expect(segments.toSet(), hasLength(dna.length));
+      if (previous != null) expect(segments, previous);
+      previous = segments;
+      expect(find.text('Fantasy 32.3%'), findsOneWidget);
+      expect(find.text('Adventure 3.2%'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
 
-  testWidgets('options keep readable login state and functional switch', (
-    tester,
-  ) async {
-    final controller = MixController();
-    addTearDown(controller.dispose);
-    for (final colors in palettes) {
-      await tester.pumpWidget(
-        _app(
-          colors,
-          SingleChildScrollView(
-            child: MixOptionsSection(
-              controller: controller,
-              l10n: LocalizationService(),
+  testWidgets(
+    'options keep readable access state and themed disabled switches',
+    (tester) async {
+      final controller = MixController();
+      addTearDown(controller.dispose);
+      for (final colors in palettes) {
+        await tester.pumpWidget(
+          _app(
+            colors,
+            SingleChildScrollView(
+              child: MixOptionsSection(
+                controller: controller,
+                l10n: LocalizationService(),
+              ),
             ),
           ),
-        ),
-      );
-      final disabled = tester.widget<Text>(find.text('Requires login').first);
-      final card = tester.widget<Container>(
-        find
-            .descendant(
-              of: find.byType(MixOptionsSection),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      expect(_box(card).color, colors.surface);
-      expect(
-        MbPalette.contrastRatio(disabled.style!.color!, colors.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches[1].onChanged, isNull);
-      expect(switches[2].onChanged, isNull);
-      expect(
-        switches.first.activeTrackColor,
-        colors.accentOn(colors.surface, minimum: 3),
-      );
-      expect(tester.takeException(), isNull);
-    }
-    await tester.tap(find.byType(Switch).first);
-    await tester.pump();
-    expect(controller.strictMode, isTrue);
-  });
+        );
+        final disabled = tester.widget<Text>(
+          find.text('mix_library_unavailable').first,
+        );
+        final card = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byType(MixOptionsSection),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        expect(_box(card).color, colors.surface);
+        expect(
+          MbPalette.contrastRatio(disabled.style!.color!, colors.surface),
+          greaterThanOrEqualTo(4.5),
+        );
+        final switches = tester
+            .widgetList<Switch>(find.byType(Switch))
+            .toList();
+        expect(switches[1].onChanged, isNull);
+        expect(switches[0].onChanged, isNull);
+        expect(
+          switches.first.activeTrackColor,
+          colors.accentOn(colors.surface, minimum: 3),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 
-  testWidgets('seed search, suggestions, removal and states stay themed', (
+  testWidgets('seed picker launch, removal and states stay themed', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -241,16 +473,11 @@ void main() {
     addTearDown(tester.view.reset);
     final controller = MixController();
     addTearDown(controller.dispose);
-    final search = TextEditingController();
-    final focus = FocusNode();
-    addTearDown(search.dispose);
-    addTearDown(focus.dispose);
     controller.addSeed(_series(1));
     controller.addSeed(_series(2));
     await tester.runAsync(
       () async => await Future<void>.delayed(Duration.zero),
     );
-    var removed = 0;
     var added = 0;
     for (final colors in [EirenYuPalette.dark, EirenYuPalette.light]) {
       await tester.pumpWidget(
@@ -260,43 +487,19 @@ void main() {
             child: MixSeedSection(
               controller: controller,
               l10n: LocalizationService(),
-              searchController: search,
-              searchFocus: focus,
-              suggestions: const [],
-              showSuggestions: false,
               onSeedTap: (_) {},
-              onSeedRemove: (seed) {
-                removed++;
-                controller.removeSeed(seed);
-              },
-              onSuggestionSelected: (_) {},
-              onSuggestedSeedAdded: (_) => added++,
-              onClearSearch: search.clear,
+              onPickSeeds: () => added++,
             ),
           ),
         ),
       );
-      final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.decoration!.fillColor, colors.surfaceRaised);
-      expect(
-        MbPalette.contrastRatio(
-          field.decoration!.hintStyle!.color!,
-          colors.surfaceRaised,
-        ),
-        greaterThanOrEqualTo(4.5),
-      );
       expect(find.text('Seed 1'), findsOneWidget);
-      expect(find.text('Suggested'), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.text('Suggested')).style!.color,
-        colors.text,
-      );
       expect(tester.takeException(), isNull);
     }
-    await tester.tap(find.text('Suggested'));
+    await tester.tap(find.text('mix_add_seed'));
     expect(added, 1);
     await tester.tap(find.byIcon(Icons.close_rounded).first);
-    expect(removed, 1);
+    expect(controller.seeds.map((seed) => seed.id), ['2']);
 
     for (final colors in palettes) {
       await tester.pumpWidget(

@@ -34,11 +34,19 @@ class MixResultsSliver extends StatelessWidget {
     if (!controller.hasSeeds) {
       return _fill(MixEmptyState(l10n: l10n));
     }
+    if (controller.bindingUnavailable) {
+      return _fill(
+        Center(child: Text(l10n.translate('mix_library_unavailable'))),
+      );
+    }
+    if (controller.assembling && controller.error == null) {
+      return _fill(Center(child: Text(l10n.translate('mix_results_sorting'))));
+    }
     if (controller.isLoading) {
       return _fill(MixLoadingState(l10n: l10n));
     }
-    if (controller.error != null) {
-      return _fill(MixErrorState(l10n: l10n, onRetry: controller.refresh));
+    if (controller.error != null && controller.results.isEmpty) {
+      return _fill(MixErrorState(l10n: l10n, onRetry: controller.loadMore));
     }
     if (controller.results.isEmpty) {
       return _fill(MixNoResultsState(l10n: l10n));
@@ -56,20 +64,15 @@ class MixResultsSliver extends StatelessWidget {
   Widget _buildResults(BuildContext context, SettingsManager settings) {
     final style = settings.resolvedBrowseListStyle;
 
-    final delegate = SliverChildBuilderDelegate(
-      (context, index) {
-        final series = controller.results[index];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-          onTap: () => onSeriesTap(series),
-          child: EntryListItem(
-            key: ValueKey('mix_${series.id}'),
-            series: series,
-          ),
-        );
-      },
-      childCount: controller.results.length,
-    );
+    final results = controller.results;
+    final delegate = SliverChildBuilderDelegate((context, index) {
+      final series = results[index];
+      return InkWell(
+        borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+        onTap: () => onSeriesTap(series),
+        child: EntryListItem(key: ValueKey('mix_${series.id}'), series: series),
+      );
+    }, childCount: results.length);
 
     // The list styles are row layouts, not cells — forcing them through a grid
     // delegate squeezes them into cover-shaped boxes.

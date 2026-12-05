@@ -1,6 +1,11 @@
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:mangabaka_app/features/browse/widgets/mix/mix_filters.dart';
+import 'package:mangabaka_app/core/database/database.dart';
+import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
@@ -30,15 +35,21 @@ class _MockMixService extends Fake implements MixService {
   Future<MixResult> fetchMix({
     required List<int> seriesIds,
     int limit = 24,
+    int page = 1,
+    MixPopularity popularity = MixPopularity.balanced,
+    SearchFilters? filters,
     List<String>? contentRating,
     List<String>? notContentRating,
-    bool strict = false,
+    bool strict = true,
     String? blendUserId,
     String? excludeUserLibrary,
   }) async {
     fetchMixCalls++;
     lastFetchMixArgs = {
       'ids': seriesIds,
+      'page': page,
+      'popularity': popularity,
+      'filters': filters,
       'strict': strict,
       'blendUserId': blendUserId,
       'excludeUserLibrary': excludeUserLibrary,
@@ -55,25 +66,49 @@ class _MockMixService extends Fake implements MixService {
   }
 
   @override
-  Future<List<AutocompleteSeriesResult>> fetchSeedSuggestions(List<int> seriesIds) async {
+  Future<List<AutocompleteSeriesResult>> fetchSeedSuggestions(
+    List<int> seriesIds,
+  ) async {
     fetchSeedCalls++;
     return seedSuggestions;
   }
 }
 
 class _MockAuth extends Fake implements ProfileAuthService {
+  final changes = ChangeNotifier();
+  static const account = 'deafb123-1111-4444-8888-aaaaaaaaaaaa';
+  LibraryCacheLease? lease;
+  bool read = true;
+  int generation = 1;
+  int session = 1;
+  String profile = account;
   @override
   bool get isLoggedIn => true;
   @override
+  bool get canReadLibrary => read;
+  @override
+  int get sessionGeneration => session;
+  @override
+  int get libraryAuthorizationGeneration => generation;
+  @override
+  LibraryCacheLease? get libraryLease => lease;
+  @override
   MbProfile? get cachedProfile =>
-      MbProfile(id: 'user-42', role: 'user', scopes: const []);
+      MbProfile(id: profile, role: 'user', scopes: const []);
   @override
-  void addListener(VoidCallback l) {}
+  void addListener(VoidCallback listener) => changes.addListener(listener);
   @override
-  void removeListener(VoidCallback l) {}
+  void removeListener(VoidCallback listener) =>
+      changes.removeListener(listener);
 }
 
-Series _series(String id, {String title = 'Test'}) {
+Series _series(
+  String id, {
+  String title = 'Test',
+  String rating = '',
+  String type = '',
+  String contentRating = 'safe',
+}) {
   return Series.fromJson({
     'id': id,
     'title': title,
@@ -87,9 +122,9 @@ Series _series(String id, {String title = 'Test'}) {
     'status': '',
     'is_licensed': false,
     'has_anime': false,
-    'content_rating': 'safe',
-    'type': '',
-    'rating': '',
+    'content_rating': contentRating,
+    'type': type,
+    'rating': rating,
     'final_volume': '',
     'total_chapters': '',
     'links': [],
@@ -105,6 +140,7 @@ void main() {
 
   late _MockMixService mockMix;
   late MixController controller;
+  late _MockAuth auth;
 
   setUp(() async {
     await resetServiceLocator();
@@ -112,18 +148,29 @@ void main() {
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (call) async => '.',
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => '.',
+        );
     SharedPreferences.setMockInitialValues({});
     SettingsManager.resetForTesting();
     await SettingsManager().init();
 
     mockMix = _MockMixService();
     getIt.registerSingleton<MixService>(mockMix);
-    getIt.registerSingleton<ProfileAuthService>(_MockAuth());
+    auth = _MockAuth();
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    auth.lease = await db.ownedLibraryDao.activate(
+      VerifiedLibraryOwner.fromVerifiedAccountId(_MockAuth.account),
+    );
+    await db.close();
+    getIt.registerSingleton<ProfileAuthService>(auth);
 
     controller = MixController();
+  });
+
+  tearDown(() {
+    controller.dispose();
+    auth.changes.dispose();
   });
 
   group('MixController seeds', () {
@@ -153,7 +200,11 @@ void main() {
     });
 
     test('removeSeed clears results when last seed removed', () async {
-      mockMix.mixResult = MixResult(series: [_series('99')], dna: const [], seedCount: 1);
+      mockMix.mixResult = MixResult(
+        series: [_series('99')],
+        dna: const [],
+        seedCount: 1,
+      );
       controller.addSeed(_series('1'));
       await Future<void>.delayed(Duration.zero);
       expect(controller.results, isNotEmpty);
@@ -183,24 +234,29 @@ void main() {
   });
 
   group('MixController fetch behavior', () {
-    test('passes strict, blendUserId, excludeUserLibrary when enabled', () async {
-      controller.setStrictMode(true);
-      controller.setBlendUser(true);
-      controller.setExcludeLibrary(true);
-      controller.addSeed(_series('5'));
-      await Future<void>.delayed(Duration.zero);
+    test(
+      'passes strict, blendUserId, excludeUserLibrary when enabled',
+      () async {
+        controller.setBlendUser(true);
+        controller.setExcludeLibrary(true);
+        controller.addSeed(_series('5'));
+        await Future<void>.delayed(Duration.zero);
 
-      final args = mockMix.lastFetchMixArgs!;
-      expect(args['strict'], isTrue);
-      expect(args['blendUserId'], 'user-42');
-      expect(args['excludeUserLibrary'], 'user-42');
-    });
+        final args = mockMix.lastFetchMixArgs!;
+        expect(args['strict'], isTrue);
+        expect(args['blendUserId'], _MockAuth.account.replaceAll('-', ''));
+        expect(
+          args['excludeUserLibrary'],
+          _MockAuth.account.replaceAll('-', ''),
+        );
+      },
+    );
 
     test('records error string on failure and clears results', () async {
       mockMix.mixError = Exception('mix down');
       controller.addSeed(_series('1'));
       await Future<void>.delayed(Duration.zero);
-      expect(controller.error, contains('mix down'));
+      expect(controller.error, 'mix_failed');
       expect(controller.results, isEmpty);
       expect(controller.isLoading, isFalse);
     });
@@ -236,43 +292,216 @@ void main() {
       expect(controller.isLoading, isFalse);
     });
 
-    test('slow mix response is discarded when a newer fetch finished', () async {
-      final slowResponse = Completer<MixResult>();
-      mockMix.pendingMixResponse = slowResponse.future;
+    test(
+      'slow mix response is discarded when a newer fetch finished',
+      () async {
+        final slowResponse = Completer<MixResult>();
+        mockMix.pendingMixResponse = slowResponse.future;
 
-      // First fetch hangs.
+        // First fetch hangs.
+        controller.addSeed(_series('1'));
+        await Future<void>.delayed(Duration.zero);
+
+        // Second fetch resolves immediately with the fresh result.
+        mockMix.mixResult = MixResult(
+          series: [_series('98', title: 'Fresh')],
+          dna: const [],
+          seedCount: 2,
+        );
+        controller.addSeed(_series('2'));
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.results.map((s) => s.title), ['Fresh']);
+
+        // The old response arrives late — it must not overwrite the fresh one.
+        slowResponse.complete(
+          MixResult(
+            series: [_series('99', title: 'Stale')],
+            dna: const [],
+            seedCount: 1,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.results.map((s) => s.title), ['Fresh']);
+        expect(controller.isLoading, isFalse);
+      },
+    );
+  });
+
+  test(
+    'alternate ordering waits for every page and restores server order',
+    () async {
+      mockMix.mixResult = MixResult(
+        series: [_series('11', rating: '60', type: 'manga')],
+        dna: const [],
+        seedCount: 1,
+        nextPage: 2,
+        total: 3,
+      );
       controller.addSeed(_series('1'));
       await Future<void>.delayed(Duration.zero);
-
-      // Second fetch resolves immediately with the fresh result.
-      mockMix.mixResult =
-          MixResult(series: [_series('2', title: 'Fresh')], dna: const [], seedCount: 2);
-      controller.addSeed(_series('2'));
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.results.map((s) => s.title), ['Fresh']);
-
-      // The old response arrives late — it must not overwrite the fresh one.
-      slowResponse.complete(
-        MixResult(series: [_series('99', title: 'Stale')], dna: const [], seedCount: 1),
+      expect(controller.results.map((series) => series.id), ['11']);
+      final held = Completer<MixResult>();
+      mockMix.pendingMixResponse = held.future;
+      controller.setSort(MixSort.highestRated);
+      expect(controller.assembling, isTrue);
+      expect(controller.results, isEmpty);
+      expect(mockMix.lastFetchMixArgs!['page'], 2);
+      held.complete(
+        MixResult(
+          series: [
+            _series('11'),
+            _series('12', rating: '90', type: 'novel'),
+            _series('13'),
+          ],
+          dna: const [],
+          seedCount: 1,
+        ),
       );
       await Future<void>.delayed(Duration.zero);
-
-      expect(controller.results.map((s) => s.title), ['Fresh']);
-      expect(controller.isLoading, isFalse);
+      expect(controller.results.map((series) => series.id), ['12', '11', '13']);
+      controller.clearFilters();
+      expect(controller.results.map((series) => series.id), ['11', '12', '13']);
+      expect(mockMix.fetchMixCalls, 2);
+      controller.setFilters(SearchFilters(type: ['manga']));
+      controller.setFilters(
+        SearchFilters(type: ['manga'], status: ['completed']),
+      );
+      expect(controller.results, isEmpty);
+      mockMix.mixResult = MixResult(
+        series: [_series('11', type: 'manga')],
+        dna: [],
+        seedCount: 1,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 225));
+      expect((mockMix.lastFetchMixArgs!['filters'] as SearchFilters).status, [
+        'completed',
+      ]);
+      expect(controller.results.map((series) => series.id), ['11']);
+      expect(mockMix.fetchMixCalls, 3);
+    },
+  );
+  for (final change in ['filters', 'account', 'grant', 'accepted']) {
+    testWidgets('Mix restricted confirmation scope: $change', (tester) async {
+      final settings = SettingsManager();
+      await settings.setContentPreferences(['safe']);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MixFilters(controller: controller)),
+        ),
+      );
+      await tester.tap(find.byTooltip('content_rating'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('content_rating_erotica'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      switch (change) {
+        case 'filters':
+          controller.setFilters(SearchFilters(type: ['manga']));
+        case 'account':
+          auth.profile = 'replacement';
+          auth.session++;
+          auth.changes.notifyListeners();
+        case 'grant':
+          auth.read = false;
+          auth.generation++;
+          auth.changes.notifyListeners();
+      }
+      await tester.tap(find.text('content_restricted_enable'));
+      await tester.pumpAndSettle();
+      expect(
+        settings.contentPreferences,
+        change == 'accepted' ? ['safe', 'erotica'] : ['safe'],
+      );
+      expect(
+        controller.filters.contentRating,
+        change == 'accepted' ? ['erotica'] : isEmpty,
+      );
     });
-  });
+  }
 
-  group('MixController seed suggestions', () {
-    test('hides series that are already seeds', () async {
-      mockMix.seedSuggestions = [
-        const AutocompleteSeriesResult(id: 1, title: 'A', thumbnailUrl: ''),
-        const AutocompleteSeriesResult(id: 999, title: 'B', thumbnailUrl: ''),
-      ];
+  MixResult page(List<Series> rows, [int? next]) =>
+      MixResult(series: rows, dna: [], seedCount: 1, nextPage: next);
+
+  for (final change in ['account', 'grant', 'ratings']) {
+    test('Mix invalidates an append immediately on $change changes', () async {
+      final settings = SettingsManager();
+      await settings.setContentPreferences(['safe', 'erotica']);
+      controller.setExcludeLibrary(change != 'ratings');
+      controller.setBlendUser(change == 'grant');
+      mockMix.mixResult = page([_series('11', contentRating: 'erotica')], 2);
       controller.addSeed(_series('1'));
-      controller.addSeed(_series('2'));
       await Future<void>.delayed(Duration.zero);
-
-      expect(controller.seedSuggestions.map((s) => s.id), [999]);
+      expect(controller.results.single.id, '11');
+      final held = Completer<MixResult>();
+      mockMix.pendingMixResponse = held.future;
+      final append = controller.loadMore();
+      switch (change) {
+        case 'account':
+          auth.profile = 'replacement';
+          auth.session++;
+          auth.changes.notifyListeners();
+        case 'grant':
+          auth.read = false;
+          auth.generation++;
+          auth.changes.notifyListeners();
+        case 'ratings':
+          mockMix.mixResult = page([_series('13')]);
+          await settings.setContentPreferences(['safe']);
+      }
+      expect(controller.results, isEmpty);
+      held.complete(page([_series('12')], 3));
+      await append;
+      expect(controller.results, isEmpty);
+      if (change == 'ratings') {
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+        expect(controller.results.single.id, '13');
+        expect(mockMix.lastFetchMixArgs!['page'], 1);
+      } else {
+        expect(controller.bindingUnavailable, isTrue);
+        await controller.loadMore();
+        expect(mockMix.fetchMixCalls, 2);
+      }
     });
+  }
+
+  test('Mix retries the failed page and deduplicates its results', () async {
+    mockMix.mixResult = page([_series('11')], 2);
+    controller.addSeed(_series('1'));
+    await Future<void>.delayed(Duration.zero);
+    mockMix.mixError = StateError('fixture page failure');
+    await controller.loadMore();
+    expect(controller.error, 'mix_failed');
+    expect(controller.nextPage, 2);
+    expect(controller.results.single.id, '11');
+    mockMix.mixError = null;
+    mockMix.mixResult = page([_series('11'), _series('12')], 3);
+    await controller.loadMore();
+    expect(mockMix.lastFetchMixArgs!['page'], 2);
+    expect(controller.results.map((series) => series.id), ['11', '12']);
+    expect(controller.nextPage, 3);
   });
+
+  test(
+    'Best Match interrupts assembly and retains genuine continuation',
+    () async {
+      mockMix.mixResult = page([_series('11')], 2);
+      controller.addSeed(_series('1'));
+      await Future<void>.delayed(Duration.zero);
+      final held = Completer<MixResult>();
+      mockMix.pendingMixResponse = held.future;
+      controller.setSort(MixSort.highestRated);
+      expect(controller.results, isEmpty);
+      controller.setSort(MixSort.bestMatch);
+      expect(controller.results.single.id, '11');
+      held.complete(page([], 3));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.nextPage, 3);
+      expect(mockMix.fetchMixCalls, 2);
+      mockMix.mixResult = page([_series('13')]);
+      await controller.loadMore();
+      expect(mockMix.lastFetchMixArgs!['page'], 3);
+      expect(controller.results.map((series) => series.id), ['11', '13']);
+    },
+  );
 }

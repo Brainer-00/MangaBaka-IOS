@@ -268,6 +268,14 @@ void main() {
     200,
   );
 
+  Future<void> loadStrings() async {
+    SharedPreferences.setMockInitialValues({});
+    SettingsManager.resetForTesting();
+    await SettingsManager().init();
+    LocalizationService.resetForTesting();
+    await LocalizationService().init();
+  }
+
   Widget directory({int? publisherId, MbPalette? palette}) => MaterialApp(
     theme: palette == null
         ? null
@@ -431,21 +439,40 @@ void main() {
   );
 
   testWidgets(
-    'cold public detail holds its controls in place while viewer status settles',
+    'cold public detail waits for viewer status before revealing any controls',
     (tester) async {
+      await tester.runAsync(loadStrings);
+      addTearDown(LocalizationService.resetForTesting);
+      tester.view.physicalSize = const Size(390, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final held = Completer<http.Response>();
+      var opened = false;
       intercept = (request) async {
         if (request.url.path.endsWith('/search')) {
           return publicPage(request, [_stack()]);
         }
         if (request.url.path == '/v2/stacks/1') {
+          opened = true;
           return _response(_publicDetail(description: 'Public description'));
         }
-        if (request.url.path.endsWith('/status')) return held.future;
+        if (request.url.path.endsWith('/status')) {
+          return opened
+              ? held.future
+              : _response([_status(StackRelationship.none)]);
+        }
         throw StateError('Unexpected fixture path');
       };
-      await tester.pumpWidget(directory());
+      await tester.pumpWidget(directory(palette: EirenYuPalette.dark));
       await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => precacheImage(
+          const ExactAssetImage(
+            'assets/branding/eirenyu/runtime/eren_refresh.webp',
+          ),
+          tester.element(find.byType(PublicStackDirectory)),
+        ),
+      );
       await tester.tap(find.text('Manga from the 1970s'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -457,19 +484,75 @@ void main() {
         of: find.byTooltip(LocalizationService().translate('save')),
         matching: find.byType(TextButton),
       );
-      expect(find.text('Public description'), findsOneWidget);
+      expect(opened, isTrue);
+      expect(find.text('Public description'), findsNothing);
       expect(
-        find.text(LocalizationService().translate('stack_viewer_pending')),
-        findsNothing,
+        find.text(LocalizationService().translate('stack_detail_loading')),
+        findsOneWidget,
       );
-      expect(tester.widget<TextButton>(save).onPressed, isNull);
-      final before = tester.getTopLeft(sort).dy;
-      await captureReviewWidget(tester, 's71-public-stack-viewer-held');
+      expect(find.byType(ErenSprite), findsOneWidget);
+      expect(sort, findsNothing);
+      expect(save, findsNothing);
+      await captureReviewWidget(tester, 's72-public-stack-viewer-held');
       held.complete(_response([_status(StackRelationship.none)]));
       await tester.pumpAndSettle();
       expect(tester.widget<TextButton>(save).onPressed, isNotNull);
-      expect(tester.getTopLeft(sort).dy, before);
-      await captureReviewWidget(tester, 's71-public-stack-viewer-ready');
+      expect(find.text('Public description'), findsOneWidget);
+      expect(sort, findsOneWidget);
+      await captureReviewWidget(tester, 's72-public-stack-viewer-ready');
+    },
+  );
+
+  testWidgets(
+    'timed-out public viewer data stays hidden until an explicit retry',
+    (tester) async {
+      await tester.runAsync(loadStrings);
+      addTearDown(LocalizationService.resetForTesting);
+      tester.view.physicalSize = const Size(390, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final held = Completer<http.Response>();
+      var statusReads = 0;
+      var opened = false;
+      intercept = (request) async {
+        final path = request.url.path;
+        if (path.endsWith('/search')) return publicPage(request, [_stack()]);
+        if (path == '/v2/stacks/1') {
+          opened = true;
+          return _response(_publicDetail(description: 'Verified content'));
+        }
+        if (path.endsWith('/status')) {
+          if (opened && ++statusReads == 1) return held.future;
+          return _response([_status(StackRelationship.none)]);
+        }
+        throw StateError('Unexpected fixture path');
+      };
+      await tester.pumpWidget(directory(palette: EirenYuPalette.dark));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manga from the 1970s'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const ValueKey('stack-detail-eren')), findsOneWidget);
+      expect(statusReads, 1);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pump();
+      final retry = find.widgetWithText(
+        TextButton,
+        LocalizationService().translate('retry'),
+      );
+      expect(retry, findsOneWidget);
+      expect(find.text('Verified content'), findsNothing);
+      await captureReviewWidget(tester, 's72-stack-bounded-failure');
+      held.complete(_response([_status(StackRelationship.following)]));
+      await tester.pumpAndSettle();
+      expect(retry, findsOneWidget);
+      expect(find.text('Verified content'), findsNothing);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(retry, findsNothing);
+      expect(find.text('Verified content'), findsOneWidget);
+      expect(controller.viewer(1)?.relationship, StackRelationship.none);
+      expect(statusReads, 2);
     },
   );
 
@@ -1579,14 +1662,6 @@ void main() {
     },
   );
 
-  Future<void> loadStrings() async {
-    SharedPreferences.setMockInitialValues({});
-    SettingsManager.resetForTesting();
-    await SettingsManager().init();
-    LocalizationService.resetForTesting();
-    await LocalizationService().init();
-  }
-
   for (final replaceGrant in [false, true]) {
     test(
       'superseded overview cannot request later sections (grant: $replaceGrant)',
@@ -1965,13 +2040,16 @@ void main() {
           expect(reads, 1);
           await tester.pump(const Duration(milliseconds: 475));
           final sort = find.byTooltip('Sort Stack series');
-          expect(sort, findsOneWidget);
-          expect(find.text('Library verification is pending.'), findsOneWidget);
+          expect(sort, findsNothing);
+          expect(
+            find.byKey(const ValueKey('stack-detail-eren')),
+            findsOneWidget,
+          );
+          expect(find.text('Library verification is pending.'), findsNothing);
           expect(
             find.textContaining(RegExp(r'^· \d+ in Library$')),
             findsNothing,
           );
-          final initialSortTop = tester.getTopLeft(sort).dy;
           if (permissionCycle) {
             auth.setLibraryPermissions(read: false, write: false);
             auth.setLibraryPermissions(read: true, write: true);
@@ -2005,7 +2083,7 @@ void main() {
             }
             await tester.pump(const Duration(milliseconds: 450));
             await tester.pump();
-            expect(find.text('Paused 1'), findsOneWidget);
+            expect(find.text('Paused 1'), findsNothing);
           }
           held.complete(_response([]));
           await tester.pumpAndSettle();
@@ -2013,7 +2091,7 @@ void main() {
           expect(find.text('Paused 1'), findsOneWidget);
           expect(find.text('Not in Library 1'), findsNothing);
           expect(find.textContaining('1 in Library'), findsOneWidget);
-          expect(tester.getTopLeft(sort).dy, initialSortTop);
+          expect(sort, findsOneWidget);
           expect(reads, permissionCycle ? 2 : 1);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
@@ -2107,8 +2185,6 @@ void main() {
         await tester.pumpAndSettle();
         try {
           expect(tester.takeException(), isNull);
-          expect(find.text('Stack member'), findsOneWidget);
-          expect(find.text('Eligible title'), findsOneWidget);
           expect(find.text('Restricted title'), findsNothing);
           expect(find.text('Select'), findsNothing);
           expect(
@@ -2117,10 +2193,14 @@ void main() {
           );
           final add = find.widgetWithText(FilledButton, 'Add to Library');
           if (failure) {
+            expect(find.text('Stack member'), findsNothing);
             expect(find.text('Not in Library 1'), findsNothing);
-            expect(tester.widget<FilledButton>(add).onPressed, isNull);
+            expect(add, findsNothing);
+            expect(find.text('Retry'), findsOneWidget);
             return;
           }
+          expect(find.text('Stack member'), findsOneWidget);
+          expect(find.text('Eligible title'), findsOneWidget);
           await SettingsManager().setShowLibraryProgress(true);
           await tester.pumpAndSettle();
           final badge = find.text('Ch. 3');
@@ -2383,7 +2463,7 @@ void main() {
   );
 
   testWidgets(
-    'owned Stack status failure offers Retry without moving the detail controls',
+    'owned Stack status failure offers Retry before showing detail controls',
     (tester) async {
       final pending = Completer<http.Response>();
       final summary = _stack(owner: 'reader', visibility: 'draft', count: 1);
@@ -2445,15 +2525,15 @@ void main() {
         LocalizationService().translate('stack_edit'),
       );
       expect(statusReads, 1);
-      expect(edit, findsOneWidget);
+      expect(edit, findsNothing);
       expect(retry, findsNothing);
-      final top = tester.getTopLeft(sort).dy;
+      expect(sort, findsNothing);
 
       pending.complete(http.Response('{}', 500));
       await tester.pumpAndSettle();
       expect(retry, findsOneWidget);
-      expect(edit, findsOneWidget);
-      expect(tester.getTopLeft(sort).dy, top);
+      expect(edit, findsNothing);
+      expect(sort, findsNothing);
 
       await tester.tap(retry);
       await tester.pumpAndSettle();
@@ -2461,7 +2541,7 @@ void main() {
       expect(detailReads, 2);
       expect(retry, findsNothing);
       expect(edit, findsOneWidget);
-      expect(tester.getTopLeft(sort).dy, top);
+      expect(sort, findsOneWidget);
       expect(requests.where((request) => request.method != 'GET'), isEmpty);
     },
   );
@@ -2949,11 +3029,15 @@ void main() {
     );
   }
 
-  testWidgets('public follow and unfollow animate after confirmation', (
+  testWidgets('public relationship icons animate before transport confirms', (
     tester,
   ) async {
     await tester.runAsync(loadStrings);
+    tester.view.physicalSize = const Size(390, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final pending = Completer<http.Response>();
+    final pendingVote = Completer<http.Response>();
     intercept = (request) async {
       final path = request.url.path;
       if (path.endsWith('/search')) return publicPage(request, [_stack()]);
@@ -2968,15 +3052,11 @@ void main() {
         return _response(_status(serverState));
       }
       if (path.endsWith('/votes/1') && request.method == 'PUT') {
-        return _response({
-          ..._status(serverState),
-          'has_voted': true,
-          'vote_count': 1,
-        });
+        return pendingVote.future;
       }
       return null;
     };
-    await tester.pumpWidget(directory());
+    await tester.pumpWidget(directory(palette: EirenYuPalette.dark));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manga from the 1970s'));
     await tester.pumpAndSettle();
@@ -2988,6 +3068,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
     expect(find.text('Following'), findsNothing);
+    expect(find.byTooltip('Unfollow'), findsOneWidget);
+    expect(find.byTooltip('Unsave and unfollow'), findsOneWidget);
+    expect(controller.viewer(1)?.relationship, StackRelationship.none);
+    await captureReviewWidget(tester, 's72-stack-follow-pending-75ms');
     final mutations = requests.where((request) => request.method == 'PUT');
     expect(mutations, hasLength(1));
     serverState = StackRelationship.following;
@@ -2995,7 +3079,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
     expect(find.text('Following'), findsOneWidget);
-    await captureReviewWidget(tester, 's71-stack-bell-fill-intermediate');
+    await captureReviewWidget(tester, 's72-stack-follow-confirmed');
     await tester.tap(find.byTooltip('Unfollow'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 140));
@@ -3009,11 +3093,16 @@ void main() {
     await tester.tap(find.byTooltip('Vote · 0 votes'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(controller.viewer(1)?.voted, isTrue);
-    await captureReviewWidget(tester, 's71-stack-arrow-fill-intermediate');
+    expect(controller.viewer(1)?.voted, isFalse);
+    expect(find.byTooltip('Remove vote · 1 vote'), findsOneWidget);
+    await captureReviewWidget(tester, 's72-stack-vote-pending-100ms');
+    pendingVote.complete(
+      _response({..._status(serverState), 'has_voted': true, 'vote_count': 1}),
+    );
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove vote · 1 vote'), findsOneWidget);
-    await captureReviewWidget(tester, 's71-stack-arrow-filled');
+    expect(controller.viewer(1)?.voted, isTrue);
+    await captureReviewWidget(tester, 's72-stack-vote-confirmed');
   });
 
   testWidgets('R1 coupled Unsave clears the visible Following confirmation', (
@@ -3053,7 +3142,9 @@ void main() {
     }
 
     await unsave();
-    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    expect(find.byTooltip('Follow and save'), findsOneWidget);
+    await captureReviewWidget(tester, 's72-coupled-unsave-pending');
     serverState = StackRelationship.none;
     deletion.complete(_response(_status(serverState)));
     await tester.pump();
@@ -3067,6 +3158,8 @@ void main() {
     await unsave();
     expect(controller.viewer(1)?.followed, isTrue);
     expect(find.text('Unfollowed'), findsNothing);
+    expect(find.byTooltip('Unsave and unfollow'), findsOneWidget);
+    await captureReviewWidget(tester, 's72-coupled-unsave-rollback');
     auth.replaceGrant(read: false, write: false);
     await tester.pump();
     expect(find.text('Following'), findsNothing);

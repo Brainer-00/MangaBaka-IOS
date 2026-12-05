@@ -390,6 +390,7 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                       ),
                   ],
                 ),
+                const SizedBox(height: 8),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: _tabs,

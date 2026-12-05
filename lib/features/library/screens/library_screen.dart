@@ -384,20 +384,23 @@ class LibraryScreenState extends State<LibraryScreen>
           onDismissError: () => _libraryService.syncStatus.value =
               _libraryService.syncStatus.value.copyWith(clearError: true),
         ),
-        if (lease != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: LibraryQuickFilters(
-              filters: _filters,
-              entries: snapshot.data ?? const [],
-              auth: getIt<ProfileAuthService>(),
-              isCurrent: () => mounted && identical(lease, _session.lease),
-              onChanged: updateFilters,
-            ),
-          ),
         Expanded(
           child: FloatingSearchViewport(
             controller: _search,
+            clearance: 8,
+            controls: lease != null
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: LibraryQuickFilters(
+                      filters: _filters,
+                      entries: snapshot.data ?? const [],
+                      auth: getIt<ProfileAuthService>(),
+                      isCurrent: () =>
+                          mounted && identical(lease, _session.lease),
+                      onChanged: updateFilters,
+                    ),
+                  )
+                : null,
             enabled: !_showCollections && _session.lease != null,
             field: LibrarySearchBar(
               controller: _searchText,

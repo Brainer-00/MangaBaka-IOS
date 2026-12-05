@@ -405,18 +405,23 @@ final class StackController extends ChangeNotifier {
     }
   }
 
-  Future<StackViewer?> refreshStatus(StackAccess access, int id) async {
-    if (!liveAccess(access)) return null;
+  Future<StackViewer?> refreshStatus(
+    StackAccess access,
+    int id, {
+    bool Function()? active,
+  }) async {
+    bool current() => liveAccess(access) && (active?.call() ?? true);
+    if (!current()) return null;
     if (busy(id) || isDetailUnavailable(id)) return viewer(id);
     final request = ++_sequence;
     final StackViewer status;
     try {
-      status = (await service.statuses(access, [id]))[id]!;
+      status = (await service.statuses(access, [id], active: active))[id]!;
     } catch (_) {
-      if (!liveAccess(access)) return null;
+      if (!current()) return null;
       rethrow;
     }
-    if (!liveAccess(access) || !canRead) return null;
+    if (!current() || !canRead) return null;
     if (!busy(id)) {
       _applyStatus(status, request, insert: true);
       notifyListeners();
@@ -428,21 +433,23 @@ final class StackController extends ChangeNotifier {
     StackAccess access,
     int id, {
     required bool owned,
+    bool Function()? active,
   }) async {
-    if (!liveAccess(access)) return null;
+    bool current() => liveAccess(access) && (active?.call() ?? true);
+    if (!current()) return null;
     if (busy(id)) return detail(id);
     final request = ++_sequence;
     final accessVersion = detailAccessVersion(id);
     try {
       final fresh = await service.detail(access, id, owned: owned);
-      if (!liveAccess(access) || !canRead) return null;
+      if (!current() || !canRead) return null;
       if (!busy(id) && detailAccessVersion(id) == accessVersion) {
         _applyDetail(fresh, request);
         notifyListeners();
       }
       return detail(id);
     } catch (error) {
-      if (!liveAccess(access)) return null;
+      if (!current()) return null;
       if (!busy(id) || _verifiedDetailDenial(error)) {
         _recordDetailFailure(id, error, request);
         notifyListeners();

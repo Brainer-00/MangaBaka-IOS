@@ -585,18 +585,10 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
               child: Text(_t('collection_list_incomplete')),
             )
           else if (list.seriesCount == 0)
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(_t('collection_no_titles')),
-                TextButton(
-                  onPressed: catalog.canWrite && collection.hasCurrentMembers
-                      ? () => _addTitles(context, catalog, collection)
-                      : null,
-                  child: Text(_t('collection_add_titles')),
-                ),
-              ],
+            _EmptyListAction(
+              onAdd: catalog.canWrite && collection.hasCurrentMembers
+                  ? () => _addTitles(context, catalog, collection)
+                  : null,
             )
           else if (entries.isEmpty && !collection.membersStale)
             Padding(
@@ -963,4 +955,29 @@ class _CollectionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EmptyListAction extends StatelessWidget {
+  const _EmptyListAction({required this.onAdd});
+
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(_t('collection_no_titles'), textAlign: TextAlign.center),
+          FilledButton.tonalIcon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add),
+            label: Text(_t('collection_add_titles')),
+          ),
+        ],
+      ),
+    ),
+  );
 }

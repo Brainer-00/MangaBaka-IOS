@@ -6,25 +6,18 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
 import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
+import 'package:mangabaka_app/features/browse/screens/mix_seed_picker.dart';
+import 'package:mangabaka_app/features/browse/widgets/mix/mix_filters.dart';
+import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_options_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_results_sliver.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_section.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/services/series_autocomplete_service.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 
-/// "Mix": pick a few series as seeds, get recommendations drawn from what they
-/// have in common.
-///
-/// This screen owns the seed search field's state and the controller's
-/// lifecycle; each section of the page is its own widget under
-/// `widgets/mix/`. Portrait stacks the sections in one scroll view; landscape
-/// puts the controls in a fixed left panel beside a scrolling results pane.
 class MixScreen extends StatefulWidget {
   const MixScreen({super.key, this.embedded = false});
 
@@ -35,89 +28,28 @@ class MixScreen extends StatefulWidget {
 }
 
 class _MixScreenState extends State<MixScreen> {
-  /// How long the suggestions panel lingers after the field loses focus, so a
-  /// tap *on* a suggestion is not cancelled by the blur that precedes it.
-  static const Duration _suggestionDismissDelay = Duration(milliseconds: 150);
-
   late final MixController _controller;
-  late final SeriesAutocompleteService _autocomplete;
-
-  final TextEditingController _searchCtrl = TextEditingController();
-  final FocusNode _searchFocus = FocusNode();
-
-  List<AutocompleteSeriesResult> _suggestions = const [];
-  bool _showSuggestions = false;
+  final _portraitScroll = ScrollController();
+  final _landscapeScroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _controller = MixController();
-    _autocomplete = SeriesAutocompleteService();
-
-    _searchCtrl.addListener(_onSearchChanged);
-    _searchFocus.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
-    _searchCtrl.removeListener(_onSearchChanged);
-    _searchFocus.removeListener(_onFocusChanged);
     _controller.dispose();
-    _autocomplete.dispose();
-    _searchCtrl.dispose();
-    _searchFocus.dispose();
+    _portraitScroll.dispose();
+    _landscapeScroll.dispose();
     super.dispose();
   }
 
-  void _onFocusChanged() {
-    if (_searchFocus.hasFocus) return;
-    Future.delayed(_suggestionDismissDelay, () {
-      // Re-check focus: it may have returned during the delay.
-      if (!mounted || _searchFocus.hasFocus) return;
-      setState(() => _showSuggestions = false);
-    });
-  }
-
-  void _onSearchChanged() {
-    final query = _searchCtrl.text.trim();
-    if (query.isEmpty) {
-      _clearSuggestions();
-      return;
-    }
-    _autocomplete.search(
-      query,
-      onResults: (results) {
-        if (!mounted) return;
-        setState(() {
-          _suggestions = results;
-          _showSuggestions = results.isNotEmpty && _searchFocus.hasFocus;
-        });
-      },
+  void _pickSeeds() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => MixSeedPicker(mix: _controller)),
     );
-  }
-
-  void _clearSuggestions() {
-    if (!mounted) return;
-    setState(() {
-      _suggestions = const [];
-      _showSuggestions = false;
-    });
-  }
-
-  void _selectSuggestion(AutocompleteSeriesResult result) {
-    _controller.addSeed(BrowseHelpers.convertAutocompleteToSeries(result));
-    _searchCtrl.clear();
-    _searchFocus.unfocus();
-    _clearSuggestions();
-  }
-
-  void _addSuggestionSeed(AutocompleteSeriesResult suggestion) {
-    _controller.addSeed(BrowseHelpers.convertAutocompleteToSeries(suggestion));
-  }
-
-  void _clearSearchField() {
-    _searchCtrl.clear();
-    _clearSuggestions();
   }
 
   void _navigateToDetail(Series series) {
@@ -127,20 +59,10 @@ class _MixScreenState extends State<MixScreen> {
     );
   }
 
-  /// True only once there is a generated, non-empty result set to label.
-  bool get _showResultsHeader =>
-      _controller.hasSeeds &&
-      !_controller.isLoading &&
-      _controller.error == null &&
-      _controller.results.isNotEmpty;
-
   @override
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
     return ListenableBuilder(
-      // SettingsManager is deliberately absent: only the results sliver reads
-      // it, and it subscribes on its own so a settings change does not rebuild
-      // the seed picker and DNA bars too.
       listenable: Listenable.merge([_controller, l10n]),
       builder: (context, _) {
         final isLandscape =
@@ -153,35 +75,71 @@ class _MixScreenState extends State<MixScreen> {
   Widget _buildPortrait(LocalizationService l10n) {
     return Scaffold(
       backgroundColor: context.colors.background,
-      body: ScrollToTopViewport(
-        child: CustomScrollView(
-          slivers: [
-            if (!widget.embedded)
-              SliverAppBar(
-                backgroundColor: context.colors.background,
-                surfaceTintColor: Colors.transparent,
-                leading: _backButton(),
-                title: _title(l10n),
-                centerTitle: true,
-                pinned: true,
-                actions: _actions(),
-              ),
-            if (widget.embedded && _controller.hasSeeds)
-              SliverToBoxAdapter(child: _embeddedActions()),
-            SliverToBoxAdapter(child: _seedSection(l10n)),
-            SliverToBoxAdapter(child: _optionsSection(l10n)),
-            if (_controller.dna.isNotEmpty)
-              SliverToBoxAdapter(child: _dnaSection(l10n)),
-            if (_showResultsHeader)
-              SliverToBoxAdapter(child: _resultsHeader(l10n)),
-            _resultsSliver(l10n),
-            // Clears the bottom navigation bar.
-            const SliverToBoxAdapter(child: SizedBox(height: 80)),
-          ],
-        ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: context.colors.background,
+              surfaceTintColor: Colors.transparent,
+              leading: _backButton(),
+              title: _title(l10n),
+              centerTitle: true,
+              actions: _actions(),
+            ),
+      body: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: _resultsViewport(_portraitScroll, [
+          if (widget.embedded && _controller.hasSeeds)
+            SliverToBoxAdapter(child: _embeddedActions()),
+          SliverToBoxAdapter(child: _seedSection(l10n)),
+          SliverToBoxAdapter(child: _optionsSection(l10n)),
+          if (_controller.dna.isNotEmpty)
+            SliverToBoxAdapter(child: _dnaSection(l10n)),
+          ..._resultSections(l10n),
+        ]),
       ),
     );
   }
+
+  Widget _resultsViewport(ScrollController scroll, List<Widget> slivers) {
+    return ScrollToTopViewport(
+      controller: scroll,
+      child: SeamlessPagination(
+        key: ValueKey(_controller.resultGeneration),
+        controller: scroll,
+        ready: !_controller.loadingPage && _controller.error == null,
+        nextPage: _controller.nextPage,
+        itemCount: _controller.results.length,
+        onNext: _controller.loadMore,
+        child: CustomScrollView(controller: scroll, slivers: slivers),
+      ),
+    );
+  }
+
+  List<Widget> _resultSections(
+    LocalizationService l10n, {
+    bool withControls = true,
+  }) => [
+    if (_controller.hasSeeds) ...[
+      if (withControls)
+        SliverToBoxAdapter(child: MixFilters(controller: _controller)),
+      if (_controller.results.isNotEmpty)
+        SliverToBoxAdapter(child: _resultsHeader(l10n)),
+      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+    ],
+    _resultsSliver(l10n),
+    if (_controller.error != null && _controller.results.isNotEmpty)
+      SliverToBoxAdapter(
+        child: Center(
+          child: TextButton(
+            onPressed: _controller.loadMore,
+            child: Text(l10n.translate('retry')),
+          ),
+        ),
+      ),
+    const SliverToBoxAdapter(
+      child: SizedBox(height: ScrollToTopViewport.clearance),
+    ),
+  ];
 
   Widget _buildLandscape(LocalizationService l10n) {
     // The control panel is proportional but bounded: below ~280px the seed
@@ -225,17 +183,17 @@ class _MixScreenState extends State<MixScreen> {
           ),
           VerticalDivider(width: 1, thickness: 1, color: context.colors.border),
           Expanded(
-            child: ScrollToTopViewport(
-              child: CustomScrollView(
-                slivers: [
-                  if (_showResultsHeader)
-                    SliverToBoxAdapter(child: _resultsHeader(l10n)),
-                  _resultsSliver(l10n),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: ScrollToTopViewport.clearance),
+            child: Column(
+              children: [
+                if (_controller.hasSeeds) MixFilters(controller: _controller),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: _resultsViewport(
+                    _landscapeScroll,
+                    _resultSections(l10n, withControls: false),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
@@ -263,12 +221,12 @@ class _MixScreenState extends State<MixScreen> {
         padding: const EdgeInsets.only(right: 8),
         child: IconButton(
           icon: Icon(
-            Icons.refresh_rounded,
+            Icons.backspace_outlined,
             color: context.colors.textMuted,
             size: 22,
           ),
           onPressed: _controller.clearSeeds,
-          tooltip: 'Clear seeds',
+          tooltip: LocalizationService().translate('mix_clear_seeds'),
         ),
       ),
   ];
@@ -279,15 +237,8 @@ class _MixScreenState extends State<MixScreen> {
   Widget _seedSection(LocalizationService l10n) => MixSeedSection(
     controller: _controller,
     l10n: l10n,
-    searchController: _searchCtrl,
-    searchFocus: _searchFocus,
-    suggestions: _suggestions,
-    showSuggestions: _showSuggestions,
     onSeedTap: _navigateToDetail,
-    onSeedRemove: _controller.removeSeed,
-    onSuggestionSelected: _selectSuggestion,
-    onSuggestedSeedAdded: _addSuggestionSeed,
-    onClearSearch: _clearSearchField,
+    onPickSeeds: _pickSeeds,
   );
 
   Widget _optionsSection(LocalizationService l10n) =>
@@ -300,7 +251,9 @@ class _MixScreenState extends State<MixScreen> {
     final header = MixSectionHeader(
       icon: Icons.auto_awesome_rounded,
       title: l10n.translate('mix_results'),
-      trailing: '${_controller.results.length}',
+      trailing: l10n
+          .translate('mix_results_loaded')
+          .replaceAll('{count}', '${_controller.results.length}'),
       trailingFontSize: 16,
     );
 

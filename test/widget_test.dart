@@ -271,6 +271,8 @@ void main() {
       expect(focus.hasFocus, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(field, findsNothing);
       expect(find.byType(FloatingSearchAction), findsOneWidget);
       expect(find.byType(DesktopLibraryScreen), findsOneWidget);
