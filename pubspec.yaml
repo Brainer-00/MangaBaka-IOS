@@ -72,6 +72,7 @@ flutter:
     - assets/branding/eirenyu/runtime/
     - assets/branding/eirenyu/launch_splash.png
     - assets/series_222_cover.jpg
+    - assets/attack_on_titan_volume_33_preview.webp
   uses-material-design: true
 
   fonts:

@@ -20,6 +20,14 @@ bool allRequestedRatingsBlocked(SearchFilters filters) =>
     blockedContentRatings(filters).isNotEmpty &&
     filters.allowedContent(SettingsManager().contentPreferences).isEmpty;
 
+const contentRatingIcons = <String, IconData>{
+  '': Icons.shield_outlined,
+  'safe': Icons.verified_user_outlined,
+  'suggestive': Icons.shield_outlined,
+  'erotica': Icons.visibility_outlined,
+  'pornographic': Icons.warning_amber_rounded,
+};
+
 class ContentRatingQuickMenu extends StatelessWidget {
   const ContentRatingQuickMenu({
     super.key,
@@ -48,13 +56,7 @@ class ContentRatingQuickMenu extends StatelessWidget {
       options: options,
       value: rating,
       defaultValue: '',
-      icons: const {
-        '': Icons.shield_outlined,
-        'safe': Icons.verified_user_outlined,
-        'suggestive': Icons.shield_outlined,
-        'erotica': Icons.visibility_outlined,
-        'pornographic': Icons.warning_amber_rounded,
-      },
+      icons: contentRatingIcons,
       onSelected: (value) => onSelected(
         filters.copyWith(
           contentRating: [if (value.isNotEmpty) value],

@@ -286,7 +286,7 @@ class _PublisherRelationsState extends State<_PublisherRelations> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            leading: _PublisherLogo(publisher, width: 40, height: 40),
+            leading: PublisherLogo(publisher, width: 40, height: 40),
             title: Text(reference.name),
             subtitle: shared == null && country == null && languages.isEmpty
                 ? null
@@ -582,33 +582,12 @@ class _PublisherChart extends StatelessWidget {
   }
 
   Color _categoryColor(String key) {
-    final value = switch (chart) {
-      PublisherChart.rating => switch (key) {
-        'safe' => 0xFF22C55E,
-        'suggestive' => 0xFFFACC15,
-        'erotica' => 0xFFF97316,
-        'pornographic' => 0xFFEF4444,
-        _ => 0xFF64748B,
-      },
-      PublisherChart.media => switch (key) {
-        'manga' => 0xFF5360D8,
-        'manhua' => 0xFF13845C,
-        'manhwa' => 0xFFD88A0C,
-        'novel' => 0xFFE55398,
-        'oel' => 0xFF169AB3,
-        'other' => 0xFF9952CF,
-        _ => 0xFF64748B,
-      },
-      _ => switch (key) {
-        'completed' => 0xFF299465,
-        'releasing' => 0xFF3185D3,
-        'upcoming' => 0xFF9460CE,
-        'hiatus' => 0xFFD98B17,
-        'cancelled' => 0xFFDC4D56,
-        _ => 0xFF64748B,
-      },
+    final palette = switch (chart) {
+      PublisherChart.rating => CatalogueChartColors.contentRatings,
+      PublisherChart.media => CatalogueChartColors.media,
+      _ => CatalogueChartColors.publication,
     };
-    return Color(value);
+    return palette[key] ?? CatalogueChartColors.unknown;
   }
 
   Widget _tagRow(BuildContext context, PublisherStatBucket bucket) {

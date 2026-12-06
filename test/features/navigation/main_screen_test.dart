@@ -98,21 +98,21 @@ void main() {
       'home',
       'library',
       'browse',
-      'news',
+      'forum',
       'profile',
     ]);
     expect(navBar.destinations.map((item) => item.icon), [
       MbIcons.house,
       MbIcons.books,
       Icons.search_outlined,
-      MbIcons.newspaper,
+      Icons.forum_outlined,
       MbIcons.user,
     ]);
     expect(navBar.destinations.map((item) => item.selectedIcon), [
       MbIcons.houseFill,
       MbIcons.booksFill,
       Icons.search_rounded,
-      MbIcons.newspaperFill,
+      Icons.forum_rounded,
       MbIcons.userFill,
     ]);
     expect(MbIcons.books.codePoint, 0xe758);

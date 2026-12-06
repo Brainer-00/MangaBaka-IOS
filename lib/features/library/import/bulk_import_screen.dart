@@ -1,4 +1,7 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:mangabaka_app/features/library/import/import_review_details.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
@@ -11,6 +14,8 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
@@ -18,7 +23,9 @@ import 'package:mangabaka_app/desktop/screens/library/desktop_import_view.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
 import 'package:mangabaka_app/features/library/import/import_sources.dart';
+import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
@@ -29,7 +36,20 @@ import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 /// (strictly - see [SeriesMatchService]), the user reviews what matched, and
 /// the chosen series go in with a single batch request.
 class BulkImportScreen extends StatefulWidget {
-  const BulkImportScreen({super.key});
+  const BulkImportScreen({
+    super.key,
+    this.initialFormat = ImportFormat.auto,
+    this.sourceLabel,
+    this.directAniList = false,
+    this.allowExternalIds = true,
+    this.initialInput,
+  });
+
+  final ImportFormat initialFormat;
+  final String? sourceLabel;
+  final bool directAniList;
+  final bool allowExternalIds;
+  final String? initialInput;
 
   static void open(BuildContext context) => Navigator.of(
     context,
@@ -45,9 +65,11 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   late BulkImportController _controller;
   final _auth = getIt<ProfileAuthService>();
   LibraryCacheLease? _lease;
+  late TransferIdentity _identity;
+  int _sourceRevision = 0;
   final TextEditingController _text = TextEditingController();
 
-  ImportFormat _format = ImportFormat.auto;
+  late ImportFormat _format = widget.initialFormat;
   bool _useStates = true;
 
   /// The file the text was loaded from, if it was.
@@ -71,9 +93,25 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   void initState() {
     super.initState();
     _lease = _auth.libraryLease;
+    _identity = transferIdentity(_auth);
     _controller = _makeController(_lease);
     _auth.addListener(_onSession);
+    SettingsManager().addListener(_onPolicy);
+    _text.text = widget.initialInput ?? '';
     _text.addListener(_onTextChanged);
+    final initialIdentity = _identity;
+    if (widget.initialInput != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _identity == initialIdentity && _lease != null) _match();
+      });
+    }
+    if (widget.directAniList) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _identity == initialIdentity && _lease != null) {
+          _fromAniList();
+        }
+      });
+    }
   }
 
   BulkImportController _makeController(LibraryCacheLease? lease) {
@@ -88,36 +126,169 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       return lease;
     }
 
+    final identity = _identity;
+    final settings = SettingsManager();
     return BulkImportController(
       match: _matcher.match,
-      isInLibrary: (id) async =>
-          (await _library.existingSeriesIds(current(), [id])).contains(id),
-      existingSeriesIds: (ids) => _library.existingSeriesIds(current(), ids),
-      addBatch: (ids, state) {
-        current();
-        return _library.createLibraryEntriesBatch(ids, state);
+      rejectOversized: true,
+      ratings: ContentRatingFilter.allowed(settings.contentPreferences),
+      isCurrent: () =>
+          mounted &&
+          transferIdentity(_auth) == identity &&
+          _auth.canReadLibrary &&
+          ModalRoute.isCurrentOf(context) == true,
+      matchEntry: (entry) async {
+        final original = current();
+        final matches = await _matcher.resolve(
+          entry,
+          allowExternalIds: widget.allowExternalIds,
+        );
+        _library.checkLease(original);
+        if (!mounted || transferIdentity(_auth) != identity) return [];
+        return matches
+            .where(
+              (series) =>
+                  series.mergedWith == null &&
+                  series.state == 'active' &&
+                  (int.tryParse(series.id) ?? 0) > 0,
+            )
+            .toList();
       },
+      submitRows: (rows) async {
+        final controller = _controller;
+        final revision = controller.reviewRevision;
+        final allowed = ContentRatingFilter.allowed(
+          settings.contentPreferences,
+        );
+        bool canSubmit() =>
+            mounted &&
+            transferIdentity(_auth) == identity &&
+            identical(controller, _controller) &&
+            revision == controller.reviewRevision &&
+            _auth.canReadLibrary &&
+            _auth.canWriteLibrary &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            setEquals(
+              allowed,
+              ContentRatingFilter.allowed(settings.contentPreferences),
+            );
+        if (!canSubmit()) {
+          return (created: 0, skipped: rows.length, failed: 0, uncertain: 0);
+        }
+        EntryField<T> field<T>(T? value) =>
+            value == null ? const EntryField.omitted() : EntryField.set(value);
+        final drafts = <({Series series, LibraryEntryDraft draft})>[];
+        for (final item in rows) {
+          final match = item.series;
+          if (!allowed.contains(match.contentRating)) continue;
+          final tracking = item.row.tracking;
+          drafts.add((
+            series: match,
+            draft: LibraryEntryDraft(
+              lease: current(),
+              seriesId: match.id,
+              state: EntryField.set(item.state),
+              progressChapter: field(tracking?.chapter),
+              progressVolume: field(tracking?.volume),
+              numberOfRereads: field(tracking?.rereads),
+              startDate: field(tracking?.start),
+              finishDate: field(tracking?.finish),
+              rating: field(tracking?.rating),
+              note: field(tracking?.note),
+              priority: field(tracking?.priority),
+              isPrivate: field(tracking?.isPrivate),
+            ),
+          ));
+        }
+        final omitted = rows.length - drafts.length;
+        if (drafts.isEmpty) {
+          return (created: 0, skipped: omitted, failed: 0, uncertain: 0);
+        }
+        try {
+          final result = await _library.importLibraryBatch(
+            current(),
+            drafts,
+            canSubmit: canSubmit,
+          );
+          if (result.outcome == LibraryBulkInsertOutcome.rejected) {
+            return (
+              created: 0,
+              skipped: omitted,
+              failed: drafts.length,
+              uncertain: 0,
+            );
+          }
+          if (result.outcome != LibraryBulkInsertOutcome.confirmed ||
+              result.members == null) {
+            return (
+              created: 0,
+              skipped: omitted + result.skipped,
+              failed: 0,
+              uncertain: drafts.length - result.skipped,
+            );
+          }
+          return (
+            created: result.created,
+            skipped: omitted + result.skipped,
+            failed: 0,
+            uncertain: 0,
+          );
+        } catch (_) {
+          return (
+            created: 0,
+            skipped: omitted,
+            failed: drafts.length,
+            uncertain: 0,
+          );
+        }
+      },
+      isInLibrary: (id) => _library.confirmLibraryEntryExists(current(), id),
+      checkMembership: (series, stillReviewing) async {
+        final distinct = {
+          for (final item in series) item.id: item,
+        }.values.toList();
+        final existing = <String>{};
+        for (var start = 0; start < distinct.length; start += 100) {
+          if (!stillReviewing()) throw StateError('Import review changed');
+          final result = await _library.readLibraryBatch(
+            current(),
+            distinct.skip(start).take(100),
+          );
+          existing.addAll(result.keys.map((id) => '$id'));
+        }
+        return existing;
+      },
+      addBatch: (_, _) =>
+          throw StateError('Import requires the reviewed batch path'),
       state: SettingsManager().addLibraryDefaultTab,
     );
   }
 
   void _onSession() {
-    final lease = _auth.libraryLease;
-    if (identical(_lease, lease)) return;
-    _lease = lease;
+    final identity = transferIdentity(_auth);
+    if (_identity == identity) return;
+    _identity = identity;
+    _lease = identity.lease;
+    _sourceRevision++;
     _controller.dispose();
-    _controller = _makeController(lease);
+    _controller = _makeController(_lease);
     _text.clear();
     setState(() => _fileName = null);
   }
 
+  void _onPolicy() => _controller.updateRatings(
+    ContentRatingFilter.allowed(SettingsManager().contentPreferences),
+  );
+
   void _onTextChanged() {
+    _sourceRevision++;
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _auth.removeListener(_onSession);
+    SettingsManager().removeListener(_onPolicy);
     _text.removeListener(_onTextChanged);
     _controller.dispose();
     _matcher.dispose();
@@ -125,21 +296,42 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     super.dispose();
   }
 
-  void _match() => _controller.start(
-    _text.text,
-    format: _format,
-    useStates: _useStates,
-    fileName: _fileName,
-  );
+  Future<void> _match() async {
+    final origin = TransferOrigin(_auth, context);
+    final controller = _controller;
+    final revision = ++_sourceRevision;
+    if (!origin.current) return;
+    bool current() => origin.current && revision == _sourceRevision;
+    if (_text.text.length > ImportFileReader.maxDecompressedBytes) {
+      _sourceFailed(const ImportSourceException('transfer_limit'));
+      return;
+    }
+    try {
+      await controller.start(
+        _text.text,
+        format: _format,
+        useStates: _useStates,
+        fileName: _fileName,
+      );
+      if (current() && !controller.hasRows) {
+        _sourceFailed(const ImportSourceException('import_file_failed'));
+      }
+    } on FormatException {
+      if (!current()) return;
+      _sourceFailed(const ImportSourceException('transfer_limit'));
+    }
+  }
 
   Future<void> _paste() async {
-    final lease = _lease;
+    final origin = TransferOrigin(_auth, context);
+    final revision = ++_sourceRevision;
+    if (!origin.current) return;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final pasted = data?.text;
     if (pasted == null ||
         pasted.trim().isEmpty ||
-        !mounted ||
-        !identical(lease, _lease)) {
+        !origin.current ||
+        revision != _sourceRevision) {
       return;
     }
     setState(() => _fileName = null);
@@ -147,7 +339,10 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   }
 
   Future<void> _openFile() async {
-    final lease = _lease;
+    final origin = TransferOrigin(_auth, context);
+    final revision = ++_sourceRevision;
+    bool current() => origin.current && revision == _sourceRevision;
+    if (!current()) return;
     final l10n = LocalizationService();
     try {
       final file = await FilePicker.pickFile(
@@ -155,8 +350,9 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         allowedExtensions: _fileExtensions,
         dialogTitle: l10n.translate('import_open_file'),
       );
-      if (file == null) return;
+      if (file == null || !current()) return;
       final declaredSize = file.lengthSync() ?? await file.length();
+      if (!current()) return;
       if (declaredSize == null) {
         throw const ImportSourceException('import_file_failed');
       }
@@ -164,16 +360,18 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         declaredSize: declaredSize,
         readBytes: file.readAsBytes,
       );
-      if (!mounted || !identical(lease, _lease)) return;
+      if (!current()) return;
       setState(() {
         _fileName = file.name;
-        _format = ImportFormat.auto;
+        _format = widget.initialFormat;
       });
       _text.text = contents;
     } on ImportSourceException catch (e) {
-      _sourceFailed(e);
+      if (current()) _sourceFailed(e);
     } catch (_) {
-      _sourceFailed(const ImportSourceException('import_file_failed'));
+      if (current()) {
+        _sourceFailed(const ImportSourceException('import_file_failed'));
+      }
     }
   }
 
@@ -188,30 +386,30 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
   /// Loads a public AniList manga list by username into the text box.
   Future<void> _fromAniList() async {
-    final lease = _lease;
+    final origin = TransferOrigin(_auth, context);
+    final revision = ++_sourceRevision;
+    bool current() => origin.current && revision == _sourceRevision;
+    if (!current()) return;
     final l10n = LocalizationService();
     final name = await _askUsername(
       title: l10n.translate('import_anilist'),
       label: l10n.translate('import_username'),
     );
-    if (name == null ||
-        name.trim().isEmpty ||
-        !mounted ||
-        !identical(lease, _lease)) {
+    if (name == null || name.trim().isEmpty || !current()) {
       return;
     }
 
     final importer = AniListImporter();
     try {
       final json = await importer.fetch(name);
-      if (!mounted || !identical(lease, _lease)) return;
+      if (!current()) return;
       setState(() {
         _fileName = 'AniList · ${name.trim()}';
         _format = ImportFormat.auto;
       });
       _text.text = json;
     } on ImportSourceException catch (e) {
-      _sourceFailed(e);
+      if (current()) _sourceFailed(e);
     } finally {
       importer.dispose();
     }
@@ -261,6 +459,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   }
 
   void _clearText() {
+    _sourceRevision++;
     setState(() => _fileName = null);
     _text.clear();
   }
@@ -268,6 +467,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   /// Back from the review step returns to the paste step; back from the paste
   /// step leaves the screen.
   void _back() {
+    _sourceRevision++;
     if (_controller.hasRows) {
       _controller.reset();
     } else {
@@ -276,19 +476,91 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   }
 
   Future<void> _add() async {
-    final lease = _lease;
+    final origin = TransferOrigin(_auth, context);
+    final controller = _controller;
     final l10n = LocalizationService();
+    final selection = controller.selection;
+    final reviewRevision = controller.reviewRevision;
+    final ratings = ContentRatingFilter.allowed(
+      SettingsManager().contentPreferences,
+    );
+    if (!origin.writable || controller.isAdding || selection.isEmpty) return;
+    final selected = selection.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.translate('transfer_confirm')),
+        content: Text(
+          l10n
+              .translate('transfer_confirm_detail')
+              .replaceAll('{count}', '$selected'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.translate('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.translate('transfer_confirm')),
+          ),
+        ],
+      ),
+    );
+    if (!origin.writable ||
+        confirmed != true ||
+        !identical(controller, _controller) ||
+        reviewRevision != controller.reviewRevision ||
+        !listEquals(controller.selection, selection) ||
+        !setEquals(
+          ratings,
+          ContentRatingFilter.allowed(SettingsManager().contentPreferences),
+        )) {
+      return;
+    }
     try {
-      final count = await _controller.addSelected();
-      if (!mounted || !identical(lease, _lease)) return;
-      AppSnackBar.show(
-        context,
-        l10n.translate('import_added').replaceAll('{count}', '$count'),
+      await controller.addSelected();
+      if (!mounted || !origin.current || !identical(controller, _controller)) {
+        return;
+      }
+      final report = controller.report;
+      if (report == null) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.translate('transfer_report')),
+          content: Text(
+            l10n
+                .translate('transfer_report_detail')
+                .replaceAll('{created}', '${report.created}')
+                .replaceAll('{skipped}', '${report.skipped}')
+                .replaceAll('{unresolved}', '${report.unresolved}')
+                .replaceAll('{failed}', '${report.failed}')
+                .replaceAll('{uncertain}', '${report.uncertain}'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.translate('mix_picker_done')),
+            ),
+          ],
+        ),
       );
-      Navigator.of(context).pop();
+      if (mounted && origin.current && identical(controller, _controller)) {
+        if (controller.reviewRevision == reviewRevision) {
+          Navigator.of(context).pop();
+        } else {
+          controller.dismissReport();
+        }
+      }
     } catch (_) {
-      if (!mounted || !identical(lease, _lease)) return;
-      AppSnackBar.show(context, l10n.translate('failed_to_add'), isError: true);
+      if (mounted && origin.current && identical(controller, _controller)) {
+        AppSnackBar.show(
+          context,
+          l10n.translate('failed_to_add'),
+          isError: true,
+        );
+      }
     }
   }
 
@@ -325,7 +597,9 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
     return Scaffold(
       backgroundColor: context.colors.background,
-      appBar: mbScreenAppBar(title: l10n.translate('import_list')),
+      appBar: mbScreenAppBar(
+        title: widget.sourceLabel ?? l10n.translate('import_list'),
+      ),
       body: WidgetUtils.responsiveConstraint(
         maxWidth: 760,
         ListenableBuilder(
@@ -534,6 +808,10 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     final c = _controller;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: ImportReviewSummary(c),
+        ),
         if (c.isMatching)
           LinearProgressIndicator(
             value: c.progress,
@@ -572,12 +850,21 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             itemCount: c.rows.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, i) => _RowTile(
-              row: c.rows[i],
-              l10n: l10n,
-              onToggle: () => c.toggle(c.rows[i]),
-              onChange: (index) => c.choose(c.rows[i], index),
-            ),
+            itemBuilder: (context, i) {
+              final row = c.rows[i];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RowTile(
+                    row: row,
+                    l10n: l10n,
+                    onToggle: () => c.toggle(row),
+                    onChange: () => reviewImportMatch(context, c, row),
+                  ),
+                  ImportReviewDetails(row, c.state),
+                ],
+              );
+            },
           ),
         ),
         SafeArea(
@@ -624,7 +911,7 @@ class _RowTile extends StatelessWidget {
   final ImportRow row;
   final LocalizationService l10n;
   final VoidCallback onToggle;
-  final ValueChanged<int> onChange;
+  final VoidCallback onChange;
 
   const _RowTile({
     required this.row,
@@ -635,7 +922,9 @@ class _RowTile extends StatelessWidget {
 
   String get _status => switch (row.status) {
     ImportRowStatus.pending => l10n.translate('import_matching'),
-    ImportRowStatus.matched => '',
+    ImportRowStatus.matched =>
+      row.matchReviewed ? '' : l10n.translate('transfer_ambiguous'),
+    ImportRowStatus.excluded => l10n.translate('transfer_excluded_policy'),
     ImportRowStatus.notFound => l10n.translate('import_no_match'),
     ImportRowStatus.inLibrary => l10n.translate('import_in_library'),
     ImportRowStatus.failed => l10n.translate('import_check_failed'),
@@ -644,6 +933,12 @@ class _RowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final match = row.match;
+    return match == null
+        ? _buildMatch(context, null)
+        : CatalogueSeriesView(series: match, builder: _buildMatch);
+  }
+
+  Widget _buildMatch(BuildContext context, Series? match) {
     final muted = !row.canSelect;
     final colors = context.colors;
     final title = match?.getDisplayTitle(
@@ -729,32 +1024,12 @@ class _RowTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (row.candidates.length > 1)
-                PopupMenuButton<int>(
+              if (row.candidates.isNotEmpty &&
+                  (row.candidates.length > 1 || !row.matchReviewed))
+                IconButton(
                   tooltip: l10n.translate('import_change_match'),
-                  icon: Icon(
-                    Icons.swap_horiz_rounded,
-                    color: MbPalette.ensureContrast(
-                      colors.textMuted,
-                      colors.surface,
-                      minimum: 3.0,
-                    ),
-                  ),
-                  onSelected: onChange,
-                  itemBuilder: (_) => [
-                    for (var i = 0; i < row.candidates.length; i++)
-                      PopupMenuItem(
-                        value: i,
-                        child: Text(
-                          row.candidates[i].getDisplayTitle(
-                            SettingsManager().defaultTitleLanguage,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.sans(color: colors.text),
-                        ),
-                      ),
-                  ],
+                  icon: const Icon(Icons.swap_horiz_rounded),
+                  onPressed: onChange,
                 ),
               if (row.canSelect)
                 Checkbox(

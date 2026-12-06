@@ -120,7 +120,12 @@ class MockPublisherSearchService extends Fake
   }
 }
 
-class MockSeriesService extends Fake implements SeriesService {}
+class MockSeriesService extends Fake implements SeriesService {
+  @override
+  final cache = <String, Series>{};
+  @override
+  final catalogueChanges = ValueNotifier<Series?>(null);
+}
 
 void main() {
   late MockSeriesSearchService search;

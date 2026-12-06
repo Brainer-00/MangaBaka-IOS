@@ -14,6 +14,7 @@ PreferredSizeWidget mbScreenAppBar({
   /// Left-aligns the title and drops the back chevron. Use on tab roots.
   bool isRoot = false,
   List<Widget> actions = const [],
+  Widget? leading,
   VoidCallback? onBack,
   PreferredSizeWidget? bottom,
   double fontSize = 20,
@@ -25,14 +26,19 @@ PreferredSizeWidget mbScreenAppBar({
     centerTitle: true,
     automaticallyImplyLeading: false,
     titleSpacing: 0,
-    leading: isRoot
-        ? null
-        : Builder(
-            builder: (context) => IconButton(
-              icon: Icon(Icons.arrow_back_rounded, color: context.colors.text),
-              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-            ),
-          ),
+    leading:
+        leading ??
+        (isRoot
+            ? null
+            : Builder(
+                builder: (context) => IconButton(
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: context.colors.text,
+                  ),
+                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                ),
+              )),
     title: Builder(
       builder: (context) => Text(
         title.toUpperCase(),

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mangabaka_app/core/database/database.dart';
+import 'package:mangabaka_app/features/browse/services/mix_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
@@ -15,6 +16,7 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/features/home/controllers/surprise_pick_controller.dart';
+import 'package:mangabaka_app/features/home/services/discovery_taste.dart';
 import 'package:mangabaka_app/features/home/services/home_service.dart';
 import 'package:mangabaka_app/features/home/widgets/surprise_me.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
@@ -67,6 +69,10 @@ class _Auth extends ChangeNotifier implements ProfileAuthService {
 class _Library extends Fake implements LibraryService {
   _Library(this.fixtureAuth);
   final _Auth fixtureAuth;
+  OwnedLibraryDao? ownedFixture;
+  @override
+  OwnedLibraryDao get owned => ownedFixture!;
+
   final ownedIds = <String>{};
   final probes = <String>[];
   final drafts = <LibraryEntryDraft>[];
@@ -416,67 +422,71 @@ void main() {
     },
   );
 
-  test('confirmed add and dismissal weight real traits per account', () async {
-    auth.bind(testLibraryLease);
-    var id = 1;
-    final home = serviceWith(
-      (_) => _recommendations([id]),
-      batchOverride: (ids) => _response({
-        'status': 200,
-        'data': [
-          for (final value in ids)
-            {
-              ..._catalogue(value),
-              'genres': ['Mystery'],
-            },
-        ],
-      }),
-    );
-    final prefs = await SharedPreferences.getInstance();
-    final key = 'surprise.feedback.${testLibraryLease.owner.id}';
-    SurprisePickController start(Random random) => SurprisePickController(
-      home: home,
-      auth: auth,
-      library: library,
-      history: SurpriseHistory(),
-      explorationChance: 0,
-      random: random,
-    );
-    final first = start(_TicketRandom(0));
-    addTearDown(first.dispose);
-    await first.roll();
-    expect(first.pick?.series.genres, ['Mystery']);
-    library.outcome = LibrarySaveOutcome.uncertain;
-    await first.quickAdd();
-    expect(prefs.getStringList(key), isNull);
+  test(
+    'confirmed add and dismissal feedback stays within the picker session',
+    () async {
+      auth.bind(testLibraryLease);
+      var id = 1;
+      final home = serviceWith(
+        (_) => _recommendations([id]),
+        batchOverride: (ids) => _response({
+          'status': 200,
+          'data': [
+            for (final value in ids)
+              {
+                ..._catalogue(value),
+                'genres': ['Mystery'],
+              },
+          ],
+        }),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'surprise.feedback.${testLibraryLease.owner.id}';
+      SurprisePickController start(Random random) => SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: SurpriseHistory(),
+        explorationChance: 0,
+        random: random,
+      );
+      final first = start(_TicketRandom(0));
+      addTearDown(first.dispose);
+      await first.roll();
+      expect(first.pick?.series.genres, ['Mystery']);
+      library.outcome = LibrarySaveOutcome.uncertain;
+      await first.quickAdd();
+      expect(prefs.getStringList(key), isNull);
 
-    id = 2;
-    await first.roll(dismiss: true);
-    expect(prefs.getStringList(key), ['1|-|genre%3Amystery']);
-    library.outcome = LibrarySaveOutcome.saved;
-    await first.quickAdd();
-    expect(prefs.getStringList(key), [
-      '2|+|genre%3Amystery',
-      '1|-|genre%3Amystery',
-    ]);
+      id = 2;
+      await first.roll(dismiss: true);
+      expect(prefs.getStringList(key), isNull);
+      expect(
+        prefs.getStringList('surprise.dismissed.${testLibraryLease.owner.id}'),
+        isNull,
+      );
+      library.outcome = LibrarySaveOutcome.saved;
+      await first.quickAdd();
+      expect(prefs.getStringList(key), isNull);
 
-    id = 3;
-    await first.roll();
-    await first.quickAdd();
-    id = 4;
-    final local = _TicketRandom(0);
-    final reopened = start(local);
-    addTearDown(reopened.dispose);
-    await reopened.roll();
-    expect(local.bounds, [224]);
-    auth.bind(other);
-    id = 5;
-    final replacement = _TicketRandom(0);
-    final otherPicker = start(replacement);
-    addTearDown(otherPicker.dispose);
-    await otherPicker.roll();
-    expect(replacement.bounds, [2]);
-  });
+      id = 3;
+      await first.roll();
+      await first.quickAdd();
+      id = 4;
+      final local = _TicketRandom(0);
+      final reopened = start(local);
+      addTearDown(reopened.dispose);
+      await reopened.roll();
+      expect(local.bounds, [2]);
+      auth.bind(other);
+      id = 5;
+      final replacement = _TicketRandom(0);
+      final otherPicker = start(replacement);
+      addTearDown(otherPicker.dispose);
+      await otherPicker.roll();
+      expect(replacement.bounds, [2]);
+    },
+  );
 
   test(
     'ranked tickets favor the strongest eligible rows and keep the tail selectable',
@@ -603,6 +613,279 @@ void main() {
     },
   );
 
+  for (final (seed, hybrid, equalSupply) in [
+    for (final seed in [19, 41, 73]) (seed, false, false),
+    for (final seed in [19, 41, 73]) (seed, true, false),
+    (19, false, true),
+    (19, true, true),
+  ]) {
+    test(
+      'prepared discovery benchmark: 100 rolls, seed $seed, Mix $hybrid, equal supply $equalSupply',
+      () async {
+        auth.bind(testLibraryLease);
+        library.ownedIds.addAll(['1', '25']);
+        await SettingsManager().setContentPreferences([
+          'safe',
+          'suggestive',
+          'erotica',
+          'pornographic',
+        ]);
+        final ratings = ['safe', 'suggestive', 'erotica', 'pornographic'];
+        final candidates = <String, Map<String, dynamic>>{
+          for (var i = 1; i <= 48; i++)
+            '$i': {
+              ..._catalogue('$i'),
+              'content_rating': ratings[(i - 1) % 4],
+              'authors': ['Author ${i % 12}'],
+              'genres': ['Theme ${i % 9}'],
+              'type': ['manga', 'manhwa', 'novel'][i % 3],
+            },
+        };
+        final seedRequests = <List<String>>[];
+        var mixPages = 0;
+        MixService? mix;
+        if (hybrid) {
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          addTearDown(db.close);
+          final dao = db.ownedLibraryDao;
+          library.ownedFixture = dao;
+          final lease = await dao.activate(testLibraryLease.owner);
+          auth.bind(lease);
+          final librarySeeds = [
+            for (var i = 81; i <= 85; i++)
+              LibraryEntry(
+                id: '$i',
+                series: Series.fromSimilarJson({
+                  ..._catalogue('$i'),
+                  'type': i <= 82 ? 'manga' : 'novel',
+                  'genres': [i <= 82 ? 'Theme 1' : 'Theme 2'],
+                }),
+                state: 'completed',
+                progressChapter: 25,
+                rating: 90,
+                isPrivate: i == 85,
+              ),
+          ];
+          await dao.finishFullImport(
+            lease,
+            completeSeriesIds: {'81', '82', '83', '84', '85'},
+            watermark: 'fixture',
+            entries: librarySeeds,
+          );
+          library.ownedIds.addAll(librarySeeds.map((entry) => entry.series.id));
+          mix = MixService(
+            client: MockClient((request) async {
+              final query = request.url.queryParametersAll;
+              final ids = query['series']!;
+              seedRequests.add(ids);
+              expect(ids, isNot(contains('85')));
+              expect(
+                ids.every({'81', '82'}.contains) ||
+                    ids.every({'83', '84'}.contains),
+                isTrue,
+              );
+              expect(query['content_rating'], unorderedEquals(ratings));
+              final cluster = ids.every({'81', '82'}.contains) ? 1 : 2;
+              mixPages++;
+              // Exercise one source failure while the other real adapters work.
+              if (mixPages == 2) return http.Response('unavailable', 503);
+              return _response({
+                'pagination': {'page': 1, 'limit': 24, 'next': null},
+                'data': [
+                  for (final id
+                      in cluster == 1
+                          ? [21, 22, 43, 44, 45]
+                          : [23, 24, 46, 47, 48])
+                    {'series': candidates['$id'], 'score': 0.75},
+                ],
+                'dna': [],
+              });
+            }),
+          );
+          addTearDown(mix.dispose);
+        }
+        var reads = 0;
+        var metadata = 0;
+        final home = serviceWith(
+          (request) {
+            reads++;
+            if (request.url.queryParameters['sort_by'] == 'random') {
+              return _response({
+                'status': 200,
+                'pagination': {'page': 1, 'limit': 24, 'next': null},
+                'data': [
+                  for (var i = 25; i <= (hybrid && !equalSupply ? 42 : 48); i++)
+                    candidates['$i'],
+                ],
+              });
+            }
+            final excluded =
+                request.url.queryParametersAll['exclude_ids'] ?? const [];
+            return _recommendations([
+              for (var i = 1; i <= (hybrid && !equalSupply ? 20 : 24); i++)
+                if (!excluded.contains('$i')) i,
+            ]);
+          },
+          publicCatalogue: true,
+          batchOverride: (ids) {
+            metadata++;
+            return _response({
+              'status': 200,
+              'data': [for (final id in ids) candidates[id] ?? _catalogue(id)],
+            });
+          },
+        );
+        final picker = SurprisePickController(
+          home: home,
+          auth: auth,
+          library: library,
+          history: SurpriseHistory(),
+          mix: mix,
+          random: Random(seed),
+        );
+        addTearDown(picker.dispose);
+        picker.setFilters(format: null, includeAdult: true);
+        final cooldown = <String>[];
+        final distinct = <String>{};
+        final creatorNames = <String>{};
+        final actualFormats = <String>{};
+        final traits = <String>{};
+        final actualRatings = <String>{};
+        final sources = <SurpriseSource, int>{};
+        final warm = <int>[];
+        final cold = <int>[];
+        for (var round = 0; round < 100; round++) {
+          final prior = reads + mixPages;
+          final clock = Stopwatch()..start();
+          await picker.roll();
+          clock.stop();
+          final pick = picker.pick;
+          expect(pick, isNotNull, reason: 'Roll $round');
+          final series = pick!.series;
+          expect(cooldown, isNot(contains(series.id)));
+          expect(library.ownedIds, isNot(contains(series.id)));
+          expect(ratings, contains(series.contentRating));
+          expect(series.state, 'active');
+          expect(series.mergedWith, isNull);
+          cooldown.insert(0, series.id);
+          if (cooldown.length > 10) cooldown.removeLast();
+          distinct.add(series.id);
+          creatorNames.addAll(series.authors);
+          actualFormats.add(series.type);
+          traits.addAll(series.genres);
+          actualRatings.add(series.contentRating);
+          sources.update(pick.source, (count) => count + 1, ifAbsent: () => 1);
+          (reads + mixPages == prior ? warm : cold).add(
+            clock.elapsedMicroseconds,
+          );
+        }
+        expect(actualRatings, unorderedEquals(ratings));
+        expect(
+          sources.keys,
+          containsAll([
+            SurpriseSource.personalized,
+            SurpriseSource.exploration,
+          ]),
+        );
+        if (hybrid) {
+          if (!equalSupply) {
+            expect(
+              sources[SurpriseSource.tasteMix] ?? 0,
+              greaterThan(0),
+              reason: 'Mix requests: $seedRequests',
+            );
+          }
+          expect(seedRequests.expand((ids) => ids).toSet(), {
+            '81',
+            '82',
+            '83',
+            '84',
+          });
+        }
+        expect(library.probes, hasLength(100));
+        expect(reads, lessThan(50));
+        expect(warm, hasLength(greaterThan(70)));
+        final legacy = Random(seed);
+        final previous = <int>[];
+        final baseline = <int>{};
+        var baselinePersonalized = 0;
+        for (var i = 0; i < 100; i++) {
+          final exploration = legacy.nextDouble() < .25;
+          if (!exploration) baselinePersonalized++;
+          final start = exploration ? 26 : 2;
+          final count = [
+            for (var id = start; id < start + 23; id++)
+              if (!previous.contains(id)) id,
+          ];
+          var ticket = legacy.nextInt(
+            exploration
+                ? count.length
+                : List.generate(
+                    count.length,
+                    (i) => 2 * count.length - i,
+                  ).reduce((a, b) => a + b),
+          );
+          var index = 0;
+          while (!exploration && ticket >= 2 * count.length - index) {
+            ticket -= 2 * count.length - index;
+            index++;
+          }
+          final id = count[exploration ? ticket : index];
+          baseline.add(id);
+          previous.insert(0, id);
+          if (previous.length > 10) previous.removeLast();
+        }
+        int median(List<int> values) {
+          if (values.isEmpty) return 0;
+          values.sort();
+          return values[values.length ~/ 2];
+        }
+
+        debugPrint(
+          'STAGE8_BENCH seed=$seed hybrid=$hybrid equalSupply=$equalSupply rolls=100 unique=${distinct.length} '
+          'creators=${creatorNames.length} formats=${actualFormats.length} traits=${traits.length} '
+          'ratings=${actualRatings.length} sources=$sources pages=$reads mixPages=$mixPages metadata=$metadata ownership=${library.probes.length} '
+          'warm=${warm.length} warmMedianUs=${median(warm)} coldMedianUs=${median(cold)} '
+          'baselineUnique=${baseline.length} baselinePages=100 baselinePersonalized=$baselinePersonalized',
+        );
+      },
+    );
+  }
+
+  test('a different Library reverses affinity for the same two candidates', () {
+    Series candidate(String id, String type, String genre) =>
+        Series.fromSimilarJson({
+          ..._catalogue(id),
+          'type': type,
+          'genres': [genre],
+        });
+    final fantasy = candidate('101', 'manga', 'Fantasy');
+    final history = candidate('102', 'novel', 'History');
+    DiscoveryTaste tasteFor(Series seed) => DiscoveryTaste(
+      [
+        LibraryEntry(
+          id: seed.id,
+          series: seed,
+          state: 'completed',
+          progressChapter: 25,
+          rating: 90,
+          isPrivate: false,
+        ),
+      ],
+      {'safe'},
+    );
+    final fantasyTaste = tasteFor(candidate('201', 'manga', 'Fantasy'));
+    final historyTaste = tasteFor(candidate('202', 'novel', 'History'));
+    expect(
+      fantasyTaste.affinity(fantasy),
+      greaterThan(fantasyTaste.affinity(history)),
+    );
+    expect(
+      historyTaste.affinity(history),
+      greaterThan(historyTaste.affinity(fantasy)),
+    );
+  });
+
   test('coalesces a roll and ignores late account results', () async {
     auth.bind(testLibraryLease);
     final started = Completer<void>();
@@ -627,6 +910,102 @@ void main() {
     expect(picker.status, SurpriseStatus.idle);
     expect(picker.pick, isNull);
     expect(library.probes, isEmpty);
+  });
+
+  test(
+    'authority invalidates a revealed pick without another roll or reveal',
+    () async {
+      auth.bind(testLibraryLease);
+      final catalogue = SeriesService();
+      getIt.registerSingleton<SeriesService>(catalogue);
+      var requests = 0;
+      final home = serviceWith((_) {
+        requests++;
+        return _recommendations([2]);
+      });
+      final history = SurpriseHistory();
+      final picker = SurprisePickController(
+        home: home,
+        auth: auth,
+        library: library,
+        history: history,
+        explorationChance: 0,
+      );
+      await picker.roll();
+      expect(picker.pick?.series.id, '2');
+      final count = requests;
+      catalogue.precacheSeries(
+        Series.fromJson({
+          'id': 2,
+          'state': 'active',
+          'content_rating': 'erotica',
+          'last_updated_at': '2026-12-07T00:00:00Z',
+        }),
+        lean: true,
+      );
+      expect(picker.pick, isNull);
+      expect(picker.status, SurpriseStatus.unavailable);
+      await picker.quickAdd();
+      expect(requests, count);
+      expect(library.drafts, isEmpty);
+      picker.dispose();
+      catalogue.precacheSeries(
+        Series.fromJson({
+          'id': 2,
+          'state': 'merged',
+          'merged_with': 3,
+          'last_updated_at': '2026-12-08T00:00:00Z',
+        }),
+        lean: true,
+      );
+    },
+  );
+
+  test('a foreground roll promotes a failing background refill', () async {
+    auth.bind(testLibraryLease);
+    final refillStarted = Completer<void>();
+    final refill = Completer<http.Response>();
+    var recommendationReads = 0;
+    var catalogueReads = 0;
+    final home = serviceWith((request) {
+      if (request.url.queryParameters['sort_by'] == 'random') {
+        catalogueReads++;
+        return _response({
+          'status': 200,
+          'pagination': {'page': 1, 'limit': 24, 'next': null},
+          'data': [if (catalogueReads > 1) _catalogue('40')],
+        });
+      }
+      recommendationReads++;
+      if (recommendationReads == 1) return _recommendations([11, 12, 13]);
+      if (!refillStarted.isCompleted) refillStarted.complete();
+      return refill.future;
+    }, publicCatalogue: true);
+    final picker = SurprisePickController(
+      home: home,
+      auth: auth,
+      library: library,
+      history: SurpriseHistory(),
+    );
+    addTearDown(picker.dispose);
+    final revealed = <String>{};
+    for (var roll = 0; roll < 3; roll++) {
+      await picker.roll(dismiss: roll > 0);
+      expect(picker.status, SurpriseStatus.ready);
+      expect(revealed.add(picker.pick!.series.id), isTrue);
+      await Future<void>.delayed(Duration.zero);
+    }
+    await refillStarted.future.timeout(const Duration(seconds: 2));
+    expect(catalogueReads, 1);
+    final foreground = picker.roll(dismiss: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(picker.status, SurpriseStatus.pending);
+    refill.complete(http.Response('{}', 503));
+    await foreground;
+    expect(picker.status, SurpriseStatus.ready);
+    expect(picker.pick?.series.id, '40');
+    expect(recommendationReads, 2);
+    expect(catalogueReads, 2);
   });
 
   test(

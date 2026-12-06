@@ -1,0 +1,284 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
+import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:mangabaka_app/features/news/models/news.dart';
+import 'package:mangabaka_app/features/news/services/news_service.dart';
+import 'package:mangabaka_app/features/news/widgets/updates_article_row.dart';
+import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+
+class UpdatesScreen extends StatefulWidget {
+  const UpdatesScreen({super.key});
+
+  static void open(BuildContext context) => Navigator.of(
+    context,
+  ).push(AppTransitions.slideRight(const UpdatesScreen()));
+
+  @override
+  State<UpdatesScreen> createState() => _UpdatesScreenState();
+}
+
+class _UpdatesScreenState extends State<UpdatesScreen> {
+  final _news = getIt<NewsService>();
+  final _settings = SettingsManager();
+  final _scroll = ScrollController();
+  final _articles = <String, News>{};
+  Future<void>? _pending;
+  bool _pendingReset = false;
+  int _generation = 0;
+  int? _nextPage = 1;
+  String? _type;
+  bool _failed = false;
+  bool _refreshFailed = false;
+  bool _initial = true;
+  late Set<String> _ratings;
+
+  @override
+  void initState() {
+    super.initState();
+    _ratings = ContentRatingFilter.allowed(_settings.contentPreferences);
+    _settings.addListener(_policyChanged);
+    _scroll.addListener(_paginate);
+    unawaited(_load(reset: true));
+  }
+
+  @override
+  void dispose() {
+    _settings.removeListener(_policyChanged);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _policyChanged() {
+    final allowed = ContentRatingFilter.allowed(_settings.contentPreferences);
+    if (allowed.length == _ratings.length && allowed.containsAll(_ratings)) {
+      setState(() {});
+      return;
+    }
+    setState(() => _ratings = allowed);
+    _restart();
+  }
+
+  void _restart() {
+    _generation++;
+    _pending = null;
+    setState(() {
+      _articles.clear();
+      _nextPage = 1;
+      _failed = false;
+      _refreshFailed = false;
+      _initial = true;
+    });
+    unawaited(_load(reset: true));
+  }
+
+  void _paginate() {
+    if (!_failed && _scroll.hasClients && _scroll.position.extentAfter < 420) {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load({bool reset = false, bool refresh = false}) {
+    if (_pending case final pending?) {
+      if (!reset || _pendingReset) return pending;
+      // An explicit refresh supersedes an append. Its late result cannot
+      // overwrite the new first page or clear the refresh's request.
+      _generation++;
+    }
+    if (_nextPage == null && !reset) return Future.value();
+    _pendingReset = reset;
+    final generation = _generation;
+    final type = _type;
+    final ratings = _ratings;
+    bool current() => mounted && generation == _generation;
+    late final Future<void> task;
+    task =
+        () async {
+          var page = reset ? 1 : _nextPage;
+          final rows = <String, News>{};
+          try {
+            for (var i = 0; i < 4 && page != null && current(); i++) {
+              final result = await _news.fetchUpdates(
+                type: type,
+                page: page,
+                refresh: refresh,
+              );
+              if (!current()) return;
+              for (final article in result.articles) {
+                if (!reset && _articles.containsKey(article.id)) continue;
+                final seen = <String>{};
+                final allowed = article.series
+                    .where(
+                      (series) =>
+                          series.state == 'active' &&
+                          series.mergedWith == null &&
+                          seen.add(series.id) &&
+                          ratings.contains(series.contentRating),
+                    )
+                    .toList(growable: false);
+                if (article.series.isNotEmpty && allowed.isEmpty) continue;
+                rows.putIfAbsent(
+                  article.id,
+                  () => News(
+                    id: article.id,
+                    title: article.title,
+                    url: article.url,
+                    author: article.author,
+                    source: article.source,
+                    publishedAt: article.publishedAt,
+                    series: allowed,
+                    type: article.type,
+                  ),
+                );
+              }
+              page = result.nextPage;
+              if (rows.isNotEmpty) break;
+            }
+            if (!current()) return;
+            setState(() {
+              if (reset && (rows.isNotEmpty || page == null)) _articles.clear();
+              _articles.addAll(rows);
+              _nextPage = page;
+              _failed = rows.isEmpty && page != null;
+              _refreshFailed = false;
+            });
+          } catch (_) {
+            if (current()) {
+              setState(() {
+                _failed = true;
+                _refreshFailed = reset;
+              });
+            }
+          } finally {
+            if (current()) {
+              setState(() => _initial = false);
+            }
+          }
+        }().whenComplete(() {
+          if (identical(_pending, task)) _pending = null;
+        });
+    return _pending = task;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocalizationService().translate;
+    String date(News article) {
+      final raw = DateTime.tryParse(article.publishedAt)?.toLocal();
+      return raw == null
+          ? t('updates_unknown_date')
+          : MaterialLocalizations.of(context).formatFullDate(raw);
+    }
+
+    final rows = _articles.values.toList(growable: false);
+    return Scaffold(
+      appBar: mbScreenAppBar(title: t('updates')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(t('updates_caption')),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (code, key) in [
+                      (null, 'all'),
+                      ('default', 'news'),
+                      ('review', 'updates_reviews'),
+                      ('releases', 'updates_releases'),
+                    ])
+                      ChoiceChip(
+                        label: Text(t(key)),
+                        selected: _type == code,
+                        onSelected: (_) {
+                          if (_type == code) return;
+                          _type = code;
+                          _restart();
+                          if (_scroll.hasClients) _scroll.jumpTo(0);
+                        },
+                      ),
+                  ],
+                ),
+                Expanded(
+                  child: MbPullToRefresh(
+                    onRefresh: () => _load(reset: true, refresh: true),
+                    child: ListView.builder(
+                      controller: _scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount:
+                          rows.length +
+                          (_initial || _failed || rows.isEmpty ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == rows.length) {
+                          return Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Center(
+                              child: _initial
+                                  ? const CircularProgressIndicator()
+                                  : _failed
+                                  ? TextButton(
+                                      onPressed: () => _load(
+                                        reset: _refreshFailed,
+                                        refresh: _refreshFailed,
+                                      ),
+                                      child: Text(t('retry')),
+                                    )
+                                  : Text(t('no_results')),
+                            ),
+                          );
+                        }
+                        final article = rows[index];
+                        final typeLabel = switch (article.type) {
+                          'review' => t('updates_reviews'),
+                          'releases' => t('updates_releases'),
+                          _ => t('news'),
+                        };
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (index == 0 ||
+                                date(rows[index - 1]) != date(article))
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  16,
+                                  2,
+                                ),
+                                child: Text(
+                                  date(article),
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                            Semantics(
+                              label: typeLabel,
+                              child: UpdatesArticleRow(
+                                key: ValueKey(article.id),
+                                article: article,
+                                typeLabel: typeLabel,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

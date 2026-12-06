@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_list_layouts.dart';
 import 'package:mangabaka_app/features/series/widgets/series_quick_action_button.dart';
@@ -53,19 +54,24 @@ class _EntryListItemState extends State<EntryListItem> {
     if (oldWidget.series.id != widget.series.id) _optimisticProgress = null;
   }
 
+  late Series _series;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.previewEntry != null
+      ? _buildSeries(context, widget.series)
+      : CatalogueSeriesView(series: widget.series, builder: _buildSeries);
+
+  Widget _buildSeries(BuildContext context, Series series) {
+    _series = series;
     final l10n = LocalizationService();
     final settings = SettingsManager();
-    final displayTitle = widget.series.getDisplayTitle(
-      settings.defaultTitleLanguage,
-    );
+    final displayTitle = _series.getDisplayTitle(settings.defaultTitleLanguage);
     final style =
         widget.listStyle ??
         (widget.isLibrary
             ? settings.resolvedLibraryListStyle
             : settings.resolvedBrowseListStyle);
-    if (widget.series.isCatalogueReference) {
+    if (_series.isCatalogueReference) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Text(l10n.translate('library_catalogue_unavailable')),
@@ -84,7 +90,7 @@ class _EntryListItemState extends State<EntryListItem> {
     }
 
     return TitleCardTracking(
-      seriesId: widget.series.id,
+      seriesId: _series.id,
       fallbackEntry: widget.fallbackEntry,
       builder: (context, tracking) {
         final binding = libraryCardBinding(_auth);
@@ -119,7 +125,7 @@ class _EntryListItemState extends State<EntryListItem> {
     TitleCardTrackingState tracking,
   ) {
     final entry = tracking.entry;
-    final rating = TitleCardRating(series: widget.series, tracking: tracking);
+    final rating = TitleCardRating(series: _series, tracking: tracking);
     final isInLibrary = entry != null;
     final binding = _binding;
     bool isCurrent() => binding != null && binding == libraryCardBinding(_auth);
@@ -129,11 +135,11 @@ class _EntryListItemState extends State<EntryListItem> {
     // instead of having them stacked over it.
     if (!style.isGrid && DesktopLayout.isActive(context)) {
       return SeriesHoverPreview(
-        series: widget.series,
+        series: _series,
         child: Stack(
           children: [
             DesktopSeriesRow(
-              series: widget.series,
+              series: _series,
               style: style,
               displayTitle: displayTitle,
               heroTagPrefix: widget.heroTagPrefix,
@@ -146,7 +152,7 @@ class _EntryListItemState extends State<EntryListItem> {
                   : null,
               trailing: settings.showQuickProgress
                   ? SeriesQuickActionButton(
-                      series: widget.series,
+                      series: _series,
                       entry: entry,
                       isTrackingSessionCurrent: isCurrent,
                       onOptimisticProgressChanged: (val) {
@@ -164,7 +170,7 @@ class _EntryListItemState extends State<EntryListItem> {
     }
 
     return SeriesHoverPreview(
-      series: widget.series,
+      series: _series,
       child: Stack(
         children: [
           _buildContent(context, style, l10n, displayTitle, entry, rating),
@@ -188,7 +194,7 @@ class _EntryListItemState extends State<EntryListItem> {
               bottom: style == AppListStyle.comfortable ? 12 : 8,
               right: style == AppListStyle.comfortable ? 12 : 10,
               child: SeriesQuickActionButton(
-                series: widget.series,
+                series: _series,
                 entry: entry,
                 isTrackingSessionCurrent: isCurrent,
                 onOptimisticProgressChanged: (val) {
@@ -235,9 +241,7 @@ class _EntryListItemState extends State<EntryListItem> {
     final chapters =
         SettingsManager().libraryProgressType == LibraryProgressType.chapters;
     final total =
-        num.tryParse(
-          chapters ? widget.series.totalChapters : widget.series.finalVolume,
-        ) ??
+        num.tryParse(chapters ? _series.totalChapters : _series.finalVolume) ??
         0;
     if (total <= 0) return const SizedBox.shrink();
 
@@ -268,7 +272,7 @@ class _EntryListItemState extends State<EntryListItem> {
     switch (style) {
       case AppListStyle.coverOnlyGrid:
         return CoverOnlyGridItem(
-          series: widget.series,
+          series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           entry: entry,
@@ -280,7 +284,7 @@ class _EntryListItemState extends State<EntryListItem> {
         );
       case AppListStyle.compactGrid:
         return CompactGridItem(
-          series: widget.series,
+          series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
@@ -293,14 +297,14 @@ class _EntryListItemState extends State<EntryListItem> {
         );
       case AppListStyle.minimalList:
         return MinimalListItem(
-          series: widget.series,
+          series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
         );
       case AppListStyle.compact:
         return CompactListItem(
-          series: widget.series,
+          series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,
@@ -308,7 +312,7 @@ class _EntryListItemState extends State<EntryListItem> {
         );
       case AppListStyle.comfortable:
         return ComfortableListItem(
-          series: widget.series,
+          series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
           displayTitle: displayTitle,

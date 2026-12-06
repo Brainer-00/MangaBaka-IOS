@@ -22,6 +22,7 @@ import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
 import 'package:mangabaka_app/features/profile/widgets/login/browser_sign_in_prompt.dart';
 import 'package:mangabaka_app/features/profile/widgets/snapshot/profile_snapshot_section.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/profile_statistics_section.dart';
+import 'package:mangabaka_app/features/profile/widgets/statistics/profile_dashboard.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/standout_pick_card.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/statistic_card.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -36,7 +37,11 @@ final _profile = MbProfile(
 final _entry = LibraryEntry(
   id: 'entry-1',
   state: 'reading',
-  series: Series.fromJson({'id': 'series-1', 'title': 'Cached Series'}),
+  series: Series.fromJson({
+    'id': 'series-1',
+    'title': 'Cached Series',
+    'content_rating': 'safe',
+  }),
 );
 
 class _FakeAuth extends Fake with WidgetLibraryIdentity {
@@ -76,6 +81,10 @@ class _FakeLibrary extends Fake implements LibraryService {
   );
   @override
   Future<void> performInitialSyncIfNeeded() async {}
+  @override
+  Stream<List<LibraryEntry>> watchEntriesFromDb() => Stream.value([_entry]);
+  @override
+  Future<bool> isLibraryIncomplete() async => false;
 }
 
 class _FakeSnapshot extends Fake implements SnapshotService {
@@ -184,7 +193,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     final error = tester.widget<Text>(
-      find.textContaining('Failed to load profile'),
+      find.text(LocalizationService().translate('profile_refresh_failed')),
     );
     expect(
       MbPalette.contrastRatio(error.style!.color!, palette.value.background),
@@ -207,7 +216,7 @@ void main() {
     final profileFetches = auth.fetchCount;
     final snapshotFetches = snapshot.fetchCount;
     expect(find.text('Cached Series'), findsWidgets);
-    expect(find.byType(StatisticCard), findsNWidgets(4));
+    expect(find.byType(ProfileNumbers), findsOneWidget);
     for (final colors in [
       EirenYuPalette.light,
       ThemePresets.byId('nord')!.dark!,
@@ -216,7 +225,7 @@ void main() {
       await tester.pump();
       expect(tester.state(find.byType(ProfileScreen)), same(state));
       expect(find.text('Cached Series'), findsWidgets);
-      expect(find.byType(StatisticCard), findsNWidgets(4));
+      expect(find.byType(ProfileNumbers), findsOneWidget);
       expect(auth.fetchCount, profileFetches);
       expect(snapshot.fetchCount, snapshotFetches);
       expect(tester.takeException(), isNull);

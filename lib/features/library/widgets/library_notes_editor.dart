@@ -438,7 +438,19 @@ class _SpoilerState extends State<_Spoiler> {
 
   @override
   Widget build(BuildContext context) => _revealed
-      ? LibraryNotePreview(data: '\u200B${widget.data}')
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LibraryNotePreview(data: '\u200B${widget.data}'),
+            TextButton(
+              onPressed: () => setState(() => _revealed = false),
+              child: Text(
+                LocalizationService().translate('notes_hide_spoiler'),
+              ),
+            ),
+          ],
+        )
       : TextButton(
           onPressed: () => setState(() => _revealed = true),
           child: Text(LocalizationService().translate('notes_reveal_spoiler')),

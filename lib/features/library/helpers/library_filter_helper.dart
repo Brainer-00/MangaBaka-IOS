@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/models/series_title.dart';
 // ignore_for_file: curly_braces_in_flow_control_structures
 
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
@@ -34,7 +35,7 @@ class LibraryFilterHelper {
 
     // Lowercase the query and filter lists once, not per entry — this runs on
     // every keystroke against the whole library.
-    final queryLower = query.toLowerCase();
+    final queryLower = normalizeSeriesAlias(query);
     final f = filters;
     final typeLower =
         f?.type.map((t) => t.toLowerCase()).toSet() ?? const <String>{};
@@ -55,11 +56,7 @@ class LibraryFilterHelper {
 
     List<LibraryEntry> filtered = allEntries.where((entry) {
       // 1. Query Search
-      final matchesQuery =
-          queryLower.isEmpty ||
-          entry.series.title.toLowerCase().contains(queryLower) ||
-          entry.series.nativeTitle.toLowerCase().contains(queryLower) ||
-          entry.series.romanizedTitle.toLowerCase().contains(queryLower);
+      final matchesQuery = entry.series.matchesAlias(queryLower);
       if (!matchesQuery) return false;
 
       // 2. Content Rating (Settings)
@@ -195,9 +192,9 @@ class LibraryFilterHelper {
         filtered.sort((a, b) {
           switch (sortBy) {
             case 'name_asc':
-              return a.series.title.compareTo(b.series.title);
+              return a.series.preferredTitle.compareTo(b.series.preferredTitle);
             case 'name_desc':
-              return b.series.title.compareTo(a.series.title);
+              return b.series.preferredTitle.compareTo(a.series.preferredTitle);
             case 'popularity_desc':
             case 'rating_desc':
             case 'score_desc':

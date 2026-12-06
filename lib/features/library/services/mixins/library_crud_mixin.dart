@@ -345,7 +345,7 @@ mixin LibraryCrudMixin on LibraryServiceBase {
             if (relationships is List)
               'relationships': {'items': relationships},
             if (anime is Map) 'has_anime': anime['exists'],
-          });
+          }, full: true);
           if (returned.containsKey(series.id)) {
             throw const FormatException('Duplicate Library catalogue record');
           }

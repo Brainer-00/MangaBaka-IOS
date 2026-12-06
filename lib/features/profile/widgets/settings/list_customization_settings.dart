@@ -96,7 +96,7 @@ class _ListCustomizationSettingsState extends State<ListCustomizationSettings>
   void _scrollToSelected({bool animated = true}) {
     if (!_scrollController.hasClients) return;
 
-    final index = AppListStyle.values.indexOf(_scope.style);
+    final index = AppListStyleExtension.selectable.indexOf(_scope.style);
     if (index == -1) return;
 
     final target =
@@ -273,10 +273,10 @@ class _ListCustomizationSettingsState extends State<ListCustomizationSettings>
           controller: _scrollController,
           padding: EdgeInsets.zero,
           scrollDirection: Axis.horizontal,
-          itemCount: AppListStyle.values.length,
+          itemCount: AppListStyleExtension.selectable.length,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (context, index) {
-            final style = AppListStyle.values[index];
+            final style = AppListStyleExtension.selectable[index];
             return ListStylePreviewItem(
               style: style,
               isSelected: scope.style == style,

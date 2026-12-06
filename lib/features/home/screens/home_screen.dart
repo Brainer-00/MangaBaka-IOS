@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/news/screens/updates_screen.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -139,6 +140,11 @@ class HomeScreenState extends State<HomeScreen> {
           appBar: mbScreenAppBar(
             title: l10n.translate('home'),
             isRoot: true,
+            leading: IconButton(
+              tooltip: l10n.translate('updates'),
+              icon: const Icon(Icons.newspaper_outlined),
+              onPressed: () => UpdatesScreen.open(context),
+            ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.settings_outlined),

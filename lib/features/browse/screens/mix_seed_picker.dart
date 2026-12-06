@@ -1,15 +1,19 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/browse/services/mix_service.dart';
 import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
+import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_chip.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
@@ -141,6 +145,36 @@ class _MixSeedPickerState extends State<MixSeedPicker> {
           child: Column(
             children: [
               Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    widget.mix.atSeedLimit
+                        ? _l10n
+                              .translate('mix_seed_limit')
+                              .replaceAll('{count}', '${MixService.maxSeeds}')
+                        : '${widget.mix.seeds.length} / ${MixService.maxSeeds}',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+              ),
+              if (widget.mix.seeds.isNotEmpty)
+                SingleChildScrollView(
+                  key: const PageStorageKey('mix-picker-selected-seeds'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                  child: Row(
+                    children: [
+                      for (final seed in widget.mix.seeds)
+                        MixSeedChip(
+                          key: ValueKey('mix-picker-seed-${seed.id}'),
+                          seed: seed,
+                          onRemove: () => widget.mix.removeSeed(seed),
+                        ),
+                    ],
+                  ),
+                ),
+              Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: TextField(
                   controller: _field,
@@ -148,7 +182,7 @@ class _MixSeedPickerState extends State<MixSeedPicker> {
                   onChanged: _replace,
                   onSubmitted: (_) => FocusScope.of(context).unfocus(),
                   decoration: InputDecoration(
-                    labelText: _l10n.translate('search'),
+                    hintText: _l10n.translate('mix_seed_search_hint'),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: IconButton(
                       onPressed: () {
@@ -161,14 +195,6 @@ class _MixSeedPickerState extends State<MixSeedPicker> {
                   ),
                 ),
               ),
-              Text(
-                widget.mix.atSeedLimit
-                    ? _l10n
-                          .translate('mix_seed_limit')
-                          .replaceAll('{count}', '${MixService.maxSeeds}')
-                    : '${widget.mix.seeds.length} / ${MixService.maxSeeds}',
-              ),
-              const SizedBox(height: 8),
               if (_loading && items.isEmpty)
                 const LinearProgressIndicator(minHeight: 2),
               Expanded(
@@ -209,41 +235,79 @@ class _MixSeedPickerState extends State<MixSeedPicker> {
                           ),
                         );
                       }
-                      final series = items[index];
-                      final id = int.tryParse(series.id);
-                      final selected = id != null && widget.mix.isSeed(id);
-                      final enabled =
-                          id != null && !selected && !widget.mix.atSeedLimit;
-                      final metadata = [
-                        if (series.type.isNotEmpty)
-                          _l10n.translate('type_${series.type}'),
-                        if (series.year.isNotEmpty && series.year != '0')
-                          series.year,
-                      ];
-                      return ListTile(
-                        key: ValueKey(series.id),
-                        enabled: enabled,
-                        selected: selected,
-                        leading: MbCover(
-                          url: series.coverUrl,
-                          contentRating: series.contentRating,
-                          width: 36,
-                          height: 50,
-                          radius: 5,
-                          memCacheWidth: 80,
-                        ),
-                        title: Text(series.title),
-                        subtitle: metadata.isEmpty
-                            ? null
-                            : Text(metadata.join(' · ')),
-                        trailing: Icon(
-                          selected
-                              ? Icons.check_circle_outline
-                              : Icons.add_circle_outline,
-                        ),
-                        onTap: enabled
-                            ? () => widget.mix.addSeed(series)
-                            : null,
+                      final item = items[index];
+                      return CatalogueSeriesView(
+                        key: ValueKey(item.id),
+                        series: item,
+                        builder: (context, series) {
+                          final id = int.tryParse(series.id);
+                          final selected = id != null && widget.mix.isSeed(id);
+                          final enabled =
+                              id != null &&
+                              !selected &&
+                              !widget.mix.atSeedLimit;
+                          final metadata = [
+                            if (series.type.isNotEmpty)
+                              _l10n.translate('type_${series.type}'),
+                            if (series.year.isNotEmpty && series.year != '0')
+                              series.year,
+                          ];
+                          return ListTile(
+                            key: ValueKey(series.id),
+                            enabled: selected || enabled,
+                            selected: selected,
+                            leading: MbCover(
+                              url: series.coverUrl,
+                              contentRating: series.contentRating,
+                              width: 36,
+                              height: 50,
+                              radius: 5,
+                              memCacheWidth: 80,
+                            ),
+                            title: Text(series.preferredTitle),
+                            subtitle: metadata.isEmpty
+                                ? null
+                                : Text(metadata.join(' · ')),
+                            trailing: TweenAnimationBuilder<double>(
+                              tween: Tween(end: selected ? 1 : 0),
+                              duration: AppMotion.durationOf(
+                                context,
+                                AppMotion.fast,
+                              ),
+                              curve: AppMotion.enter,
+                              builder: (context, value, _) => SizedBox.square(
+                                dimension: 24,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Opacity(
+                                      opacity: 1 - value,
+                                      child: Icon(
+                                        Icons.add_circle_outline,
+                                        color: enabled || selected
+                                            ? context.colors.textMuted
+                                            : Theme.of(context).disabledColor,
+                                      ),
+                                    ),
+                                    Opacity(
+                                      opacity: value,
+                                      child: Icon(
+                                        Icons.check_circle_outline,
+                                        color: context.colors.accentOn(
+                                          context.colors.background,
+                                          minimum: 3,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            onTap: enabled
+                                ? () => widget.mix.addSeed(series)
+                                : null,
+                          );
+                        },
                       );
                     },
                   ),

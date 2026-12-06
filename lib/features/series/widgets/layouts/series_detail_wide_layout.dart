@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/widgets/series_alternative_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
@@ -109,6 +110,11 @@ class SeriesDetailWideLayout extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                 ],
+                SeriesAlternativeTitles(
+                  key: ValueKey(series.id),
+                  series: series,
+                  currentTitle: title,
+                ),
                 SeriesInformationCard(
                   series: series,
                   l10n: l10n,

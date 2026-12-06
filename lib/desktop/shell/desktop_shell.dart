@@ -8,7 +8,7 @@ import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/screens/browse/desktop_browse_screen.dart';
 import 'package:mangabaka_app/desktop/screens/home/desktop_home_screen.dart';
 import 'package:mangabaka_app/desktop/screens/library/desktop_library_screen.dart';
-import 'package:mangabaka_app/desktop/screens/news/desktop_news_screen.dart';
+import 'package:mangabaka_app/features/navigation/screens/forum_screen.dart';
 import 'package:mangabaka_app/desktop/screens/profile/desktop_profile_screen.dart';
 import 'package:mangabaka_app/desktop/screens/settings/desktop_settings_screen.dart';
 import 'package:mangabaka_app/desktop/shell/desktop_sidebar.dart';
@@ -59,11 +59,13 @@ class DesktopShellState extends State<DesktopShell> {
   final GlobalKey<NavigatorState> _contentNavigatorKey =
       GlobalKey<NavigatorState>();
 
+  static final _forumKey = GlobalKey();
+
   final List<GlobalKey> _pageKeys = [
     DesktopHomeScreen.stateKey,
     DesktopLibraryScreen.stateKey,
     DesktopBrowseScreen.stateKey,
-    DesktopNewsScreen.stateKey,
+    _forumKey,
     DesktopProfileScreen.stateKey,
     DesktopSettingsScreen.stateKey,
   ];
@@ -84,7 +86,7 @@ class DesktopShellState extends State<DesktopShell> {
       DesktopHomeScreen(key: DesktopHomeScreen.stateKey),
       DesktopLibraryScreen(key: DesktopLibraryScreen.stateKey),
       DesktopBrowseScreen(key: DesktopBrowseScreen.stateKey),
-      DesktopNewsScreen(key: DesktopNewsScreen.stateKey),
+      ForumScreen(key: _forumKey),
       DesktopProfileScreen(key: DesktopProfileScreen.stateKey),
       DesktopSettingsScreen(key: DesktopSettingsScreen.stateKey),
     ];

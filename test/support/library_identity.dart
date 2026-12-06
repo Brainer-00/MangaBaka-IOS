@@ -19,6 +19,20 @@ Future<void> prepareWidgetLibraryIdentity() async {
 
 mixin WidgetLibraryIdentity implements ProfileAuthService {
   @override
+  bool get canReadProfile => false;
+
+  @override
+  bool get canWriteProfile => false;
+
+  @override
+  int get profileAuthorizationGeneration => 0;
+
+  @override
+  Future<void> upgradeProfilePermissions() async {
+    throw UnimplementedError('This fixture does not grant profile permissions');
+  }
+
+  @override
   LibraryCacheLease? get libraryLease => isLoggedIn ? testLibraryLease : null;
 
   @override

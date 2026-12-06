@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -20,7 +21,10 @@ class ReferencedListItem extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CatalogueSeriesView(series: series, builder: _buildSeries);
+
+  Widget _buildSeries(BuildContext context, Series series) {
     final settings = SettingsManager();
     final displayTitle = series.getDisplayTitle(settings.defaultTitleLanguage);
 

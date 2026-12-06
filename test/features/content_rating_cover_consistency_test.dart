@@ -58,6 +58,7 @@ void main() {
   });
 
   testWidgets('Home rail blurs a visible affected cover', (tester) async {
+    await SettingsManager().setContentPreferences(['safe', 'erotica']);
     await SettingsManager().setBlurredContentRatings(['erotica']);
     await tester.pumpWidget(
       MaterialApp(
@@ -69,9 +70,14 @@ void main() {
 
     expect(find.text('Visible title'), findsOneWidget);
     expect(find.byType(ImageFiltered), findsOneWidget);
+    await SettingsManager().setContentPreferences(['safe']);
+    await tester.pump();
+    expect(find.text('Visible title'), findsNothing);
+    expect(find.byType(MbCover), findsNothing);
   });
 
   testWidgets('live Search blurs a visible affected result', (tester) async {
+    await SettingsManager().setContentPreferences(['safe', 'erotica']);
     await SettingsManager().setBlurredContentRatings(['erotica']);
     const result = AutocompleteSeriesResult(
       id: 1,
@@ -93,5 +99,9 @@ void main() {
 
     expect(find.text('Visible result'), findsOneWidget);
     expect(find.byType(ImageFiltered), findsOneWidget);
+    await SettingsManager().setContentPreferences(['safe']);
+    await tester.pump();
+    expect(find.text('Visible result'), findsNothing);
+    expect(find.byType(MbCover), findsNothing);
   });
 }

@@ -11,6 +11,11 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 const reviewCaptureKey = ValueKey('stage-63d-review-capture');
 
 String? get _captureOutput =>
+    Platform.environment['EIRENYU_STAGE8_R4_SCREENSHOTS'] ??
+    Platform.environment['EIRENYU_STAGE8_R3_SCREENSHOTS'] ??
+    Platform.environment['EIRENYU_STAGE8_R2_SCREENSHOTS'] ??
+    Platform.environment['EIRENYU_STAGE8_R1_SCREENSHOTS'] ??
+    Platform.environment['EIRENYU_STAGE8_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE64_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE63D_SCREENSHOTS'];
 
@@ -45,9 +50,22 @@ Future<void> captureReviewWidget(WidgetTester tester, String name) async {
     find.byKey(reviewCaptureKey),
   );
   await tester.runAsync(() async {
+    await Directory(output).create(recursive: true);
     final image = await boundary.toImage();
     final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-    await File('$output/$name.png').writeAsBytes(bytes.buffer.asUint8List());
+    final captureName =
+        Platform.environment['EIRENYU_STAGE8_R4_SCREENSHOTS'] != null
+        ? 'r4-$name'
+        : Platform.environment['EIRENYU_STAGE8_R3_SCREENSHOTS'] != null
+        ? 'r3-$name'
+        : Platform.environment['EIRENYU_STAGE8_R2_SCREENSHOTS'] != null
+        ? 'r2-$name'
+        : Platform.environment['EIRENYU_STAGE8_R1_SCREENSHOTS'] == null
+        ? name
+        : 'r1-$name';
+    await File(
+      '$output/$captureName.png',
+    ).writeAsBytes(bytes.buffer.asUint8List());
     image.dispose();
   });
 }

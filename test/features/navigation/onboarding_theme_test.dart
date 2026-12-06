@@ -37,6 +37,12 @@ Container _card(WidgetTester tester, String label) => tester.widget<Container>(
 
 Color _fill(Container card) => (card.decoration! as BoxDecoration).color!;
 
+Finder _includeRating(String category) {
+  final label = LocalizationService().translate('content_rating_$category');
+  final row = find.ancestor(of: find.text(label), matching: find.byType(Row));
+  return find.descendant(of: row.first, matching: find.byType(Checkbox));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
@@ -104,39 +110,43 @@ void main() {
     expect(LocalizationService().currentLanguage, 'de');
   });
 
-  testWidgets('content cards and checkboxes retain minimum selection', (
+  testWidgets('content controls stay readable and retain minimum selection', (
     tester,
   ) async {
-    final safe = LocalizationService().translate('safe');
-    final erotica = LocalizationService().translate('erotica');
+    final safe = LocalizationService().translate('content_rating_safe');
     for (final colors in palettes) {
       await tester.pumpWidget(_app(colors, const ContentPreferencesPage()));
-      final selected = _card(tester, safe);
-      final unselected = _card(tester, erotica);
-      final tinted = Color.alphaBlend(
-        colors.accent.withValues(alpha: 0.1),
-        colors.background,
-      );
-      expect(_fill(selected), tinted);
-      expect(_fill(unselected), colors.surface);
-      final selectedText = tester.widget<Text>(find.text(safe));
+      final context = tester.element(find.text(safe));
+      final label = tester.widget<Text>(find.text(safe));
       expect(
-        MbPalette.contrastRatio(selectedText.style!.color!, tinted),
+        MbPalette.contrastRatio(
+          label.style?.color ?? DefaultTextStyle.of(context).style.color!,
+          colors.background,
+        ),
         greaterThanOrEqualTo(4.5),
       );
-      final selectedBox = tester.widget<Checkbox>(find.byType(Checkbox).first);
+      final selectedBox = tester.widget<Checkbox>(_includeRating('safe'));
       expect(selectedBox.value, isTrue);
+      expect(tester.widget<Checkbox>(_includeRating('erotica')).value, isFalse);
+      final theme = Theme.of(context);
       expect(
-        MbPalette.contrastRatio(selectedBox.activeColor!, tinted),
+        MbPalette.contrastRatio(
+          selectedBox.activeColor ??
+              theme.checkboxTheme.fillColor?.resolve({WidgetState.selected}) ??
+              theme.colorScheme.primary,
+          colors.background,
+        ),
         greaterThanOrEqualTo(3),
       );
       expect(tester.takeException(), isNull);
     }
-    await tester.tap(find.text(safe));
+    await tester.tap(_includeRating('safe'));
     await tester.pump();
     expect(SettingsManager().contentPreferences, ['suggestive']);
-    await tester.tap(find.text(LocalizationService().translate('suggestive')));
-    await tester.pump();
+    expect(
+      tester.widget<Checkbox>(_includeRating('suggestive')).onChanged,
+      isNull,
+    );
     expect(SettingsManager().contentPreferences, ['suggestive']);
   });
 
@@ -270,7 +280,7 @@ void main() {
     await tester.tap(find.text(next));
     await tester.pumpAndSettle();
     expect(find.byType(ContentPreferencesPage), findsOneWidget);
-    await tester.tap(find.text(l10n.translate('safe')));
+    await tester.tap(_includeRating('safe'));
     await tester.pump();
     expect(SettingsManager().contentPreferences, ['suggestive']);
 

@@ -8,8 +8,6 @@ import 'package:mangabaka_app/features/news/widgets/referenced_list_item.dart';
 import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
 
 /// Parses an ISO-8601 date string into a human-readable "MMM d, yyyy" label.
 /// Returns the raw string on parse failure, or empty string for empty input.
@@ -147,14 +145,10 @@ class NewsListItem extends StatelessWidget {
                       children: news.series.map((s) {
                         return Padding(
                           padding: const EdgeInsets.only(right: 10.0),
-                          child: MouseRegion(
-                            onEnter: (_) =>
-                                getIt<SeriesService>().fetchSeries(s.id),
-                            child: ReferencedListItem(
-                              key: ValueKey('ref_${news.id}_${s.id}'),
-                              series: s,
-                              compact: true,
-                            ),
+                          child: ReferencedListItem(
+                            key: ValueKey('ref_${news.id}_${s.id}'),
+                            series: s,
+                            compact: true,
                           ),
                         );
                       }).toList(),

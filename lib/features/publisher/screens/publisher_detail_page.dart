@@ -326,7 +326,7 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
                   child: Row(
                     children: [
-                      _PublisherLogo(card, width: 74, height: 64),
+                      PublisherLogo(card, width: 74, height: 64),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

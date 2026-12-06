@@ -39,7 +39,8 @@ class DesktopListStyleToggle extends StatelessWidget {
         return DesktopSegmented<AppListStyle>(
           value: current,
           segments: [
-            for (final style in AppListStyle.values) (style, null, style.icon),
+            for (final style in AppListStyleExtension.selectable)
+              (style, null, style.icon),
           ],
           tooltipFor: (style) => l10n.translate(_labelKeys[style]!),
           onChanged: (style) {

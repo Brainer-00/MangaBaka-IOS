@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -152,8 +153,13 @@ class PublisherHomeRail extends StatelessWidget {
   }
 }
 
-class _PublisherLogo extends StatelessWidget {
-  const _PublisherLogo(this.card, {required this.width, required this.height});
+class PublisherLogo extends StatelessWidget {
+  const PublisherLogo(
+    this.card, {
+    super.key,
+    required this.width,
+    required this.height,
+  });
   final PublisherCard card;
   final double width;
   final double height;
@@ -278,14 +284,14 @@ class _PublisherTile extends StatelessWidget {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _PublisherLogo(card, width: double.infinity, height: 77),
+                    PublisherLogo(card, width: double.infinity, height: 77),
                     const SizedBox(height: _logoGap),
                     label,
                   ],
                 )
               : Row(
                   children: [
-                    _PublisherLogo(card, width: 56, height: 56),
+                    PublisherLogo(card, width: 56, height: 56),
                     const SizedBox(width: 12),
                     Expanded(child: label),
                     const Icon(Icons.chevron_right, size: 18),

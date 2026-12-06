@@ -78,6 +78,21 @@ class SettingsManager extends ChangeNotifier {
     RatingSliderStep.step1,
     RatingSliderStep.values,
   );
+  static const supportedTitlePriorities = [
+    'en',
+    '_romanized',
+    '_native',
+    'ja',
+    'ko',
+    'zh',
+    'ja-latn',
+    'ko-latn',
+    'zh-latn',
+  ];
+  final _titlePriorities = StringListSetting(
+    SettingsKeys.titlePriorities,
+    const [],
+  );
   final _defaultTitleLanguage = EnumSetting(
     SettingsKeys.defaultTitleLanguage,
     TitleLanguage.defaultLang,
@@ -185,6 +200,7 @@ class SettingsManager extends ChangeNotifier {
     _defaultStartPage,
     _ratingSliderStep,
     _defaultTitleLanguage,
+    _titlePriorities,
     _libraryProgressType,
     _landscapeAppBarPosition,
     _separateListStyles,
@@ -216,6 +232,22 @@ class SettingsManager extends ChangeNotifier {
     final prefs = await _getPrefs();
     for (final setting in _all) {
       setting.load(prefs);
+    }
+    for (final setting in [
+      _libraryListStyle,
+      _browseListStyle,
+      _worksListStyle,
+      _similarListStyle,
+      _currentListStyle,
+    ]) {
+      if (setting.value == AppListStyle.compact) {
+        setting.set(AppListStyle.comfortable);
+        await setting.persist(prefs, setting.value);
+      }
+    }
+    if (_defaultStartPage.value == AppStartPage.news) {
+      _defaultStartPage.set(AppStartPage.home);
+      await _defaultStartPage.persist(prefs, AppStartPage.home);
     }
     // PR #31 stored the brand accent as an enum index. Preserve valid
     // selections only when no explicit v2 override exists.
@@ -308,23 +340,23 @@ class SettingsManager extends ChangeNotifier {
 
   AppListStyle get currentListStyle => _currentListStyle.value;
   Future<void> setListStyle(AppListStyle style) =>
-      _apply(_currentListStyle, style);
+      _apply(_currentListStyle, style.current);
 
   AppListStyle get libraryListStyle => _libraryListStyle.value;
   Future<void> setLibraryListStyle(AppListStyle style) =>
-      _apply(_libraryListStyle, style);
+      _apply(_libraryListStyle, style.current);
 
   AppListStyle get browseListStyle => _browseListStyle.value;
   Future<void> setBrowseListStyle(AppListStyle style) =>
-      _apply(_browseListStyle, style);
+      _apply(_browseListStyle, style.current);
 
   AppListStyle get worksListStyle => _worksListStyle.value;
   Future<void> setWorksListStyle(AppListStyle style) =>
-      _apply(_worksListStyle, style);
+      _apply(_worksListStyle, style.current);
 
   AppListStyle get similarListStyle => _similarListStyle.value;
   Future<void> setSimilarListStyle(AppListStyle style) =>
-      _apply(_similarListStyle, style);
+      _apply(_similarListStyle, style.current);
 
   bool get separateListStyles => _separateListStyles.value;
   Future<void> setSeparateListStyles(bool value) =>
@@ -427,12 +459,36 @@ class SettingsManager extends ChangeNotifier {
       _apply(_hasCompletedOnboarding, value);
 
   AppStartPage get defaultStartPage => _defaultStartPage.value;
-  Future<void> setDefaultStartPage(AppStartPage page) =>
-      _apply(_defaultStartPage, page);
+  Future<void> setDefaultStartPage(AppStartPage page) => _apply(
+    _defaultStartPage,
+    page == AppStartPage.news ? AppStartPage.home : page,
+  );
 
   TitleLanguage get defaultTitleLanguage => _defaultTitleLanguage.value;
-  Future<void> setDefaultTitleLanguage(TitleLanguage lang) =>
-      _apply(_defaultTitleLanguage, lang);
+  Future<void> setDefaultTitleLanguage(TitleLanguage lang) async {
+    await _apply(_titlePriorities, const <String>[]);
+    await _apply(_defaultTitleLanguage, lang);
+  }
+
+  List<String> get titlePriorities {
+    final chosen = _titlePriorities.value
+        .where(supportedTitlePriorities.contains)
+        .toSet();
+    if (chosen.isNotEmpty) return List<String>.unmodifiable(chosen);
+    return switch (defaultTitleLanguage) {
+      TitleLanguage.defaultLang => const ['en', '_romanized', '_native'],
+      TitleLanguage.native => const ['_native', 'en', '_romanized'],
+      TitleLanguage.romanized => const ['_romanized', 'en', '_native'],
+    };
+  }
+
+  bool get hasCustomTitlePriorities => _titlePriorities.value.isNotEmpty;
+
+  Future<void> setTitlePriorities(List<String> priorities) {
+    final valid = priorities.where(supportedTitlePriorities.contains).toSet();
+    if (valid.isEmpty) return Future.value();
+    return _apply(_titlePriorities, List<String>.unmodifiable(valid));
+  }
 
   LandscapeAppBarPosition get landscapeAppBarPosition =>
       _landscapeAppBarPosition.value;

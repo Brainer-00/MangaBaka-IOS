@@ -214,17 +214,38 @@ class _StackCoverPolicyState extends State<_StackCoverPolicy> {
   final _settings = SettingsManager();
   Set<int> _ids = const {};
   Map<int, String> _ratings = const {};
+  final _observed = <int, Series>{};
+  final _unwatch = <int, VoidCallback>{};
+
+  void _watchCovers() {
+    final ids = widget.covers.map((cover) => cover.seriesId).toSet();
+    for (final id in _unwatch.keys.where((id) => !ids.contains(id)).toList()) {
+      _unwatch.remove(id)?.call();
+      _observed.remove(id);
+    }
+    if (!getIt.isRegistered<SeriesService>()) return;
+    final catalogue = getIt<SeriesService>();
+    for (final id in ids.difference(_unwatch.keys.toSet())) {
+      final cached = SeriesFetchMixin.cachedFor(catalogue, '$id');
+      if (cached != null) _observed[id] = cached;
+      _unwatch[id] = SeriesFetchMixin.watch(catalogue, '$id', (current) {
+        if (mounted) setState(() => _observed[id] = current);
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _settings.addListener(_settingsChanged);
+    _watchCovers();
     _resolve();
   }
 
   @override
   void didUpdateWidget(_StackCoverPolicy oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _watchCovers();
     _resolve();
   }
 
@@ -252,12 +273,33 @@ class _StackCoverPolicyState extends State<_StackCoverPolicy> {
   @override
   void dispose() {
     _settings.removeListener(_settingsChanged);
+    for (final unwatch in _unwatch.values) {
+      unwatch();
+    }
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, widget.covers, _ratings, _blurUnknown);
+  Widget build(BuildContext context) {
+    final covers = <StackCover>[];
+    for (final cover in widget.covers) {
+      final current = _observed[cover.seriesId];
+      if (current == null) {
+        covers.add(cover);
+      } else if (!current.isInactive) {
+        covers.add(
+          StackCover(
+            cover.seriesId,
+            current.coverUrl.isEmpty ? null : current.coverUrl,
+            rating: current.contentRating.isEmpty
+                ? cover.rating
+                : current.contentRating,
+          ),
+        );
+      }
+    }
+    return widget.builder(context, covers, _ratings, _blurUnknown);
+  }
 }
 
 class _FannedStackArtwork extends StatelessWidget {

@@ -1,9 +1,10 @@
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:mangabaka_app/features/library/import/import_review_details.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
@@ -121,14 +122,12 @@ class DesktopImportView extends StatelessWidget {
     final summary = titleCount == 0
         ? l10n.translate('import_no_titles')
         : [
-            l10n.translate('import_titles_found').replaceAll(
-              '{count}',
-              '$titleCount',
-            ),
-            l10n.translate('import_detected').replaceAll(
-              '{format}',
-              l10n.translate(formatKey(detected)),
-            ),
+            l10n
+                .translate('import_titles_found')
+                .replaceAll('{count}', '$titleCount'),
+            l10n
+                .translate('import_detected')
+                .replaceAll('{format}', l10n.translate(formatKey(detected))),
           ].join(' · ');
 
     return Padding(
@@ -434,6 +433,10 @@ class DesktopImportView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: ImportReviewSummary(c),
+        ),
         if (c.isMatching)
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -462,12 +465,21 @@ class DesktopImportView extends StatelessWidget {
             ),
             itemCount: c.rows.length,
             separatorBuilder: (_, _) => const SizedBox(height: 6),
-            itemBuilder: (context, i) => _ReviewRow(
-              row: c.rows[i],
-              l10n: l10n,
-              onToggle: () => c.toggle(c.rows[i]),
-              onChange: (index) => c.choose(c.rows[i], index),
-            ),
+            itemBuilder: (context, i) {
+              final row = c.rows[i];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _ReviewRow(
+                    row: row,
+                    l10n: l10n,
+                    onToggle: () => c.toggle(row),
+                    onChange: () => reviewImportMatch(context, c, row),
+                  ),
+                  ImportReviewDetails(row, c.state),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -479,7 +491,7 @@ class _ReviewRow extends StatelessWidget {
   final ImportRow row;
   final LocalizationService l10n;
   final VoidCallback onToggle;
-  final ValueChanged<int> onChange;
+  final VoidCallback onChange;
 
   const _ReviewRow({
     required this.row,
@@ -490,7 +502,9 @@ class _ReviewRow extends StatelessWidget {
 
   String get _status => switch (row.status) {
     ImportRowStatus.pending => l10n.translate('import_matching'),
-    ImportRowStatus.matched => '',
+    ImportRowStatus.matched =>
+      row.matchReviewed ? '' : l10n.translate('transfer_ambiguous'),
+    ImportRowStatus.excluded => l10n.translate('transfer_excluded_policy'),
     ImportRowStatus.notFound => l10n.translate('import_no_match'),
     ImportRowStatus.inLibrary => l10n.translate('import_in_library'),
     ImportRowStatus.failed => l10n.translate('import_check_failed'),
@@ -525,9 +539,12 @@ class _ReviewRow extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: match != null && match.coverUrl.isNotEmpty
-                  ? WidgetUtils.networkImage(
+                  ? MbCover(
                       url: match.coverUrl,
-                      fit: BoxFit.cover,
+                      contentRating: match.contentRating,
+                      width: 38,
+                      height: 54,
+                      radius: 6,
                       memCacheWidth: 120,
                     )
                   : Container(color: AppConstants.tertiaryBackground),
@@ -579,24 +596,13 @@ class _ReviewRow extends StatelessWidget {
                   : AppConstants.textMutedColor,
             ),
           ],
-          if (row.candidates.length > 1) ...[
+          if (row.candidates.isNotEmpty &&
+              (row.candidates.length > 1 || !row.matchReviewed)) ...[
             const SizedBox(width: 12),
-            DesktopDropdown<int>(
-              valueLabel: l10n.translate('import_change_match'),
+            DesktopPillButton(
+              label: l10n.translate('import_change_match'),
               icon: Icons.swap_horiz_rounded,
-              minWidth: 260,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              items: [
-                for (var i = 0; i < row.candidates.length; i++)
-                  DesktopDropdownItem(
-                    value: i,
-                    label: row.candidates[i].getDisplayTitle(
-                      SettingsManager().defaultTitleLanguage,
-                    ),
-                  ),
-              ],
-              selected: row.chosen,
-              onSelected: onChange,
+              onPressed: onChange,
             ),
           ],
         ],

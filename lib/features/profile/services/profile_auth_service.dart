@@ -54,8 +54,9 @@ class ProfileAuthService extends ChangeNotifier {
   Set<String> _tokenScopes = const {};
   int _stackAuthorizationGeneration = 0;
   int _libraryAuthorizationGeneration = 0;
+  int _profileAuthorizationGeneration = 0;
   bool _loginInFlight = false;
-  Future<void>? _stackUpgrade;
+  Future<void>? _permissionUpgrade;
   Future<void> _storageTail = Future<void>.value();
 
   int get sessionGeneration => _sessionGeneration;
@@ -64,10 +65,17 @@ class ProfileAuthService extends ChangeNotifier {
   bool get canWriteStacks => _tokenScopes.contains('stack.write');
   bool get canReadLibrary => _tokenScopes.contains('library.read');
   bool get canWriteLibrary => _tokenScopes.contains('library.write');
+  bool get canReadProfile => _tokenScopes.contains('profile');
+  bool get canWriteProfile => _tokenScopes.contains('profile.write');
   int get stackAuthorizationGeneration => _stackAuthorizationGeneration;
   int get libraryAuthorizationGeneration => _libraryAuthorizationGeneration;
+  int get profileAuthorizationGeneration => _profileAuthorizationGeneration;
 
   void _setTokenScopes(Set<String> scopes, {bool replaceStackGrant = false}) {
+    if (canReadProfile != scopes.contains('profile') ||
+        canWriteProfile != scopes.contains('profile.write')) {
+      _profileAuthorizationGeneration++;
+    }
     if (canReadLibrary != scopes.contains('library.read') ||
         canWriteLibrary != scopes.contains('library.write')) {
       _libraryAuthorizationGeneration++;
@@ -230,7 +238,7 @@ class ProfileAuthService extends ChangeNotifier {
   }
 
   Future<void> login() async {
-    if (_loginInFlight || _stackUpgrade != null) {
+    if (_loginInFlight || _permissionUpgrade != null) {
       throw AuthException(message: 'Authorization already in progress');
     }
     _loginInFlight = true;
@@ -350,30 +358,51 @@ class ProfileAuthService extends ChangeNotifier {
     );
   }
 
-  Future<void> upgradeStackPermissions() async {
-    if (_loginInFlight || _stackUpgrade != null) {
+  Future<void> upgradeStackPermissions() => _upgradePermissions(
+    requested: const {'stack.read', 'stack.write'},
+    requiredGrant: 'stack.read',
+  );
+
+  Future<void> upgradeProfilePermissions() => _upgradePermissions(
+    requested: const {'profile.write'},
+    requiredGrant: 'profile.write',
+  );
+
+  Future<void> _upgradePermissions({
+    required Set<String> requested,
+    required String requiredGrant,
+  }) async {
+    if (_loginInFlight || _permissionUpgrade != null) {
       throw AuthException(message: 'Authorization already in progress');
     }
     final accountId = _verifiedAccountId;
     if (accountId == null) throw AuthException(message: 'Account unavailable');
     final generation = _sessionGeneration;
     final refresh = _refreshInFlight;
-    final upgrade = _upgradeStackPermissions(accountId, generation, refresh);
-    _stackUpgrade = upgrade;
+    final upgrade = _authorizeAdditionalPermissions(
+      accountId,
+      generation,
+      refresh,
+      requested,
+      requiredGrant,
+    );
+    _permissionUpgrade = upgrade;
     try {
       await upgrade;
     } on FlutterAppAuthUserCancelledException {
       throw AuthCancelledException();
     } finally {
-      _stackUpgrade = null;
+      _permissionUpgrade = null;
       awaitingBrowser.value = false;
     }
   }
 
-  Future<void> _upgradeStackPermissions(
+  Future<void> _authorizeAdditionalPermissions(
     String accountId,
     int generation,
     Future<void>? refresh,
+    Set<String> requested,
+    String requiredGrant,
   ) async {
     await refresh;
     _requireGeneration(generation);
@@ -394,7 +423,13 @@ class ProfileAuthService extends ChangeNotifier {
       previous = current.scopes.toSet();
     }
     final response = await _authorize(
-      {...AppConstants.oauthScopes, ...previous}.toList(),
+      {
+        ...AppConstants.oauthScopes.where(
+          (scope) => !scope.startsWith('stack.'),
+        ),
+        ...previous,
+        ...requested,
+      }.toList(),
     );
     _requireGeneration(generation);
     final token = response?.accessToken;
@@ -415,7 +450,7 @@ class ProfileAuthService extends ChangeNotifier {
       ...previous,
     };
     if (!scopes.containsAll(previousRequired) ||
-        !scopes.contains('stack.read') ||
+        !scopes.contains(requiredGrant) ||
         response.refreshToken?.isNotEmpty != true) {
       throw AuthException(
         message: 'The requested permissions could not be verified',
@@ -428,7 +463,7 @@ class ProfileAuthService extends ChangeNotifier {
         response,
         isRefresh: false,
         scopes: scopes,
-        replaceStackGrant: true,
+        replaceStackGrant: requested.contains('stack.read'),
       );
       _requireGeneration(generation);
       try {
@@ -443,7 +478,7 @@ class ProfileAuthService extends ChangeNotifier {
           }
         }
         throw AuthException(
-          message: 'Failed to persist verified Stack authorization',
+          message: 'Failed to persist verified authorization',
           code: 'TOKEN_PERSIST_FAILED',
         );
       }
@@ -539,7 +574,7 @@ class ProfileAuthService extends ChangeNotifier {
     if (existing != null) {
       return existing;
     }
-    final upgrade = _stackUpgrade;
+    final upgrade = _permissionUpgrade;
     if (upgrade != null) {
       return upgrade
           .then<void>((_) {}, onError: (Object _, StackTrace _) {})

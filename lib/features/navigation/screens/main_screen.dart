@@ -19,7 +19,7 @@ import 'package:mangabaka_app/features/library/widgets/sync_progress_overlay.dar
 import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
 import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
 import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
-import 'package:mangabaka_app/features/news/screens/news_screen.dart';
+import 'package:mangabaka_app/features/navigation/screens/forum_screen.dart';
 import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
@@ -100,7 +100,7 @@ class MainScreenState extends State<MainScreen> {
       HomeScreen(key: _homeKey),
       LibraryScreen(key: LibraryScreen.libraryScreenKey),
       _browsePage(),
-      const NewsScreen(),
+      const ForumScreen(),
       const ProfileScreen(),
     ];
     _logger.info('MainScreen initialized with tab index: $_selectedIndex');
@@ -117,7 +117,7 @@ class MainScreenState extends State<MainScreen> {
     // it on first paint is what made the preview pop in, so decode it now and
     // let the preview hit the image cache synchronously.
     precacheImage(
-      AssetImage(mockSeries222.coverUrl),
+      AssetImage(customizationsPreviewSeries.coverUrl),
       context,
     ).catchError((_) {});
   }

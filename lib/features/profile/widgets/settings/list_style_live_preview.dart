@@ -38,11 +38,12 @@ class ListStyleLivePreview extends StatelessWidget {
   });
 
   static final LibraryEntry _mockEntry = LibraryEntry(
-    id: '222',
+    id: 'customizations-preview',
     state: 'reading',
     progressChapter: 5,
     progressVolume: 1,
-    series: mockSeries222,
+    rating: 86,
+    series: customizationsPreviewSeries,
   );
 
   @override
@@ -131,7 +132,7 @@ class ListStyleLivePreview extends StatelessWidget {
   }
 
   Widget _item(int index) => EntryListItem(
-    series: mockSeries222,
+    series: customizationsPreviewSeries,
     isLibrary: true,
     listStyle: style,
     // Distinct per cell so the previews never collide with each other or

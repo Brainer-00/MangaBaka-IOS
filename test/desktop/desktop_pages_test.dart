@@ -353,19 +353,17 @@ void main() {
       expect(SettingsManager().contentPreferences, contains('safe'));
       expect(SettingsManager().blurredContentRatings, isNot(contains('safe')));
 
-      // The first shown rating's blur switch.
-      final rows = find.byType(Switch);
-      await tester.ensureVisible(rows.first);
-      // Order on the page: hide-library switch first, then one per shown
-      // rating; find the one belonging to the "safe" row.
-      final safeRow = find.ancestor(
-        of: find.text('SAFE'),
-        matching: find.byType(DesktopHoverSurface),
-      );
+      final safeRow = find
+          .ancestor(
+            of: find.text('content_rating_safe'),
+            matching: find.byType(Row),
+          )
+          .first;
       final blurSwitch = find.descendant(
-        of: safeRow.first,
+        of: safeRow,
         matching: find.byType(Switch),
       );
+      await tester.ensureVisible(blurSwitch);
       await tester.tap(blurSwitch);
       await tester.pumpAndSettle();
 

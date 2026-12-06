@@ -1,3 +1,5 @@
+import 'package:mangabaka_app/features/profile/widgets/settings/content_preferences_controls.dart';
+import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -196,6 +198,10 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
               fontSize: 30,
             ),
           ),
+        ),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: SettingsSearchButton(),
         ),
         for (final c in categories) _navItem(l10n, c),
         const SizedBox(height: 24),
@@ -529,6 +535,7 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
                 settings.defaultStartPage,
               ),
               items: AppStartPage.values
+                  .where((page) => page != AppStartPage.news)
                   .map(
                     (p) => (p, GeneralSettingsDialogs.getAppStartPageName(p)),
                   )
@@ -542,17 +549,12 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
             icon: Icons.translate,
             title: l10n.translate('title_language'),
             subtitle: l10n.translate('title_language_subtitle'),
-            control: DesktopMenuButton<TitleLanguage>(
-              valueLabel: GeneralSettingsDialogs.getTitleLanguageName(
-                settings.defaultTitleLanguage,
-              ),
-              items: TitleLanguage.values
-                  .map(
-                    (t) => (t, GeneralSettingsDialogs.getTitleLanguageName(t)),
-                  )
-                  .toList(),
-              selected: settings.defaultTitleLanguage,
-              onSelected: (t) => settings.setDefaultTitleLanguage(t),
+            control: TextButton(
+              onPressed: () =>
+                  GeneralSettingsDialogs.showTitleLanguageSelectionDialog(
+                    context,
+                  ),
+              child: Text(l10n.translate('title_language_priority')),
             ),
           ),
           const Divider(height: 24),
@@ -687,8 +689,7 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final rating in _contentRatings)
-                      _ContentRatingRow(rating: rating, l10n: l10n),
+                    const ContentPreferencesControls(),
                   ],
                 ),
               ),
@@ -698,13 +699,6 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
       ),
     );
   }
-
-  static const List<String> _contentRatings = [
-    'safe',
-    'suggestive',
-    'erotica',
-    'pornographic',
-  ];
 
   // ─── Account Category ───────────────────────────────────────────────────────
   Widget _buildAccount(LocalizationService l10n) {
@@ -899,112 +893,6 @@ class _ScrollPageState extends State<_ScrollPage> {
         children: [widget.child],
       ),
     );
-  }
-}
-
-/// One content rating: whether it is shown at all and, once shown, whether its
-/// covers are blurred.
-///
-/// The blur choice only means something for a rating that is on, so it appears
-/// only then — the same rule the phone's sheet follows.
-class _ContentRatingRow extends StatelessWidget {
-  final String rating;
-  final LocalizationService l10n;
-
-  const _ContentRatingRow({required this.rating, required this.l10n});
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = SettingsManager();
-    final selected = settings.contentPreferences.contains(rating);
-    final blurred = settings.blurredContentRatings.contains(rating);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: DesktopHoverSurface(
-        onTap: () => _toggleShown(settings, selected),
-        idleColor: AppConstants.tertiaryBackground,
-        hoverColor: AppConstants.borderColor,
-        borderRadius: BorderRadius.circular(12),
-        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-        child: Row(
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
-              child: Icon(
-                selected ? Icons.check_circle : Icons.circle_outlined,
-                key: ValueKey(selected),
-                size: 22,
-                color: selected
-                    ? AppConstants.accentColor
-                    : AppConstants.textMutedColor.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                l10n.translate(rating).toUpperCase(),
-                style: AppTypography.display(
-                  color: selected
-                      ? AppConstants.textColor
-                      : AppConstants.textMutedColor,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            if (selected) ...[
-              Icon(
-                blurred ? Icons.blur_on : Icons.blur_off,
-                size: 18,
-                color: blurred
-                    ? AppConstants.accentColor
-                    : AppConstants.textMutedColor,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                l10n.translate('blur_covers'),
-                style: AppTypography.sans(
-                  color: AppConstants.textMutedColor,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(width: 4),
-              // A tap on the switch is the switch's own; only the rest of the
-              // row toggles the rating.
-              Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: blurred,
-                  onChanged: (value) => _setBlurred(settings, value),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Toggles whether the rating is shown, keeping at least one on.
-  void _toggleShown(SettingsManager settings, bool selected) {
-    final current = List<String>.from(settings.contentPreferences);
-    if (selected) {
-      if (current.length > 1) current.remove(rating);
-    } else if (!current.contains(rating)) {
-      current.add(rating);
-    }
-    settings.setContentPreferences(current);
-  }
-
-  void _setBlurred(SettingsManager settings, bool blurred) {
-    final current = List<String>.from(settings.blurredContentRatings);
-    if (blurred) {
-      if (!current.contains(rating)) current.add(rating);
-    } else {
-      current.remove(rating);
-    }
-    settings.setBlurredContentRatings(current);
   }
 }
 

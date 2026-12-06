@@ -252,13 +252,23 @@ void main() {
         expect((sheet.decoration! as BoxDecoration).color, colors.surface);
         expect(tester.takeException(), isNull);
       }
-      await tester.ensureVisible(
-        find.text(LocalizationService().translate('suggestive')),
+      final suggestiveLabel = LocalizationService().translate(
+        'content_rating_suggestive',
       );
-      await tester.tap(
-        find.text(LocalizationService().translate('suggestive')),
-      );
+      final row = find
+          .ancestor(of: find.text(suggestiveLabel), matching: find.byType(Row))
+          .first;
+      final include = find.descendant(of: row, matching: find.byType(Checkbox));
+      final blur = find.descendant(of: row, matching: find.byType(Switch));
+      final wasBlurred = tester.widget<Switch>(blur).value;
+      await tester.ensureVisible(include);
+      await tester.tap(include);
       await tester.pump();
+      expect(settings.contentPreferences, contains('suggestive'));
+      expect(tester.widget<Switch>(blur).value, wasBlurred);
+      await tester.tap(blur);
+      await tester.pump();
+      expect(tester.widget<Switch>(blur).value, !wasBlurred);
       expect(settings.contentPreferences, contains('suggestive'));
       tester.view.physicalSize = const Size(280, 640);
       await tester.pump();
@@ -270,7 +280,7 @@ void main() {
     tester,
   ) async {
     final settings = SettingsManager();
-    await settings.setListStyle(AppListStyle.compact);
+    await settings.setListStyle(AppListStyle.minimalList);
     final palette = ValueNotifier<MbPalette>(palettes.first);
     addTearDown(palette.dispose);
     await pumpShell(
@@ -287,7 +297,7 @@ void main() {
       palette.value = colors;
       await tester.pump();
       expect(find.byType(BottomSheet), findsOneWidget);
-      expect(settings.currentListStyle, AppListStyle.compact);
+      expect(settings.currentListStyle, AppListStyle.minimalList);
       expect(find.byType(ListStylePreviewItem), findsWidgets);
       final sheet = tester.widget<Container>(
         find

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
+import 'package:mangabaka_app/features/library/import/library_transfer_screen.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
@@ -51,10 +51,10 @@ class LibraryAppBar extends StatelessWidget implements PreferredSizeWidget {
         ],
         if (showLibraryActions)
           WidgetUtils.tooltip(
-            message: l10n.translate('import_list'),
+            message: l10n.translate('library_transfer'),
             child: IconButton(
-              icon: const Icon(Icons.playlist_add_rounded),
-              onPressed: () => BulkImportScreen.open(context),
+              icon: const Icon(Icons.import_export_rounded),
+              onPressed: () => LibraryTransferScreen.open(context),
             ),
           ),
         IconButton(

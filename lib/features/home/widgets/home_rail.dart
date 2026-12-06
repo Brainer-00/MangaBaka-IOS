@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:shimmer/shimmer.dart';
@@ -139,7 +140,10 @@ class _RailCard extends StatelessWidget {
   const _RailCard({required this.series, required this.width});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CatalogueSeriesView(series: series, builder: _buildSeries);
+
+  Widget _buildSeries(BuildContext context, Series series) {
     return SizedBox(
       width: width,
       child: MbTappable(
@@ -180,7 +184,7 @@ class _RailCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  series.title,
+                  series.preferredTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.sans(

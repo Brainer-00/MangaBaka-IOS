@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/library/widgets/collection_header_search.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
+import 'package:mangabaka_app/features/library/import/library_transfer_screen.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -371,9 +371,9 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                   : '$statusLabel · ${l10n.translate('series_count').replaceAll('{count}', NumberUtils.formatCount(helper.getByTab(_status).length))}',
               actions: [
                 DesktopPillButton(
-                  label: l10n.translate('import_list'),
-                  icon: Icons.playlist_add_rounded,
-                  onPressed: () => BulkImportScreen.open(context),
+                  label: l10n.translate('library_transfer'),
+                  icon: Icons.import_export_rounded,
+                  onPressed: () => LibraryTransferScreen.open(context),
                 ),
                 DesktopPillButton(
                   label: l10n.translate(

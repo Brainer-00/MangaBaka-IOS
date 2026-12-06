@@ -251,10 +251,6 @@ class _MixScreenState extends State<MixScreen> {
     final header = MixSectionHeader(
       icon: Icons.auto_awesome_rounded,
       title: l10n.translate('mix_results'),
-      trailing: l10n
-          .translate('mix_results_loaded')
-          .replaceAll('{count}', '${_controller.results.length}'),
-      trailingFontSize: 16,
     );
 
     return Padding(

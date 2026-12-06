@@ -42,6 +42,11 @@ import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
 class MockSeriesService extends Fake implements SeriesService {
+  @override
+  final cache = <String, Series>{};
+  @override
+  final catalogueChanges = ValueNotifier<Series?>(null);
+
   Series? seriesResponse;
   Object? error;
   bool fetchSeriesCalled = false;

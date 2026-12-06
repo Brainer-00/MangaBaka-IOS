@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/series/models/series_title.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 
@@ -20,7 +21,8 @@ class LibraryAutocompleteService {
   ) {
     if (query.trim().isEmpty) return [];
 
-    final q = query.trim().toLowerCase();
+    final q = normalizeSeriesAlias(query);
+    if (q.isEmpty) return [];
 
     // Keep only the best six in the same order as the old full sort.
     final best = <_ScoredMatch>[];
@@ -60,7 +62,7 @@ class LibraryAutocompleteService {
 
       return AutocompleteSeriesResult(
         id: int.tryParse(series.id) ?? 0,
-        title: series.title,
+        title: series.preferredTitle,
         thumbnailUrl: series.coverUrl,
         type: series.type,
         year: year,
@@ -119,11 +121,11 @@ class IndexedLibraryEntry {
   final List<String> secondary;
 
   IndexedLibraryEntry(this.entry)
-    : title = entry.series.title.toLowerCase(),
-      native = entry.series.nativeTitle.toLowerCase(),
-      romanized = entry.series.romanizedTitle.toLowerCase(),
+    : title = normalizeSeriesAlias(entry.series.title),
+      native = normalizeSeriesAlias(entry.series.nativeTitle),
+      romanized = normalizeSeriesAlias(entry.series.romanizedTitle),
       secondary = List.unmodifiable(
-        entry.series.secondaryTitles.map((title) => title.toLowerCase()),
+        entry.series.secondaryTitles.map(normalizeSeriesAlias),
       );
 }
 

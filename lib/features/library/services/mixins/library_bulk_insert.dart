@@ -109,17 +109,75 @@ extension LibraryBulkInsert on LibraryCrudMixin {
         (lists != null && lists.toSet().length != lists.length)) {
       throw ArgumentError('Invalid shared Library tracking fields');
     }
+    return _insertLibraryBatch(
+      template.lease,
+      series,
+      {
+        for (final entry in series.entries)
+          entry.key: {
+            ...fields,
+            if (template.state.value == 'completed')
+              'progress_chapter': ?LibraryEntryDraft.completionChapter(
+                entry.value.totalChapters,
+              ),
+          },
+      },
+      canSubmit: canSubmit,
+      verifyAbsence: false,
+    );
+  }
+
+  /// Import keeps each row's supplied fields and uses server insert-only mode
+  /// even after a complete conflict read, since another client may add a row.
+  Future<LibraryBulkInsertResult> importLibraryBatch(
+    LibraryCacheLease lease,
+    List<({Series series, LibraryEntryDraft draft})> rows, {
+    required bool Function() canSubmit,
+  }) {
+    final series = _batchSeries(rows.map((row) => row.series));
+    final payload = <int, Map<String, Object?>>{};
+    for (final row in rows) {
+      if (!identical(row.draft.lease, lease) ||
+          row.draft.seriesId != row.series.id ||
+          row.draft.lists.supplied ||
+          !row.draft.state.supplied) {
+        throw ArgumentError('Invalid import draft');
+      }
+      final start = row.draft.startDate.value;
+      final finish = row.draft.finishDate.value;
+      if (start != null && finish != null && start.compareTo(finish) > 0) {
+        throw ArgumentError('Invalid import date range');
+      }
+      payload[_seriesNumber(row.series.id)] = row.draft.toJson();
+    }
+    return _insertLibraryBatch(
+      lease,
+      series,
+      payload,
+      canSubmit: canSubmit,
+      verifyAbsence: true,
+    );
+  }
+
+  Future<LibraryBulkInsertResult> _insertLibraryBatch(
+    LibraryCacheLease lease,
+    Map<int, Series> series,
+    Map<int, Map<String, Object?>> payload, {
+    required bool Function() canSubmit,
+    required bool verifyAbsence,
+  }) {
     return _enqueue(
       [
         ...series.keys.map((id) => '$id'),
-        if (template.lists.supplied) LibraryCrudMixin._collectionsKey,
+        if (payload.values.any((fields) => fields.containsKey('lists')))
+          LibraryCrudMixin._collectionsKey,
       ],
       (lease) async {
         void requireAccess() {
           checkLease(lease);
           if (!auth.canReadLibrary || !auth.canWriteLibrary || !canSubmit()) {
             throw AuthException(
-              message: 'Stack access changed',
+              message: 'Library write access changed',
               code: 'STACK_ACCESS_CHANGED',
             );
           }
@@ -128,6 +186,20 @@ extension LibraryBulkInsert on LibraryCrudMixin {
         requireAccess();
         await rateLimitCoordinator.waitForCooldown();
         requireAccess();
+        final existing = verifyAbsence
+            ? await _readBatch(lease, series)
+            : const <int, LibraryEntry>{};
+        requireAccess();
+        final pending = series.keys
+            .where((id) => !existing.containsKey(id))
+            .toList();
+        if (pending.isEmpty) {
+          return LibraryBulkInsertResult(
+            LibraryBulkInsertOutcome.confirmed,
+            skipped: existing.length,
+            members: existing,
+          );
+        }
         final acknowledged = <int, String>{};
         var outcome = LibraryBulkInsertOutcome.confirmed;
         var sent = false;
@@ -142,15 +214,7 @@ extension LibraryBulkInsert on LibraryCrudMixin {
               '${LibraryConstants.baseUrl}/batch?insert_only=true',
             ),
             body: [
-              for (final entry in series.entries)
-                {
-                  ...fields,
-                  'series_id': entry.key,
-                  if (template.state.value == 'completed')
-                    'progress_chapter': ?LibraryEntryDraft.completionChapter(
-                      entry.value.totalChapters,
-                    ),
-                },
+              for (final id in pending) {...payload[id]!, 'series_id': id},
             ],
             beforeSend: () {
               requireAccess();
@@ -158,13 +222,13 @@ extension LibraryBulkInsert on LibraryCrudMixin {
             },
           );
           final data = _editorEnvelope(response)['data'];
-          if (data is! List || data.length != series.length) {
+          if (data is! List || data.length != pending.length) {
             throw const FormatException('Incomplete Library batch results');
           }
           for (final row in data) {
             if (row is! Map ||
                 row['series_id'] is! int ||
-                !series.containsKey(row['series_id']) ||
+                !pending.contains(row['series_id']) ||
                 acknowledged.containsKey(row['series_id']) ||
                 (row['action'] != 'created' && row['action'] != 'skipped')) {
               throw const FormatException('Invalid insert-only Library result');
@@ -217,13 +281,13 @@ extension LibraryBulkInsert on LibraryCrudMixin {
           created: acknowledged.values
               .where((action) => action == 'created')
               .length,
-          skipped: acknowledged.values
-              .where((action) => action == 'skipped')
-              .length,
+          skipped:
+              existing.length +
+              acknowledged.values.where((action) => action == 'skipped').length,
           members: members,
         );
       },
-      originalLease: template.lease,
+      originalLease: lease,
     );
   }
 }

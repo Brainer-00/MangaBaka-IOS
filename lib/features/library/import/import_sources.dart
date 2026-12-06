@@ -249,7 +249,13 @@ class AniListImporter {
   static const String _query = r'''
 query ($user: String) {
   MediaListCollection(userName: $user, type: MANGA) {
-    lists { entries { status media { title { romaji english } } } }
+    hasNextChunk
+    lists { entries {
+      status score(format: POINT_100) progress progressVolumes repeat notes private
+      startedAt { year month day }
+      completedAt { year month day }
+      media { id title { romaji english } }
+    } }
   }
 }''';
 
@@ -263,19 +269,21 @@ query ($user: String) {
 
     final http.Response response;
     try {
-      response = await _client
-          .post(
-            _endpoint,
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'query': _query,
-              'variables': {'user': name},
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
+      final request = http.Request('POST', _endpoint)
+        ..followRedirects = false
+        ..headers.addAll(const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        })
+        ..body = jsonEncode({
+          'query': _query,
+          'variables': {'user': name},
+        });
+      response = await _boundedResponse(
+        request,
+      ).timeout(const Duration(seconds: 20));
+    } on ImportSourceException {
+      rethrow;
     } catch (_) {
       throw const ImportSourceException('import_source_unreachable');
     }
@@ -286,7 +294,20 @@ query ($user: String) {
     if (response.statusCode != 200) {
       throw const ImportSourceException('import_source_unreachable');
     }
-    return entriesJson(response.body);
+    return entriesJson(utf8.decode(response.bodyBytes));
+  }
+
+  Future<http.Response> _boundedResponse(http.Request request) async {
+    final response = await _client.send(request);
+    final sink = _BoundedByteSink(ImportFileReader.maxDecompressedBytes);
+    try {
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+      }
+    } on FormatException {
+      throw const ImportSourceException('transfer_limit');
+    }
+    return http.Response.bytes(sink.takeBytes(), response.statusCode);
   }
 
   /// Converts an AniList response body into importer JSON.
@@ -304,7 +325,20 @@ query ($user: String) {
       throw const ImportSourceException('import_user_not_found');
     }
 
-    final out = <Map<String, String>>[];
+    if (collection is Map && collection['hasNextChunk'] == true) {
+      throw const ImportSourceException('transfer_limit');
+    }
+    final out = <Map<String, Object?>>[];
+    String? date(Object? raw) {
+      if (raw is! Map ||
+          raw['year'] is! int ||
+          raw['month'] is! int ||
+          raw['day'] is! int) {
+        return null;
+      }
+      return "${raw['year']}-${raw['month'].toString().padLeft(2, '0')}-${raw['day'].toString().padLeft(2, '0')}";
+    }
+
     for (final list in lists) {
       final entries = list is Map ? list['entries'] : null;
       if (entries is! List) continue;
@@ -314,7 +348,25 @@ query ($user: String) {
         if (titles is! Map) continue;
         final title = (titles['romaji'] ?? titles['english'])?.toString();
         if (title == null || title.trim().isEmpty) continue;
-        out.add({'title': title, 'status': entry['status']?.toString() ?? ''});
+        final media = entry['media'] as Map;
+        out.add({
+          'title': title,
+          'status': entry['status']?.toString() ?? '',
+          if (media['id'] is int) ...{
+            'source': 'anilist',
+            'source_id': media['id'],
+          },
+          if (entry['progress'] is num) 'progress_chapter': entry['progress'],
+          if (entry['progressVolumes'] is num)
+            'progress_volume': entry['progressVolumes'],
+          if (entry['score'] is num && entry['score'] > 0)
+            'rating': entry['score'],
+          if (entry['repeat'] is num) 'number_of_rereads': entry['repeat'],
+          if (entry['notes'] is String) 'note': entry['notes'],
+          if (entry['private'] is bool) 'is_private': entry['private'],
+          'start_date': ?date(entry['startedAt']),
+          'finish_date': ?date(entry['completedAt']),
+        });
       }
     }
     return jsonEncode(out);

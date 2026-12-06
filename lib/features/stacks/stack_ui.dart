@@ -42,6 +42,7 @@ import '../library/widgets/library_status_dropdown.dart';
 import '../series/models/series.dart';
 import '../series/screens/series_detail_screen.dart';
 import '../series/services/series_search_service.dart';
+import '../series/services/series_service.dart';
 import '../series/widgets/entry_progress_overlay.dart';
 import 'stack_controller.dart';
 import 'stack_models.dart';

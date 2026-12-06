@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -23,6 +24,11 @@ List<Widget> buildSettingsGroups(
   final isSmallDevice = MediaQuery.sizeOf(context).width < 600;
 
   return [
+    if (MediaQuery.orientationOf(context) == Orientation.landscape)
+      const Align(
+        alignment: Alignment.centerRight,
+        child: SettingsSearchButton(),
+      ),
     _category(
       icon: Icons.settings_outlined,
       title: l10n.translate('general'),

@@ -18,7 +18,88 @@ import 'package:mangabaka_app/features/series/services/series_service.dart';
 /// Request plumbing lives in [ApiClient]; the client-side result filtering
 /// that the backend cannot express lives in [SeriesSearchFilter].
 class SeriesSearchService {
-  static final String _baseUrl = '${AppConstants.baseApiUrl}/series/search';
+  static const _legacyFields = {
+    'genre',
+    'genre_not',
+    'year_lower',
+    'year_upper',
+    'with_content_excluded_count',
+  };
+
+  bool _usesLegacy(Map<String, dynamic> params) =>
+      params['sort_by'] == 'name_asc' ||
+      params['sort_by'] == 'name_desc' ||
+      params.entries.any(
+        (entry) =>
+            _legacyFields.contains(entry.key) &&
+            entry.value != null &&
+            (entry.value is! Iterable || (entry.value as Iterable).isNotEmpty),
+      );
+
+  Uri _searchUri(Map<String, dynamic> params, bool legacy) => ApiClient.uri(
+    '${legacy ? AppConstants.baseApiUrl : AppConstants.baseApiUrlV2}/series/search',
+    params,
+  );
+
+  Future<List<Series>> _currentTitles(List<Series> rows, bool legacy) async {
+    if (!legacy) return rows;
+    final ids = rows
+        .map((item) => int.tryParse(item.id))
+        .whereType<int>()
+        .where((id) => id > 0 && id <= 2147483647)
+        .toSet()
+        .take(50)
+        .toList();
+    if (ids.isEmpty) return rows;
+    final Map<String, Series> revisions;
+    try {
+      revisions = await _api.getJson(
+        ApiClient.uri('${AppConstants.baseApiUrlV2}/series/batch', {'id': ids}),
+        operation: 'resolve compatibility page metadata',
+        parse: (json) => {
+          for (final row in parseDataList(json, Series.fromSimilarJson))
+            if (ids.contains(int.tryParse(row.id))) row.id: row,
+        },
+      );
+    } catch (error) {
+      _logger.fine('Compatibility metadata unavailable (${error.runtimeType})');
+      return rows;
+    }
+    return [
+      for (final row in rows)
+        if (revisions[row.id] case final revision?)
+          row.reconcile(revision)
+        else
+          row,
+    ];
+  }
+
+  List<Series> _distinctAllowed(List<Series> rows, SeriesSearchFilter filter) {
+    final seen = <String>{};
+    final allowed = ContentRatingFilter.allowed(
+      SettingsManager().contentPreferences,
+    );
+    return [
+      for (final item in rows)
+        if (item.id.isNotEmpty &&
+            !item.isInactive &&
+            (item.contentRating.isEmpty ||
+                allowed.contains(item.contentRating)) &&
+            filter.allows(item) &&
+            seen.add(item.id))
+          item,
+    ];
+  }
+
+  List<Series> _reconciled(List<Series> rows) {
+    for (final series in rows) {
+      _seriesService.precacheSeries(series, lean: true);
+    }
+    return [
+      for (final series in rows)
+        SeriesFetchMixin.cachedFor(_seriesService, series.id) ?? series,
+    ];
+  }
 
   final _logger = LoggingService.logger;
   final _metadataService = getIt<MetadataService>();
@@ -57,16 +138,16 @@ class SeriesSearchService {
     const maxPage = 12000 ~/ limit;
     if (page < 1 || page > maxPage) throw ArgumentError.value(page, 'page');
 
-    // V1 still supports the shared panel's genre include and exclude fields.
     final params = filters.copyWithSortBy(sortBy).toMap();
-    final uri = ApiClient.uri(_baseUrl, {
+    final legacy = _usesLegacy(params);
+    final uri = _searchUri({
       ...params,
       if (query.isNotEmpty) 'q': query,
       'content_rating': allowedRatings,
       'exclude_user_library': ?excludeUserId,
       'page': page,
       'limit': limit,
-    });
+    }, legacy);
     final filter = SeriesSearchFilter(
       contentPreferences: allowedRatings.toList(growable: false),
       ratingLower: (params['rating_lower'] as num?)?.toDouble(),
@@ -102,9 +183,16 @@ class SeriesSearchService {
           nextPage = page + 1;
         }
         final items = <Series>[];
+        final observations = <Series>[];
         for (final row in dataList(json)) {
+          final item = Series.fromSimilarJson(row);
           if (row['state'] != 'active' ||
               !allowedRatings.contains(row['content_rating'])) {
+            if (item.id.isNotEmpty &&
+                (item.isInactive ||
+                    ContentRatingFilter.all.contains(item.contentRating))) {
+              observations.add(item);
+            }
             continue;
           }
           if (sortBy.startsWith('popularity_') &&
@@ -112,12 +200,12 @@ class SeriesSearchService {
                   is! num) {
             continue;
           }
-          final item = Series.fromJson(row);
-          if (filter.allows(item)) items.add(item);
+          items.add(item);
         }
         final count = pagination['count'];
         return (
           items: items,
+          observations: observations,
           count: count is int && count >= 0 && items.length == rows.length
               ? count
               : null,
@@ -125,10 +213,16 @@ class SeriesSearchService {
         );
       },
     );
-    for (final series in result.items) {
-      _seriesService.precacheSeries(series);
+    for (final series in result.observations) {
+      _seriesService.precacheSeries(series, lean: true);
     }
-    return result;
+    final current = _reconciled(await _currentTitles(result.items, legacy));
+    final items = _distinctAllowed(current, filter);
+    return (
+      items: items,
+      count: items.length == result.items.length ? result.count : null,
+      nextPage: result.nextPage,
+    );
   }
 
   Future<List<Series>> searchSeriesByName(
@@ -178,14 +272,12 @@ class SeriesSearchService {
       sortBy: sortBy,
     );
 
+    final legacy = _usesLegacy(params);
     final result = await _api.getJson(
-      ApiClient.uri(_baseUrl, params),
+      _searchUri(params, legacy),
       operation: 'search series',
       parse: (json) => SeriesSearchResult(
-        series: parseDataList(
-          json,
-          Series.fromJson,
-        ).where(filter.allows).toList(),
+        series: parseDataList(json, Series.fromSimilarJson),
         total: totalCount(json),
       ),
     );
@@ -194,10 +286,11 @@ class SeriesSearchService {
       'Search successful. Found ${result.series.length} results '
       '(total: ${result.total})',
     );
-    for (final series in result.series) {
-      _seriesService.precacheSeries(series);
-    }
-    return result;
+    final current = _reconciled(await _currentTitles(result.series, legacy));
+    return SeriesSearchResult(
+      series: _distinctAllowed(current, filter),
+      total: result.total,
+    );
   }
 
   /// Assembles the query string.

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
+import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/browse/models/mix_result.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
@@ -10,15 +12,6 @@ class MixDnaSection extends StatelessWidget {
 
   final List<MixDnaTag> dna;
   final LocalizationService l10n;
-
-  static const _colors = [
-    Color(0xFF4D84CE),
-    Color(0xFFD8716F),
-    Color(0xFF48A48B),
-    Color(0xFF9A76C4),
-    Color(0xFFBA934C),
-    Color(0xFFC86F9B),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -41,8 +34,9 @@ class MixDnaSection extends StatelessWidget {
 
     // Scaling by the largest weight keeps the sum finite even for large values.
     final scale = tags.first.weight;
-    final palette = _colors.toList();
-    final leaders = tags.take(_colors.length).toList();
+    const leaderCount = 6;
+    final palette = CatalogueChartColors.categorical.toList();
+    final leaders = tags.take(leaderCount).toList();
     // Resolve palette collisions in tag-ID order so weights cannot swap colors.
     final colorsByTag = {
       for (final tag in [
@@ -55,15 +49,15 @@ class MixDnaSection extends StatelessWidget {
         (
           name: tag.name,
           weight: tag.weight / scale,
-          color: colorsByTag[tag.tagId]!,
+          color: _visibleColor(context, colorsByTag[tag.tagId]!),
         ),
-      if (tags.length > _colors.length)
+      if (tags.length > leaderCount)
         (
           name: l10n.translate('mix_dna_other'),
           weight: tags
-              .skip(_colors.length)
+              .skip(leaderCount)
               .fold<double>(0, (sum, tag) => sum + tag.weight / scale),
-          color: const Color(0xFF888A96),
+          color: _visibleColor(context, CatalogueChartColors.unknown),
         ),
     ];
     final total = segments.fold<double>(0, (sum, tag) => sum + tag.weight);
@@ -160,4 +154,7 @@ class MixDnaSection extends StatelessWidget {
       ),
     );
   }
+
+  Color _visibleColor(BuildContext context, Color color) =>
+      MbPalette.ensureContrast(color, context.colors.surface, minimum: 3);
 }

@@ -199,11 +199,7 @@ class StackOverviewState extends State<StackOverview> {
                 final series = entry.series;
                 return series != null &&
                     _showRating(series.contentRating) &&
-                    [
-                      series.title,
-                      series.nativeTitle,
-                      series.romanizedTitle,
-                    ].any((title) => title.toLowerCase().contains(query));
+                    series.matchesAlias(normalizeSeriesAlias(query));
               }) ??
               false;
         })

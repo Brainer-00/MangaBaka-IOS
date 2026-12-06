@@ -58,13 +58,7 @@ bool _contentVisible(LibraryEntry entry) {
 }
 
 bool _matches(LibraryEntry entry, String query) =>
-    query.isEmpty ||
-    [
-      entry.series.title,
-      entry.series.nativeTitle,
-      entry.series.romanizedTitle,
-      ...entry.series.secondaryTitles,
-    ].any((title) => title.toLowerCase().contains(query));
+    entry.series.matchesAlias(normalizeSeriesAlias(query));
 
 void _openSeries(BuildContext context, Series series) => Navigator.of(
   context,

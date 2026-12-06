@@ -14,7 +14,7 @@ class ListStylePreviewThumbnails extends StatelessWidget {
       case AppListStyle.comfortable:
         return _buildComfortable(context);
       case AppListStyle.compact:
-        return _buildCompact(context);
+        return _buildComfortable(context);
       case AppListStyle.minimalList:
         return _buildMinimal(context);
       case AppListStyle.coverOnlyGrid:
@@ -59,103 +59,13 @@ class ListStylePreviewThumbnails extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 30,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: context.colors.textMuted.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(1.5),
-                      ),
-                    ),
+                    _titleWithRating(context, 24),
                     const SizedBox(height: 3),
                     Container(
                       width: 22,
                       height: 2,
                       decoration: BoxDecoration(
                         color: context.colors.accent.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(1),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.star_rounded,
-                          size: 6,
-                          color: AppConstants.starColor,
-                        ),
-                        const SizedBox(width: 2),
-                        Container(
-                          width: 8,
-                          height: 2,
-                          decoration: BoxDecoration(
-                            color: context.colors.textMuted.withValues(
-                              alpha: 0.2,
-                            ),
-                            borderRadius: BorderRadius.circular(1),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompact(BuildContext context) {
-    return ListView(
-      padding: EdgeInsets.zero,
-      physics: const NeverScrollableScrollPhysics(),
-      children: List.generate(
-        6,
-        (index) => Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          height: 20,
-          decoration: BoxDecoration(
-            color: context.colors.surface,
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(
-              color: context.colors.border.withValues(alpha: 0.1),
-              width: 0.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 15,
-                height: double.infinity,
-                decoration: BoxDecoration(
-                  color: context.colors.surfaceRaised,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(3),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: context.colors.textMuted.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(1.5),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Container(
-                      width: 32,
-                      height: 2,
-                      decoration: BoxDecoration(
-                        color: context.colors.textMuted.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(1),
                       ),
                     ),
@@ -199,14 +109,7 @@ class ListStylePreviewThumbnails extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Container(
-                width: 34,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: context.colors.textMuted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(1.5),
-                ),
-              ),
+              _titleWithRating(context, 30),
             ],
           ),
         ),
@@ -233,10 +136,7 @@ class ListStylePreviewThumbnails extends StatelessWidget {
               width: 0.5,
             ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: Container(color: context.colors.surfaceRaised),
-          ),
+          child: _cover(context),
         ),
       ),
     );
@@ -265,10 +165,7 @@ class ListStylePreviewThumbnails extends StatelessWidget {
                     width: 0.5,
                   ),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: Container(color: context.colors.surfaceRaised),
-                ),
+                child: _cover(context),
               ),
             ),
             const SizedBox(height: 3),
@@ -287,4 +184,36 @@ class ListStylePreviewThumbnails extends StatelessWidget {
       ),
     );
   }
+
+  Widget _titleWithRating(BuildContext context, double width) => Row(
+    children: [
+      Container(
+        width: width,
+        height: 3,
+        decoration: BoxDecoration(
+          color: context.colors.textMuted.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(1.5),
+        ),
+      ),
+      const SizedBox(width: 3),
+      const Icon(Icons.star_rounded, size: 7, color: AppConstants.starColor),
+    ],
+  );
+
+  Widget _cover(BuildContext context) => ColoredBox(
+    color: context.colors.surfaceRaised,
+    child: Align(
+      alignment: AlignmentDirectional.bottomStart,
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        color: context.colors.background,
+        child: const Icon(
+          Icons.star_rounded,
+          size: 6,
+          color: AppConstants.starColor,
+        ),
+      ),
+    ),
+  );
 }

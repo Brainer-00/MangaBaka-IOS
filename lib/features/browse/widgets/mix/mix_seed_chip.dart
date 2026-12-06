@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -11,13 +12,13 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 /// it, so a mis-tap costs a navigation rather than losing a seed.
 class MixSeedChip extends StatelessWidget {
   final Series seed;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback onRemove;
 
   const MixSeedChip({
     super.key,
     required this.seed,
-    required this.onTap,
+    this.onTap,
     required this.onRemove,
   });
 
@@ -32,7 +33,7 @@ class MixSeedChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+            padding: const EdgeInsets.all(4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -110,9 +111,10 @@ class _RemoveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return IconButton(
+      onPressed: onTap,
+      tooltip: LocalizationService().translate('mix_remove_seed'),
+      icon: Container(
         width: 20,
         height: 20,
         decoration: BoxDecoration(

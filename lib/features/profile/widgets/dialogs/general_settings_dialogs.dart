@@ -28,7 +28,9 @@ class GeneralSettingsDialogs {
       context: context,
       title: l10n.translate('start_page'),
       subtitle: l10n.translate('start_page_subtitle'),
-      options: AppStartPage.values,
+      options: AppStartPage.values
+          .where((page) => page != AppStartPage.news)
+          .toList(),
       currentValue: SettingsManager().defaultStartPage,
       getLabel: getAppStartPageName,
       onSelected: (page) => SettingsManager().setDefaultStartPage(page),
@@ -102,15 +104,75 @@ class GeneralSettingsDialogs {
   }
 
   static void showTitleLanguageSelectionDialog(BuildContext context) {
-    final l10n = LocalizationService();
-    SelectionBottomSheet.showSelectionBottomSheet<TitleLanguage>(
+    final t = LocalizationService().translate;
+    final settings = SettingsManager();
+    final priorities = settings.titlePriorities.toList();
+    String label(String code) => t(switch (code) {
+      '_native' => 'title_language_native',
+      '_romanized' => 'title_language_romanized',
+      _ => 'series_language_$code',
+    });
+    showModalBottomSheet<void>(
       context: context,
-      title: l10n.translate('title_language'),
-      subtitle: l10n.translate('title_language_subtitle'),
-      options: TitleLanguage.values,
-      currentValue: SettingsManager().defaultTitleLanguage,
-      getLabel: getTitleLanguageName,
-      onSelected: (lang) => SettingsManager().setDefaultTitleLanguage(lang),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setState) => FractionallySizedBox(
+          heightFactor: .8,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(t('title_language_priority')),
+                subtitle: Text(t('title_language_local')),
+              ),
+              Expanded(
+                child: ReorderableListView.builder(
+                  itemCount: priorities.length,
+                  onReorderItem: (before, after) => setState(() {
+                    priorities.insert(after, priorities.removeAt(before));
+                  }),
+                  itemBuilder: (context, index) {
+                    final code = priorities[index];
+                    return ListTile(
+                      key: ValueKey(code),
+                      title: Text(label(code)),
+                      leading: priorities.length <= 1
+                          ? null
+                          : IconButton(
+                              tooltip: t('remove'),
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed: () =>
+                                  setState(() => priorities.removeAt(index)),
+                            ),
+                    );
+                  },
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final code in SettingsManager.supportedTitlePriorities)
+                    if (!priorities.contains(code))
+                      ActionChip(
+                        label: Text(label(code)),
+                        onPressed: () => setState(() => priorities.add(code)),
+                      ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton(
+                  onPressed: () {
+                    settings.setTitlePriorities(priorities);
+                    Navigator.pop(sheetContext);
+                  },
+                  child: Text(t('save')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

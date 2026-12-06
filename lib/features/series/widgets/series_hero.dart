@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:mangabaka_app/features/series/widgets/series_alternative_titles.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -68,16 +68,6 @@ class SeriesTitleBlock extends StatelessWidget {
     final rating = double.tryParse(series.rating) ?? 0;
     final byline = _buildByline(l10n);
 
-    final otherTitles = <String>[];
-    void addTitle(String t) {
-      if (t.isNotEmpty && t != title && !otherTitles.contains(t)) {
-        otherTitles.add(t);
-      }
-    }
-
-    addTitle(series.nativeTitle);
-    addTitle(series.romanizedTitle);
-
     final textAlign = crossAxisAlignment == CrossAxisAlignment.center
         ? TextAlign.center
         : TextAlign.start;
@@ -110,35 +100,26 @@ class SeriesTitleBlock extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        GestureDetector(
-          onTap: () => Clipboard.setData(ClipboardData(text: title)),
-          child: Text(
-            title.toUpperCase(),
-            textAlign: textAlign,
-            style: AppTypography.display(
-              color: colors.text,
-              fontSize: isWide ? 38 : 25,
-              height: 1.08,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title.toUpperCase(),
+                textAlign: textAlign,
+                style: AppTypography.display(
+                  color: colors.text,
+                  fontSize: isWide ? 38 : 25,
+                  height: 1.08,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
+            SeriesCopyTitleButton(title),
+          ],
         ),
-        if (otherTitles.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            otherTitles.first,
-            textAlign: textAlign,
-            style: AppTypography.sans(
-              color: mutedText,
-              fontSize: isWide ? 16 : 13.5,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
         if (byline.isNotEmpty) ...[
-          SizedBox(height: otherTitles.isNotEmpty ? 8 : 10),
+          const SizedBox(height: 10),
           Text(
             byline,
             textAlign: textAlign,

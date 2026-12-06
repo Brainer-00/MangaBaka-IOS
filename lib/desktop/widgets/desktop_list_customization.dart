@@ -168,8 +168,8 @@ class _DesktopListCustomizationState extends State<DesktopListCustomization> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  for (final style in AppListStyle.values) ...[
-                    if (style != AppListStyle.values.first)
+                  for (final style in AppListStyleExtension.selectable) ...[
+                    if (style != AppListStyleExtension.selectable.first)
                       const SizedBox(width: 10),
                     Expanded(
                       child: _StyleTile(

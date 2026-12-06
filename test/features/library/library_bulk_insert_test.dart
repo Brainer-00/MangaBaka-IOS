@@ -169,6 +169,73 @@ void main() {
     },
   );
 
+  test(
+    'reviewed import batch skips verified conflicts and keeps each draft',
+    () async {
+      var reads = 0;
+      mock((request) {
+        if (request.method == 'GET') {
+          reads++;
+          return _ok([
+            _row(1, tracked: true),
+            if (reads > 1)
+              {..._row(2), 'state': 'reading', 'progress_chapter': 3.5},
+            if (reads > 1) {..._row(3), 'rating': 79, 'is_private': true},
+          ]);
+        }
+        expect(request.url.queryParameters, {'insert_only': 'true'});
+        expect(jsonDecode(request.body), [
+          {'series_id': 2, 'state': 'reading', 'progress_chapter': 3.5},
+          {
+            'series_id': 3,
+            'state': 'plan_to_read',
+            'rating': 79,
+            'is_private': true,
+          },
+        ]);
+        return _ok([
+          {'series_id': 2, 'action': 'created'},
+          {'series_id': 3, 'action': 'created'},
+        ]);
+      });
+      final result = await service.importLibraryBatch(lease, [
+        (
+          series: _series(1),
+          draft: LibraryEntryDraft(
+            lease: lease,
+            seriesId: '1',
+            state: const EntryField.set('dropped'),
+          ),
+        ),
+        (
+          series: _series(2),
+          draft: LibraryEntryDraft(
+            lease: lease,
+            seriesId: '2',
+            state: const EntryField.set('reading'),
+            progressChapter: const EntryField.set(3.5),
+          ),
+        ),
+        (
+          series: _series(3),
+          draft: LibraryEntryDraft(
+            lease: lease,
+            seriesId: '3',
+            state: const EntryField.set('plan_to_read'),
+            rating: const EntryField.set(79),
+            isPrivate: const EntryField.set(true),
+          ),
+        ),
+      ], canSubmit: () => true);
+      expect(result.outcome, LibraryBulkInsertOutcome.confirmed);
+      expect((result.created, result.skipped), (2, 1));
+      expect(result.members?[1]?.state, 'paused');
+      expect(result.members?[2]?.progressChapter, 3.5);
+      expect(result.members?[3]?.isPrivate, isTrue);
+      expect(requests.map((row) => row.method), ['GET', 'POST', 'GET']);
+    },
+  );
+
   for (final failure in ['updated', 'duplicate', 'transport']) {
     test(
       '$failure is uncertain, reads back exactly once, and never repeats POST',

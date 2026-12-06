@@ -67,8 +67,40 @@ void main() {
       expect(manager.contentPreferences, contains('erotica'));
       expect(manager.showTooltips, false);
       expect(manager.compactGridTitleRows, 3);
-      expect(manager.defaultStartPage, AppStartPage.news);
+      expect(manager.defaultStartPage, AppStartPage.home);
     });
+
+    test(
+      'legacy Compact migrates without changing other style indices',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SettingsKeys.listStylePref: AppListStyle.compact.index,
+          SettingsKeys.libraryListStyle: AppListStyle.compact.index,
+          SettingsKeys.browseListStyle: AppListStyle.minimalList.index,
+          SettingsKeys.similarListStyle: AppListStyle.compactGrid.index,
+          SettingsKeys.defaultTitleLanguage: TitleLanguage.native.index,
+        });
+        await SettingsManager().init();
+        final settings = SettingsManager();
+        final prefs = await SharedPreferences.getInstance();
+        expect(settings.currentListStyle, AppListStyle.comfortable);
+        expect(settings.libraryListStyle, AppListStyle.comfortable);
+        expect(settings.browseListStyle, AppListStyle.minimalList);
+        expect(settings.similarListStyle, AppListStyle.compactGrid);
+        expect(
+          prefs.getInt(SettingsKeys.listStylePref),
+          AppListStyle.comfortable.index,
+        );
+        expect(settings.titlePriorities.first, '_native');
+        await settings.setTitlePriorities(['ko', 'en', '_romanized']);
+        expect(settings.titlePriorities, ['ko', 'en', '_romanized']);
+        expect(prefs.getStringList(SettingsKeys.titlePriorities), [
+          'ko',
+          'en',
+          '_romanized',
+        ]);
+      },
+    );
 
     test('appearance settings update and persist', () async {
       final manager = SettingsManager();
@@ -145,14 +177,14 @@ void main() {
         notified = true;
       });
 
-      await manager.setListStyle(AppListStyle.compact);
-      expect(manager.currentListStyle, AppListStyle.compact);
+      await manager.setListStyle(AppListStyle.minimalList);
+      expect(manager.currentListStyle, AppListStyle.minimalList);
       expect(notified, true);
 
       final prefs = await SharedPreferences.getInstance();
       expect(
         prefs.getInt(SettingsKeys.listStylePref),
-        AppListStyle.compact.index,
+        AppListStyle.minimalList.index,
       );
     });
 

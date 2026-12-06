@@ -29,7 +29,10 @@ void setupServiceLocator() {
     dispose: (service) => service.dispose(),
   );
 
-  getIt.registerSingleton<AppDatabase>(AppDatabase());
+  getIt.registerSingleton<AppDatabase>(
+    AppDatabase(),
+    dispose: (database) => database.close(),
+  );
 
   getIt.registerSingleton<ProfileAuthService>(
     ProfileAuthService(library: getIt<AppDatabase>().ownedLibraryDao),

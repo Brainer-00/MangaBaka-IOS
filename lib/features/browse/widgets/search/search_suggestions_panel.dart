@@ -1,3 +1,5 @@
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
@@ -70,12 +72,19 @@ class _SearchSuggestionsPanelState extends State<SearchSuggestionsPanel> {
           mainAxisSize: MainAxisSize.min,
           children: List.generate(widget.results.length, (index) {
             final result = widget.results[index];
-            return _buildResultTile(
-              context,
-              result,
-              index == widget.selectedIndex,
-              isFirst: index == 0,
-              isLast: index == widget.results.length - 1,
+            final series = BrowseHelpers.convertAutocompleteToSeries(result);
+            return CatalogueSeriesView(
+              key: ValueKey(result.id),
+              series: series,
+              builder: (context, current) => _buildResultTile(
+                context,
+                identical(series, current)
+                    ? result
+                    : result.withAuthority(current),
+                index == widget.selectedIndex,
+                isFirst: index == 0,
+                isLast: index == widget.results.length - 1,
+              ),
             );
           }),
         ),

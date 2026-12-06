@@ -59,6 +59,11 @@ class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
 
 class MockSeriesService extends Fake implements SeriesService {
   @override
+  final cache = <String, Series>{};
+  @override
+  final catalogueChanges = ValueNotifier<Series?>(null);
+
+  @override
   Future<Series> fetchSeries(String id, {bool refresh = false}) async =>
       Series.fromJson({'id': id, 'title': 'Mock'});
 }

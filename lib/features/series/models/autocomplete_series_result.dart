@@ -1,3 +1,5 @@
+import 'series.dart';
+
 /// Lightweight model for autocomplete search results.
 /// Only parses the fields needed for the dropdown display (thumbnail + title),
 /// keeping it separate from the full [Series] model to avoid unnecessary parsing.
@@ -23,90 +25,9 @@ class AutocompleteSeriesResult {
   });
 
   factory AutocompleteSeriesResult.fromJson(Map<String, dynamic> json) {
-    String displayTitle = '';
-    final List<String> allTitlesList = [];
-
-    // Handle 'titles' array if present
-    final titles = json['titles'];
-    if (titles is List && titles.isNotEmpty) {
-      for (var t in titles) {
-        if (t is Map && t['title'] != null) {
-          allTitlesList.add(t['title'].toString());
-        }
-      }
-
-      // Try to find an English one in the array, then any primary, then first
-      String langOf(dynamic t) =>
-          (t is Map ? t['language']?.toString() : null)?.toLowerCase() ?? '';
-      bool isRomanized(dynamic t) {
-        if (t is! Map) return false;
-        final l = langOf(t);
-        final traits = (t['traits'] as List?)?.cast<String>() ?? [];
-        return l.endsWith('-latn') ||
-            l.endsWith('-ro') ||
-            l.contains('hepburn') ||
-            l.contains('romaji') ||
-            traits.contains('romanized');
-      }
-
-      Map<String, dynamic>? pick(bool Function(dynamic) test) {
-        for (final t in titles) {
-          if (t is Map && test(t)) return t.cast<String, dynamic>();
-        }
-        return null;
-      }
-
-      final chosen =
-          pick((t) => langOf(t) == 'en') ??
-          pick(isRomanized) ??
-          pick((t) => t is Map && t['is_primary'] == true) ??
-          (titles.first is Map
-              ? (titles.first as Map).cast<String, dynamic>()
-              : null);
-
-      if (chosen != null) {
-        displayTitle = chosen['title']?.toString() ?? '';
-      }
-    }
-
-    if (displayTitle.isEmpty) {
-      displayTitle = json['title']?.toString() ?? '';
-    }
-
-    if (displayTitle.isNotEmpty && !allTitlesList.contains(displayTitle)) {
-      allTitlesList.insert(0, displayTitle);
-    }
-    if (json['native_title'] != null) {
-      final nativeTitle = json['native_title'].toString();
-      if (nativeTitle.isNotEmpty && !allTitlesList.contains(nativeTitle)) {
-        allTitlesList.add(nativeTitle);
-      }
-    }
-    if (json['romanized_title'] != null) {
-      final romanizedTitle = json['romanized_title'].toString();
-      if (romanizedTitle.isNotEmpty &&
-          !allTitlesList.contains(romanizedTitle)) {
-        allTitlesList.add(romanizedTitle);
-      }
-    }
-
-    // Handle 'secondary_titles' map if present
-    final secondaryTitles = json['secondary_titles'];
-    if (secondaryTitles is Map) {
-      secondaryTitles.forEach((key, value) {
-        if (value is List) {
-          for (var item in value) {
-            if (item is Map && item['title'] != null) {
-              allTitlesList.add(item['title'].toString());
-            }
-          }
-        }
-      });
-    }
-
-    if (displayTitle.isEmpty) {
-      displayTitle = json['title']?.toString() ?? 'Unknown Title';
-    }
+    final series = Series.fromJson(json);
+    final displayTitle = series.preferredTitle;
+    final allTitlesList = series.aliases.toSet().toList();
 
     // Extract thumbnail: use x150 cover variant for small display
     String thumbnail = '';
@@ -149,8 +70,8 @@ class AutocompleteSeriesResult {
       id: (json['id'] is int)
           ? json['id']
           : int.tryParse(json['id']?.toString() ?? '') ?? 0,
-      title: displayTitle,
-      thumbnailUrl: thumbnail,
+      title: displayTitle.isEmpty ? 'Unknown Title' : displayTitle,
+      thumbnailUrl: thumbnail.isEmpty ? series.coverUrl : thumbnail,
       type: json['type']?.toString() ?? '',
       year: year,
       genres: genresList,
@@ -161,6 +82,18 @@ class AutocompleteSeriesResult {
       contentRating: json['content_rating']?.toString() ?? '',
     );
   }
+
+  AutocompleteSeriesResult withAuthority(Series series) =>
+      AutocompleteSeriesResult(
+        id: id,
+        title: series.preferredTitle,
+        thumbnailUrl: series.coverUrl,
+        type: series.type,
+        year: int.tryParse(series.year) ?? year,
+        genres: series.genres.isEmpty ? genres : series.genres.take(3).toList(),
+        allTitles: series.aliases.toSet().toList(),
+        contentRating: series.contentRating,
+      );
 
   /// Create from a LibraryEntry-like data structure for local search
   factory AutocompleteSeriesResult.fromLibraryData({

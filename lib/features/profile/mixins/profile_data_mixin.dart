@@ -27,6 +27,8 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
   final List<LibraryEntry> recentlyAdded = [];
 
   bool isLoadingChanged = false;
+  bool changedFailed = false;
+  bool addedFailed = false;
   bool isLoadingAdded = false;
   bool hasMoreChanged = true;
   bool hasMoreAdded = true;
@@ -46,6 +48,8 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
     hasMoreAdded = true;
     isLoadingChanged = false;
     isLoadingAdded = false;
+    changedFailed = false;
+    addedFailed = false;
     totalSeries = 0;
     chaptersRead = 0;
     volumesRead = 0;
@@ -82,7 +86,10 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
         ? ++_changedRequestGeneration
         : _changedRequestGeneration;
     final requestedPage = initial ? 1 : pageChanged;
-    setState(() => isLoadingChanged = true);
+    setState(() {
+      isLoadingChanged = true;
+      changedFailed = false;
+    });
 
     try {
       final entries = await snapshotService.fetchSnapshot(
@@ -112,7 +119,10 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
           generation != _changedRequestGeneration) {
         return;
       }
-      setState(() => isLoadingChanged = false);
+      setState(() {
+        isLoadingChanged = false;
+        changedFailed = true;
+      });
     }
   }
 
@@ -124,7 +134,10 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
         ? ++_addedRequestGeneration
         : _addedRequestGeneration;
     final requestedPage = initial ? 1 : pageAdded;
-    setState(() => isLoadingAdded = true);
+    setState(() {
+      isLoadingAdded = true;
+      addedFailed = false;
+    });
 
     try {
       final entries = await snapshotService.fetchSnapshot(
@@ -154,7 +167,10 @@ mixin ProfileDataMixin<T extends StatefulWidget> on State<T> {
           generation != _addedRequestGeneration) {
         return;
       }
-      setState(() => isLoadingAdded = false);
+      setState(() {
+        isLoadingAdded = false;
+        addedFailed = true;
+      });
     }
   }
 

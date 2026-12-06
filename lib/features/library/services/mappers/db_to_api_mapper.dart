@@ -104,21 +104,13 @@ class DbToApiMapper {
   static api.Series seriesFromDb(db.SeriesTableData dbSeries) {
     final source = _decodeJsonObject(dbSeries.source);
 
-    // Calculate combined average if source data is available
-    String rating = dbSeries.rating ?? '';
-    if (source != null && source.isNotEmpty) {
-      final normalizedRatings = source.values
-          .where((v) => v is Map && v['rating_normalized'] != null)
-          .map((v) => (v['rating_normalized'] as num).toDouble())
-          .toList();
-      if (normalizedRatings.isNotEmpty) {
-        final avg =
-            normalizedRatings.reduce((a, b) => a + b) /
-            normalizedRatings.length;
-        rating = avg.toStringAsFixed(1);
-      }
-    }
-
+    final titlesData = _decodeJsonObject(dbSeries.secondaryTitles);
+    final titles = api.SeriesTitle.parse(titlesData?['titles']);
+    final aliases = titlesData == null
+        ? _decodeStringArray(dbSeries.secondaryTitles)
+        : (titlesData['aliases'] as List? ?? const [])
+              .whereType<String>()
+              .toList();
     return api.Series(
       id: dbSeries.id,
       state: dbSeries.state ?? '',
@@ -126,7 +118,12 @@ class DbToApiMapper {
       title: dbSeries.title,
       nativeTitle: dbSeries.nativeTitle ?? '',
       romanizedTitle: dbSeries.romanizedTitle ?? '',
-      secondaryTitles: _decodeStringArray(dbSeries.secondaryTitles),
+      secondaryTitles: aliases,
+      titles: titles,
+      completeTitles: titlesData?['complete_titles'] == true,
+      coverProvided: titlesData?['cover_provided'] == true,
+      ratingProvided: dbSeries.rating != null,
+      canonicalUrl: titlesData?['canonical_url'] as String?,
       coverUrl: dbSeries.coverUrl,
       rawCoverUrl: dbSeries.coverUrl,
       authors: _decodeStringArray(dbSeries.authors),
@@ -140,7 +137,7 @@ class DbToApiMapper {
       anime: _decodeJsonObject(dbSeries.anime),
       contentRating: dbSeries.contentRating ?? '',
       type: dbSeries.type ?? '',
-      rating: rating,
+      rating: dbSeries.rating ?? '',
       finalVolume: dbSeries.finalVolume ?? '',
       totalChapters: dbSeries.totalChapters ?? '',
       links: _decodeList(dbSeries.links),

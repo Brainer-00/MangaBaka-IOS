@@ -16,6 +16,8 @@ import 'tables/series_table.dart';
 import 'tables/library_entries_table.dart';
 import 'tables/owned_library_tables.dart';
 
+import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
+
 part 'database.g.dart';
 part 'daos/series_dao.dart';
 part 'daos/library_entries_dao.dart';

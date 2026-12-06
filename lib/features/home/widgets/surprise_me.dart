@@ -6,6 +6,7 @@ import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/services/mix_service.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -148,6 +149,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
           ? getIt<LibraryService>()
           : null,
       history: widget.history,
+      mix: getIt.isRegistered<MixService>() ? getIt<MixService>() : null,
       routeActive: () =>
           (_route?.isActive ?? false) &&
           _route?.animation?.status != AnimationStatus.reverse,
@@ -438,7 +440,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        series.title,
+                        series.preferredTitle,
                         style: theme.textTheme.titleLarge,
                         maxLines: 4,
                         overflow: TextOverflow.ellipsis,
@@ -464,6 +466,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
         if (pick.source != SurpriseSource.personalized)
           Text(
             _t(switch (pick.source) {
+              SurpriseSource.tasteMix => 'surprise_taste_mix',
               SurpriseSource.signedOut => 'surprise_public_guest',
               SurpriseSource.coldStart => 'surprise_public_cold',
               _ => 'surprise_public_exploration',

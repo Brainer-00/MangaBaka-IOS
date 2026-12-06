@@ -69,10 +69,6 @@ class AuthNetworkClient {
       }
 
       if (userInfoProfile != null && meProfile != null) {
-        final avatar =
-            (meProfile.avatarUrl != null && meProfile.avatarUrl!.isNotEmpty)
-            ? meProfile.avatarUrl
-            : userInfoProfile.avatarUrl;
         return MbProfile(
           id: meProfile.id.isNotEmpty ? meProfile.id : userInfoProfile.id,
           role: meProfile.role.isNotEmpty && meProfile.role != 'user'
@@ -81,10 +77,9 @@ class AuthNetworkClient {
           scopes: userInfoProfile.scopes.isNotEmpty
               ? userInfoProfile.scopes
               : meProfile.scopes,
-          nickname: meProfile.nickname ?? userInfoProfile.nickname,
-          preferredUsername:
-              meProfile.preferredUsername ?? userInfoProfile.preferredUsername,
-          avatarUrl: avatar,
+          nickname: meProfile.nickname,
+          preferredUsername: meProfile.preferredUsername,
+          avatarUrl: meProfile.avatarUrl,
         );
       }
 

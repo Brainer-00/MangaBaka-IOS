@@ -1,3 +1,5 @@
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/features/library/widgets/library_notes_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
@@ -119,6 +121,18 @@ class SeriesMyListCard extends StatelessWidget {
               ),
             ),
           ),
+          if (entry.note case final note? when note.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: AnimatedSize(
+                duration: AppMotion.durationOf(context, AppMotion.base),
+                alignment: Alignment.topCenter,
+                child: LibraryNotePreview(
+                  key: ValueKey((series.id, entry.id, note)),
+                  data: note,
+                ),
+              ),
+            ),
         ],
       ),
     );

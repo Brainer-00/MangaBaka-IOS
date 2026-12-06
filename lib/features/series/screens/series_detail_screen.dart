@@ -106,7 +106,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _libraryService = getIt<LibraryService>();
     _seriesService = getIt<SeriesService>();
     _entryStream = _libraryService.watchEntryFromDb(widget.series.id);
-    fullSeries = widget.series;
+    fullSeries = _seriesService.cache[widget.series.id] ?? widget.series;
+    _seriesService.catalogueChanges.addListener(_catalogueChanged);
 
     _filterDrawer = SeriesFilterDrawerController(vsync: this);
 
@@ -155,8 +156,15 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     animation.addStatusListener(listener);
   }
 
+  void _catalogueChanged() {
+    final latest = _seriesService.catalogueChanges.value;
+    if (latest == null || latest.id != widget.series.id || !mounted) return;
+    setState(() => fullSeries = latest);
+  }
+
   @override
   void dispose() {
+    _seriesService.catalogueChanges.removeListener(_catalogueChanged);
     // Unblock any fetch still awaiting the transition gate so its async
     // continuation isn't left suspended forever.
     _completeCanApplyData();
@@ -289,6 +297,29 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
         _filterDrawer,
       ]),
       builder: (context, _) {
+        final rating = series.contentRating;
+        final allowed = SettingsManager().contentPreferences;
+        final unavailable =
+            series.state == 'merged' ||
+            series.state == 'deleted' ||
+            series.mergedWith != null;
+        if (unavailable ||
+            (rating.isNotEmpty &&
+                allowed.isNotEmpty &&
+                !allowed.contains(rating))) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: Text(
+                LocalizationService().translate(
+                  unavailable
+                      ? 'stack_series_unavailable'
+                      : 'content_restricted_heading',
+                ),
+              ),
+            ),
+          );
+        }
         final lease = auth.libraryLease;
         bool isCurrent() =>
             lease != null && identical(lease, auth.libraryLease);

@@ -37,7 +37,7 @@ class BrowseHelpers {
       publishers: [],
       genres: result.genres,
       tags: [],
-      lastUpdated: DateTime.now().toIso8601String(),
+      lastUpdated: '',
     );
   }
 }

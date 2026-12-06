@@ -62,7 +62,7 @@ class _SeriesHeroCoverState extends State<SeriesHeroCover> {
         },
         child: Semantics(
           button: true,
-          label: widget.series.title,
+          label: widget.series.preferredTitle,
           onTap: () => _openCover(context),
           child: MouseRegion(
             cursor: SystemMouseCursors.click,

@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/news/screens/updates_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -117,6 +118,12 @@ class DesktopHomeScreenState extends State<DesktopHomeScreen>
                     title: l10n.translate('home'),
                     subtitle: l10n.translate('home_subtitle'),
                     actions: [
+                      DesktopIconButton(
+                        icon: Icons.newspaper_outlined,
+                        tooltip: l10n.translate('updates'),
+                        onPressed: () => UpdatesScreen.open(context),
+                      ),
+
                       DesktopIconButton(
                         icon: Icons.refresh_rounded,
                         filled: true,

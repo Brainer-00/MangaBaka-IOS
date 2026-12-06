@@ -136,11 +136,12 @@ class ListStyleDialogs {
                         child: ListView.separated(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           scrollDirection: Axis.horizontal,
-                          itemCount: AppListStyle.values.length,
+                          itemCount: AppListStyleExtension.selectable.length,
                           separatorBuilder: (context, index) =>
                               const SizedBox(width: 8),
                           itemBuilder: (context, index) {
-                            final style = AppListStyle.values[index];
+                            final style =
+                                AppListStyleExtension.selectable[index];
                             final isSelected = currentValue == style;
 
                             return ListStylePreviewItem(

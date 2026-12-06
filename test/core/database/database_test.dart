@@ -7,25 +7,29 @@ import 'package:get_it/get_it.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
-  late AppDatabase db;
+  AppDatabase? fresh;
+  AppDatabase freshDatabase() =>
+      fresh ??= AppDatabase.forTesting(NativeDatabase.memory());
+  Future<void> closeFreshDatabase() async {
+    await fresh?.close();
+    fresh = null;
+  }
 
   setUp(() {
     if (!GetIt.I.isRegistered<LoggingService>()) {
       GetIt.I.registerSingleton<LoggingService>(LoggingService());
     }
-
-    db = AppDatabase.forTesting(NativeDatabase.memory());
   });
 
-  tearDown(() async {
-    await db.close();
-  });
+  tearDown(closeFreshDatabase);
 
   group('AppDatabase', () {
     test('creates the complete v6 schema on a fresh database', () async {
-      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      final version = await freshDatabase()
+          .customSelect('PRAGMA user_version')
+          .getSingle();
       expect(version.read<int>('user_version'), 6);
-      final columns = await db
+      final columns = await freshDatabase()
           .customSelect('PRAGMA table_info(library_entries_table)')
           .get();
       expect(
@@ -44,7 +48,7 @@ void main() {
     test(
       'v5 migrates owned rows, cached dates and quarantine without a cursor',
       () async {
-        final schema = await db
+        final schema = await freshDatabase()
             .customSelect(
               "SELECT sql FROM sqlite_master WHERE name IN ('series_table', "
               "'library_entries_table') ORDER BY name DESC",
@@ -85,6 +89,7 @@ void main() {
             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         PRAGMA user_version = 5;
       ''');
+        await closeFreshDatabase();
         final upgraded = AppDatabase.forTesting(NativeDatabase.opened(raw));
         addTearDown(upgraded.close);
         final a = VerifiedLibraryOwner.fromVerifiedAccountId('synthetic-a');
@@ -133,7 +138,7 @@ void main() {
     );
 
     test('v4 migration keeps all legacy values outside owned queries', () async {
-      final schema = await db
+      final schema = await freshDatabase()
           .customSelect(
             "SELECT sql FROM sqlite_master WHERE name IN ('series_table', 'library_entries_table') ORDER BY name DESC",
           )
@@ -153,6 +158,7 @@ void main() {
           '2024-02-29', '2024-03-01', 'https://example.com/read', 1, '[7]');
         PRAGMA user_version = 4;
       ''');
+      await closeFreshDatabase();
       final upgraded = AppDatabase.forTesting(NativeDatabase.opened(raw));
       addTearDown(upgraded.close);
       final dao = upgraded.ownedLibraryDao;
@@ -212,7 +218,7 @@ void main() {
     test('upgrades a populated v3 library without losing rows', () async {
       // The series schema is shared by v3 and v4. Use the actual generated
       // schema for it and spell out the old library schema below.
-      final seriesSchema = await db
+      final seriesSchema = await freshDatabase()
           .customSelect(
             "SELECT sql FROM sqlite_master WHERE name = 'series_table'",
           )
@@ -237,6 +243,7 @@ void main() {
           ('e2', 'completed', NULL, NULL, 0, NULL, NULL, '2');
         PRAGMA user_version = 3;
       ''');
+      await closeFreshDatabase();
       final upgraded = AppDatabase.forTesting(NativeDatabase.opened(raw));
       addTearDown(upgraded.close);
 
@@ -273,8 +280,8 @@ void main() {
 
     test('can insert and retrieve a series via custom query', () async {
       // Using custom query to avoid complex api.Series object for basic DAO test
-      await db
-          .into(db.seriesTable)
+      await freshDatabase()
+          .into(freshDatabase().seriesTable)
           .insert(
             SeriesTableCompanion.insert(
               id: '1',
@@ -286,16 +293,16 @@ void main() {
             ),
           );
 
-      final retrieved = await (db.select(
-        db.seriesTable,
+      final retrieved = await (freshDatabase().select(
+        freshDatabase().seriesTable,
       )..where((t) => t.id.equals('1'))).getSingleOrNull();
       expect(retrieved, isNotNull);
       expect(retrieved!.title, 'Test Manga');
     });
 
     test('can insert and retrieve a library entry', () async {
-      await db
-          .into(db.seriesTable)
+      await freshDatabase()
+          .into(freshDatabase().seriesTable)
           .insert(
             SeriesTableCompanion.insert(
               id: '1',
@@ -307,8 +314,8 @@ void main() {
             ),
           );
 
-      await db
-          .into(db.libraryEntriesTable)
+      await freshDatabase()
+          .into(freshDatabase().libraryEntriesTable)
           .insert(
             LibraryEntriesTableCompanion.insert(
               id: 'entry_1',
@@ -319,15 +326,15 @@ void main() {
             ),
           );
 
-      final retrieved = await (db.select(
-        db.libraryEntriesTable,
+      final retrieved = await (freshDatabase().select(
+        freshDatabase().libraryEntriesTable,
       )..where((t) => t.seriesId.equals('1'))).getSingleOrNull();
       expect(retrieved, isNotNull);
       expect(retrieved!.state, 'plan_to_read');
     });
 
     test('self-healing migration ensures tables and indices exist', () async {
-      final tableNames = await db
+      final tableNames = await freshDatabase()
           .customSelect("SELECT name FROM sqlite_master WHERE type='table'")
           .get();
       final names = tableNames.map((row) => row.read<String>('name')).toList();
@@ -335,7 +342,7 @@ void main() {
       expect(names, contains('series_table'));
       expect(names, contains('library_entries_table'));
 
-      final indexNames = await db
+      final indexNames = await freshDatabase()
           .customSelect("SELECT name FROM sqlite_master WHERE type='index'")
           .get();
       final indices = indexNames

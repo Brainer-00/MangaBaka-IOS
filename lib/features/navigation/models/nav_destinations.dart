@@ -44,9 +44,9 @@ const List<NavItem> navItems = [
     labelKey: 'browse',
   ),
   NavItem(
-    icon: MbIcons.newspaper,
-    selectedIcon: MbIcons.newspaperFill,
-    labelKey: 'news',
+    icon: Icons.forum_outlined,
+    selectedIcon: Icons.forum_rounded,
+    labelKey: 'forum',
   ),
   NavItem(
     icon: MbIcons.user,
@@ -63,7 +63,7 @@ class NavTabs {
   static const int home = 0;
   static const int library = 1;
   static const int browse = 2;
-  static const int news = 3;
+  static const int forum = 3;
   static const int profile = 4;
 }
 

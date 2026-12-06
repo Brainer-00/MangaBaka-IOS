@@ -966,7 +966,8 @@ void main() {
           );
       await db.customStatement(
         "UPDATE series_table SET content_rating = 'safe', state = "
-        "CASE WHEN id = '2' THEN 'deleted' ELSE 'active' END",
+        "CASE WHEN id = '2' THEN 'deleted' ELSE 'active' END, "
+        "last_updated = CASE WHEN id = '2' THEN '2026-01-01T00:00:00Z' END",
       );
       var round = 0;
       final service = create((request) {
@@ -998,6 +999,7 @@ void main() {
                 'id': 2,
                 'state': 'active',
                 'content_rating': 'safe',
+                'last_updated_at': '2026-01-02T00:00:00Z',
                 'titles': [
                   {'title': 'Recovered active title', 'language': 'en'},
                 ],
@@ -1152,6 +1154,7 @@ void main() {
                 'state': 'active',
                 'content_rating': 'safe',
                 'title': 'Lean title',
+                'last_updated_at': '2026-01-02T00:00:00Z',
               },
             ],
           });

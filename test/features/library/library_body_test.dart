@@ -115,6 +115,11 @@ class _Library extends Fake implements LibraryService {
 
 class _SeriesService extends Fake implements SeriesService {
   @override
+  final cache = <String, Series>{};
+  @override
+  final catalogueChanges = ValueNotifier<Series?>(null);
+
+  @override
   get logger => LoggingService.logger;
 }
 

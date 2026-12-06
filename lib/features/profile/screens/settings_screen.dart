@@ -1,3 +1,4 @@
+import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/widgets/app_keyboard.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
@@ -75,6 +76,7 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
             centerTitle: true,
+            actions: const [SettingsSearchButton()],
           ),
           body: WidgetUtils.responsiveConstraint(
             ListView(

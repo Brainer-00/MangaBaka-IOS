@@ -15,20 +15,23 @@ class ExternalRatingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sources = series.source;
-    if (sources == null || sources.isEmpty) return const SizedBox.shrink();
-
     final ratingSources =
-        sources.entries
-            .where((e) => e.value['rating_normalized'] != null)
+        (series.source ?? const <String, dynamic>{}).entries
+            .where(
+              (entry) =>
+                  entry.key.isNotEmpty &&
+                  entry.value is Map &&
+                  entry.value['rating_normalized'] is num,
+            )
             .toList()
-          ..sort((a, b) {
-            final rA = (a.value['rating_normalized'] as num).toDouble();
-            final rB = (b.value['rating_normalized'] as num).toDouble();
-            return rB.compareTo(rA);
-          });
-
-    if (ratingSources.isEmpty) return const SizedBox.shrink();
+          ..sort(
+            (a, b) => (b.value['rating_normalized'] as num).compareTo(
+              a.value['rating_normalized'] as num,
+            ),
+          );
+    if (ratingSources.isEmpty && series.communityRating == null) {
+      return const SizedBox.shrink();
+    }
 
     return Padding(
       padding: const EdgeInsets.only(left: 8, bottom: 20),
@@ -54,35 +57,34 @@ class ExternalRatingsSection extends StatelessWidget {
       minimum: 4.5,
     );
 
-    // Add Combined Average first if available
-    final avg = series.combinedAverage;
-    if (avg != null) {
+    final aggregate = series.communityRating;
+    if (aggregate != null) {
+      final uri = series.canonicalWebsiteUri;
       items.add(
-        WidgetUtils.tooltip(
-          message: l10n.translate('combined_average'),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const RatingStar(icon: Icons.stars_rounded),
-              const SizedBox(width: 8),
-              Text(
-                avg.toStringAsFixed(1),
-                style: AppTypography.sans(
-                  color: colors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
+        Tooltip(
+          message: l10n.translate('mangabaka_community_rating'),
+          child: InkWell(
+            onTap: uri == null
+                ? null
+                : () => ExternalUrlLauncher.launchUri(
+                    uri,
+                    allowedHosts: const {'mangabaka.org', 'www.mangabaka.org'},
+                  ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  const RatingStar(icon: Icons.stars_rounded),
+                  Text(aggregate.toStringAsFixed(1)),
+                  if (uri != null) const Icon(Icons.open_in_new, size: 14),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
-
-      if (sources.isNotEmpty) {
-        items.add(
-          Text('•', style: AppTypography.sans(color: muted, fontSize: 16)),
-        );
-      }
     }
 
     for (int i = 0; i < sources.length; i++) {

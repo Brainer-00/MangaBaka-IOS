@@ -13,6 +13,7 @@ class ProfileSnapshotSection extends StatelessWidget {
   final List<LibraryEntry> recentlyAdded;
   final bool hasMoreAdded;
   final VoidCallback onFetchMoreAdded;
+  final VoidCallback? onRetryChanged, onRetryAdded;
 
   const ProfileSnapshotSection({
     super.key,
@@ -22,6 +23,8 @@ class ProfileSnapshotSection extends StatelessWidget {
     required this.recentlyAdded,
     required this.hasMoreAdded,
     required this.onFetchMoreAdded,
+    this.onRetryChanged,
+    this.onRetryAdded,
   });
 
   @override
@@ -54,6 +57,7 @@ class ProfileSnapshotSection extends StatelessWidget {
           entries: recentlyChanged,
           hasMore: hasMoreChanged,
           onFetchMore: onFetchMoreChanged,
+          onRetry: onRetryChanged,
         ),
         const SizedBox(height: 16),
         SnapshotList(
@@ -61,6 +65,7 @@ class ProfileSnapshotSection extends StatelessWidget {
           entries: recentlyAdded,
           hasMore: hasMoreAdded,
           onFetchMore: onFetchMoreAdded,
+          onRetry: onRetryAdded,
         ),
       ],
     );

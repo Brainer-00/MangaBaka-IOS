@@ -9,6 +9,7 @@ import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
 import 'package:mangabaka_app/core/theme/theme_presets.dart';
 import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
 import 'package:mangabaka_app/features/browse/models/mix_result.dart';
@@ -336,7 +337,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.text('24 loaded'), findsOneWidget);
+      expect(find.text('24 loaded'), findsNothing);
 
       await tester.tap(find.byTooltip('Balanced'));
       await tester.pumpAndSettle();
@@ -357,7 +358,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(service.requestedPages.toSet(), {1, 2, 3, 4, 5});
-      expect(find.text('120 loaded'), findsOneWidget);
+      expect(find.text('120 loaded'), findsNothing);
       expect(find.byKey(const ValueKey('mix_220')), findsOneWidget);
       await captureReviewWidget(tester, 's72-desktop-mix-full-sort-dark');
       palette.value = EirenYuPalette.light;
@@ -368,7 +369,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Novel').last);
       await tester.pumpAndSettle();
-      expect(find.text('60 loaded'), findsOneWidget);
+      expect(find.text('60 loaded'), findsNothing);
       expect(find.text('Clear filters'), findsOneWidget);
       await captureReviewWidget(tester, 's72-mix-active-filters');
       await tester.tap(find.text('Clear filters'));
@@ -391,7 +392,10 @@ void main() {
       MixDnaTag(tagId: 5, name: 'Comedy', weight: .2),
       MixDnaTag(tagId: 6, name: 'Adventure', weight: .1),
     ];
-    List<Color>? previous;
+    final remaining = CatalogueChartColors.categorical.toList();
+    final pigments = [
+      for (final tag in dna) remaining.removeAt(tag.tagId % remaining.length),
+    ];
     for (final colors in palettes) {
       await tester.pumpWidget(
         _app(
@@ -410,8 +414,16 @@ void main() {
           .map((box) => box.color)
           .toList();
       expect(segments.toSet(), hasLength(dna.length));
-      if (previous != null) expect(segments, previous);
-      previous = segments;
+      expect(segments, [
+        for (final color in pigments)
+          MbPalette.ensureContrast(color, colors.surface, minimum: 3),
+      ]);
+      expect(
+        segments.every(
+          (color) => MbPalette.contrastRatio(color, colors.surface) >= 3,
+        ),
+        isTrue,
+      );
       expect(find.text('Fantasy 32.3%'), findsOneWidget);
       expect(find.text('Adventure 3.2%'), findsOneWidget);
       expect(tester.takeException(), isNull);

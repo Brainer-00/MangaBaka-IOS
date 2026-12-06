@@ -986,11 +986,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                               eligible.contains(entry))) &&
                 (query.isEmpty ||
                     (_seriesVisible(entry.series) &&
-                        [
-                          entry.series!.title,
-                          entry.series!.nativeTitle,
-                          entry.series!.romanizedTitle,
-                        ].any((title) => title.toLowerCase().contains(query)))))
+                        entry.series!.matchesAlias(
+                          normalizeSeriesAlias(query),
+                        ))))
               entry,
       ];
       if (detail != null) _sortEntries(entries, detail.entries);
