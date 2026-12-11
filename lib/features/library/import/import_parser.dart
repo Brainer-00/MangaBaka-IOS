@@ -54,15 +54,17 @@ class ImportTracking {
       return value;
     }
 
-    num? number(String key, int limit, [int minimum = 0]) => field(key, (raw) {
-      final value = num.tryParse(raw.toString());
-      return value != null &&
-              value.isFinite &&
-              value >= minimum &&
-              value <= limit
-          ? value
-          : null;
-    });
+    num? number(String key, int limit, {int minimum = 0, bool whole = false}) =>
+        field(key, (raw) {
+          final value = num.tryParse(raw.toString());
+          return value != null &&
+                  value.isFinite &&
+                  value >= minimum &&
+                  value <= limit &&
+                  (!whole || value == value.truncate())
+              ? (whole ? value.toInt() : value)
+              : null;
+        });
 
     String? date(String key) => field(
       key,
@@ -78,12 +80,12 @@ class ImportTracking {
     return ImportTracking(
       chapter: number('progress_chapter', 10000),
       volume: number('progress_volume', 10000),
-      rating: number('rating', 100),
-      rereads: number('number_of_rereads', 1000),
+      rating: number('rating', 100, whole: true),
+      rereads: number('number_of_rereads', 1000, whole: true),
       start: start,
       finish: finish,
       note: field('note', (raw) => raw is String ? raw : null),
-      priority: number('priority', 30, 10),
+      priority: number('priority', 30, minimum: 10, whole: true),
       isPrivate: field('is_private', (raw) => raw is bool ? raw : null),
       invalid: Set.unmodifiable(invalid),
     );
@@ -104,8 +106,15 @@ class ImportEntry {
 
   final ImportTracking? tracking;
   final ImportReference? reference;
+  final Set<String> sourceLists;
 
-  const ImportEntry(this.title, {this.state, this.tracking, this.reference});
+  const ImportEntry(
+    this.title, {
+    this.state,
+    this.tracking,
+    this.reference,
+    this.sourceLists = const {},
+  });
 
   @override
   bool operator ==(Object other) =>
@@ -230,6 +239,7 @@ abstract final class ImportParser {
           state: useStates ? entry.state : null,
           tracking: entry.tracking,
           reference: reference,
+          sourceLists: entry.sourceLists,
         ),
       );
     }
@@ -362,6 +372,14 @@ abstract final class ImportParser {
             state: status == null ? null : mapStatus(status),
             tracking: ImportTracking.fromFields(item),
             reference: _reference(item['source'], item['source_id']),
+            sourceLists: switch (item['source_lists']) {
+              final List lists => Set.unmodifiable(
+                lists.whereType<String>().where(
+                  (name) => name.trim().isNotEmpty,
+                ),
+              ),
+              _ => const {},
+            },
           ),
         );
       }

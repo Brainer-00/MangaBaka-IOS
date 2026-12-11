@@ -214,7 +214,8 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
   void _navigateToDetail(Series series) {
     Navigator.push(
       context,
-      AppTransitions.slideUp(
+      AppTransitions.hierarchy(
+        context,
         SeriesDetailScreen(series: series, heroTagPrefix: widget.heroTagPrefix),
       ),
     );

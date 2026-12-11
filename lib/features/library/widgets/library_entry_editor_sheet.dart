@@ -9,6 +9,9 @@ import 'package:mangabaka_app/core/database/database.dart'
     show LibraryCacheLease;
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/route_dismiss_guard.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
@@ -52,6 +55,8 @@ enum _Field {
   final int? max;
 }
 
+enum LibraryEditorFocus { progress, rating }
+
 /// Presents a draft created from an authoritative read, under one Library lease.
 class LibraryEntryEditorSheet extends StatefulWidget {
   const LibraryEntryEditorSheet._({
@@ -63,6 +68,7 @@ class LibraryEntryEditorSheet extends StatefulWidget {
     required this.defaultState,
     required this.edit,
     required this.mobile,
+    this.focus,
   });
 
   final LibraryService library;
@@ -73,6 +79,7 @@ class LibraryEntryEditorSheet extends StatefulWidget {
   final String defaultState;
   final bool edit;
   final bool mobile;
+  final LibraryEditorFocus? focus;
 
   static Future<void> show(
     BuildContext context, {
@@ -83,6 +90,7 @@ class LibraryEntryEditorSheet extends StatefulWidget {
     required String title,
     required String defaultState,
     required bool edit,
+    LibraryEditorFocus? focus,
   }) {
     final desktop = DesktopLayout.isActive(context);
     final editor = LibraryEntryEditorSheet._(
@@ -94,6 +102,7 @@ class LibraryEntryEditorSheet extends StatefulWidget {
       defaultState: defaultState,
       edit: edit,
       mobile: !desktop,
+      focus: focus,
     );
     if (desktop) {
       return showDialog<void>(
@@ -137,6 +146,15 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   static const _dismissExtent = .48;
 
   final _form = GlobalKey<FormState>();
+  final _focusKey = GlobalKey();
+  late final _Field? _focusField = switch (widget.focus) {
+    LibraryEditorFocus.progress =>
+      SettingsManager().libraryProgressType == LibraryProgressType.chapters
+          ? _Field.chapter
+          : _Field.volume,
+    LibraryEditorFocus.rating => _Field.rating,
+    null => null,
+  };
   final _dialogScroll = ScrollController();
   ScrollController? _sheetScroll;
   final _controllers = {
@@ -254,6 +272,19 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
         _feedback = null;
         _phase = _Phase.editing;
       });
+      if (_focusField != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_live || !_editable) return;
+          final fieldContext = _focusKey.currentContext;
+          if (fieldContext != null) {
+            Scrollable.ensureVisible(
+              fieldContext,
+              alignment: .22,
+              duration: AppMotion.durationOf(context, AppMotion.base),
+            );
+          }
+        });
+      }
       unawaited(_loadLists());
     } catch (_) {
       if (_live) setState(() => _phase = _Phase.loadFailed);
@@ -884,6 +915,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   Widget _input(_Field field, {String? hint, String? helper, Widget? suffix}) {
     final label = _t(field.label);
     return DetailedEditorField(
+      key: field == _focusField ? _focusKey : null,
       label: label,
       child: TextFormField(
         key: ValueKey(field.label),

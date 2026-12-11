@@ -49,6 +49,9 @@ class SettingsKeys {
       '${AppConstants.prefixStorageKey}list_style_pref';
   static const String newsListColumns =
       '${AppConstants.prefixStorageKey}news_list_columns';
+  static const String reduceMotion =
+      '${AppConstants.prefixStorageKey}reduce_motion';
+  static const String haptics = '${AppConstants.prefixStorageKey}haptics';
   static const String showTooltips =
       '${AppConstants.prefixStorageKey}show_tooltips';
   static const String blurredContentRatings =

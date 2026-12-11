@@ -1,12 +1,74 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/features/news/screens/updates_screen.dart';
 import 'package:mangabaka_app/features/news/services/news_service.dart';
 
 void main() {
+  testWidgets(
+    'sparse Updates offers bounded continuation without reporting failure',
+    (tester) async {
+      final pages = <int>[];
+      SettingsManager.resetForTesting();
+      final service = NewsService(
+        client: MockClient((request) async {
+          final page = int.parse(request.url.queryParameters['page']!);
+          pages.add(page);
+          return http.Response(
+            jsonEncode({
+              'status': 200,
+              'pagination': {
+                'page': page,
+                'limit': 24,
+                'next': page < 6 ? '?page=${page + 1}' : null,
+              },
+              'data': [
+                {
+                  'id': page,
+                  'title': 'Update $page',
+                  'type': 'review',
+                  'source_name': 'ann',
+                  'url': 'https://www.animenewsnetwork.com/review/fixture',
+                  'series': [
+                    {
+                      'id': page,
+                      'title': 'Test series',
+                      'state': 'active',
+                      'type': 'manga',
+                      'content_rating': page < 6 ? 'erotica' : 'safe',
+                    },
+                  ],
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      getIt.registerSingleton(service);
+      addTearDown(() async {
+        service.dispose();
+        await getIt.unregister<NewsService>();
+      });
+      await tester.runAsync(LocalizationService().init);
+      await tester.pumpWidget(const MaterialApp(home: UpdatesScreen()));
+      await tester.pumpAndSettle();
+      expect(pages, [1, 2, 3, 4]);
+      expect(find.text('Retry'), findsNothing);
+      await tester.tap(find.text('Continue looking'));
+      await tester.pumpAndSettle();
+      expect(pages, [1, 2, 3, 4, 5, 6]);
+      expect(find.text('Update 6'), findsOneWidget);
+    },
+  );
+
   test(
     'Updates uses v2 article types, coalesces and follows verified continuation',
     () async {

@@ -2,6 +2,7 @@ import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item_list_layouts.dart';
 import 'package:mangabaka_app/features/series/widgets/series_quick_action_button.dart';
+import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -23,6 +24,7 @@ class EntryListItem extends StatefulWidget {
   final int? ranking;
   final bool isLibrary;
   final String? heroTagPrefix;
+  final VoidCallback? onCoverDetails;
   final AppListStyle? listStyle;
   final LibraryEntry? previewEntry;
   final (LibraryCardBinding, LibraryEntry)? fallbackEntry;
@@ -33,6 +35,7 @@ class EntryListItem extends StatefulWidget {
     this.ranking,
     this.isLibrary = false,
     this.heroTagPrefix,
+    this.onCoverDetails,
     this.listStyle,
     this.previewEntry,
     this.fallbackEntry,
@@ -126,6 +129,16 @@ class _EntryListItemState extends State<EntryListItem> {
   ) {
     final entry = tracking.entry;
     final rating = TitleCardRating(series: _series, tracking: tracking);
+    final openDetails = widget.onCoverDetails;
+    final series = _series;
+    final wrapCover = openDetails == null || widget.previewEntry != null
+        ? null
+        : (Widget cover) => SeriesCoverActions(
+            series: series,
+            entry: entry,
+            openDetails: openDetails,
+            cover: cover,
+          );
     final isInLibrary = entry != null;
     final binding = _binding;
     bool isCurrent() => binding != null && binding == libraryCardBinding(_auth);
@@ -143,6 +156,7 @@ class _EntryListItemState extends State<EntryListItem> {
               style: style,
               displayTitle: displayTitle,
               heroTagPrefix: widget.heroTagPrefix,
+              wrapCover: wrapCover,
               rating: rating,
               progress:
                   isInLibrary &&
@@ -173,7 +187,15 @@ class _EntryListItemState extends State<EntryListItem> {
       series: _series,
       child: Stack(
         children: [
-          _buildContent(context, style, l10n, displayTitle, entry, rating),
+          _buildContent(
+            context,
+            style,
+            l10n,
+            displayTitle,
+            entry,
+            rating,
+            wrapCover,
+          ),
 
           if (!style.isGrid &&
               isInLibrary &&
@@ -268,6 +290,7 @@ class _EntryListItemState extends State<EntryListItem> {
     String displayTitle,
     LibraryEntry? entry,
     TitleCardRating rating,
+    Widget Function(Widget)? wrapCover,
   ) {
     switch (style) {
       case AppListStyle.coverOnlyGrid:
@@ -275,6 +298,7 @@ class _EntryListItemState extends State<EntryListItem> {
           series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
+          wrapCover: wrapCover,
           entry: entry,
           progressOverride:
               SettingsManager().libraryProgressType ==
@@ -287,6 +311,7 @@ class _EntryListItemState extends State<EntryListItem> {
           series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
+          wrapCover: wrapCover,
           displayTitle: displayTitle,
           entry: entry,
           progressOverride:
@@ -300,6 +325,7 @@ class _EntryListItemState extends State<EntryListItem> {
           series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
+          wrapCover: wrapCover,
           displayTitle: displayTitle,
         );
       case AppListStyle.compact:
@@ -307,6 +333,7 @@ class _EntryListItemState extends State<EntryListItem> {
           series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
+          wrapCover: wrapCover,
           displayTitle: displayTitle,
           l10n: l10n,
         );
@@ -315,6 +342,7 @@ class _EntryListItemState extends State<EntryListItem> {
           series: _series,
           rating: rating,
           heroTagPrefix: widget.heroTagPrefix,
+          wrapCover: wrapCover,
           displayTitle: displayTitle,
           l10n: l10n,
         );

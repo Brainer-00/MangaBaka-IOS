@@ -10,6 +10,7 @@ import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 class MinimalListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
+  final Widget Function(Widget)? wrapCover;
   final String displayTitle;
   final TitleCardRating? rating;
 
@@ -17,6 +18,7 @@ class MinimalListItem extends StatelessWidget {
     super.key,
     required this.series,
     this.heroTagPrefix,
+    this.wrapCover,
     required this.displayTitle,
     this.rating,
   });
@@ -32,6 +34,7 @@ class MinimalListItem extends StatelessWidget {
             EntryListLayoutHelper.buildCoverImage(
               series: series,
               heroTagPrefix: heroTagPrefix,
+              wrapCover: wrapCover,
               width: 48,
             ),
             Expanded(
@@ -62,6 +65,7 @@ class MinimalListItem extends StatelessWidget {
 class CompactListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
+  final Widget Function(Widget)? wrapCover;
   final String displayTitle;
   final TitleCardRating? rating;
   final LocalizationService l10n;
@@ -70,6 +74,7 @@ class CompactListItem extends StatelessWidget {
     super.key,
     required this.series,
     this.heroTagPrefix,
+    this.wrapCover,
     required this.displayTitle,
     this.rating,
     required this.l10n,
@@ -86,6 +91,7 @@ class CompactListItem extends StatelessWidget {
             EntryListLayoutHelper.buildCoverImage(
               series: series,
               heroTagPrefix: heroTagPrefix,
+              wrapCover: wrapCover,
               width: 60,
             ),
             Expanded(
@@ -141,6 +147,7 @@ class CompactListItem extends StatelessWidget {
 class ComfortableListItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
+  final Widget Function(Widget)? wrapCover;
   final String displayTitle;
   final TitleCardRating? rating;
   final LocalizationService l10n;
@@ -149,6 +156,7 @@ class ComfortableListItem extends StatelessWidget {
     super.key,
     required this.series,
     this.heroTagPrefix,
+    this.wrapCover,
     required this.displayTitle,
     this.rating,
     required this.l10n,
@@ -165,6 +173,7 @@ class ComfortableListItem extends StatelessWidget {
             EntryListLayoutHelper.buildCoverImage(
               series: series,
               heroTagPrefix: heroTagPrefix,
+              wrapCover: wrapCover,
               width: 72,
             ),
             Expanded(

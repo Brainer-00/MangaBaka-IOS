@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,7 +10,12 @@ import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/services/owner_profile_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_metrics.dart';
+import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/theme/app_theme.dart';
+import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:mangabaka_app/features/profile/widgets/profile_editors.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends ProfileAuthService {
   int generation = 0;
@@ -51,6 +58,11 @@ Map<String, Object?> _card(String id, {String content = 'safe'}) => {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await LocalizationService().init();
+  });
   ProfileDetails details(
     Object? banner,
     Object? frame, {
@@ -352,4 +364,126 @@ void main() {
       expect(empty.completionRate, isNull);
     },
   );
+
+  test('unrated scores and invalid progress do not become measurements', () {
+    final series = Series.fromJson({'id': 1, 'title': 'Fixture'});
+    final rows = [
+      LibraryEntry(id: '1', series: series, state: 'reading', rating: 0),
+      LibraryEntry(
+        id: '2',
+        series: series,
+        state: 'reading',
+        rating: 101,
+        progressChapter: 0,
+        progressVolume: -1,
+      ),
+      LibraryEntry(
+        id: '3',
+        series: series,
+        state: 'reading',
+        rating: -1,
+        progressVolume: 0,
+      ),
+      LibraryEntry(
+        id: '4',
+        series: series,
+        state: 'reading',
+        rating: 80,
+        progressChapter: 1.5,
+      ),
+    ];
+    final metrics = ProfileMetrics(rows, today: DateTime.utc(2026, 12, 6));
+    expect(metrics.zeroProgress, 1);
+    expect(metrics.chapters, 1.5);
+    expect(metrics.meanScore, 80);
+    expect(metrics.highest?.id, '4');
+    expect(
+      ProfileMetrics([rows.first], today: DateTime.utc(2026, 12, 6)).meanScore,
+      isNull,
+    );
+  });
+
+  for (final outcome in ['partial', 'uncertain', 'replaced owner']) {
+    testWidgets('bio editor keeps a verified draft boundary after $outcome', (
+      tester,
+    ) async {
+      final readback = Completer<({ProfileDetails? latest, bool accepted})>();
+      var current = true;
+      var writes = 0;
+      final initial = ProfileDetails.fromJson({
+        'bio': 'Original',
+        'links': ['https://example.org/old'],
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileAboutEditor(
+                      initial: initial,
+                      current: () => current,
+                      save: (bio, links) {
+                        writes++;
+                        expect(bio, 'Edited biography');
+                        expect(links, ['https://example.org/new']);
+                        return readback.future;
+                      },
+                    ),
+                  ),
+                ),
+                child: const Text('Open editor'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.first, 'Edited biography');
+      await tester.enterText(fields.at(1), 'https://example.org/new');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(writes, 1);
+      if (outcome == 'replaced owner') current = false;
+      readback.complete((
+        latest: outcome == 'uncertain'
+            ? null
+            : ProfileDetails.fromJson({
+                'bio': 'Edited biography',
+                'links': ['https://example.org/old'],
+              }),
+        accepted: true,
+      ));
+      await tester.pumpAndSettle();
+      if (outcome == 'partial') {
+        expect(find.textContaining('Some changes were saved'), findsOneWidget);
+      } else if (outcome == 'uncertain') {
+        expect(
+          find.textContaining('Could not verify the save'),
+          findsOneWidget,
+        );
+      } else {
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+              .onPressed,
+          isNull,
+        );
+      }
+      expect(find.text('Edited biography'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open editor'), findsOneWidget);
+      expect(writes, 1);
+    });
+  }
 }

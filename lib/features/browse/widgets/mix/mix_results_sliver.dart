@@ -70,7 +70,12 @@ class MixResultsSliver extends StatelessWidget {
       return InkWell(
         borderRadius: BorderRadius.circular(AppConstants.cardRadius),
         onTap: () => onSeriesTap(series),
-        child: EntryListItem(key: ValueKey('mix_${series.id}'), series: series),
+        child: EntryListItem(
+          key: ValueKey('mix_${series.id}'),
+          series: series,
+          heroTagPrefix: 'mix-results',
+          onCoverDetails: () => onSeriesTap(series),
+        ),
       );
     }, childCount: results.length);
 

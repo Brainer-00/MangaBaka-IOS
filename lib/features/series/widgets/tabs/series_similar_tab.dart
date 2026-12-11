@@ -187,7 +187,8 @@ class SeriesSimilarTab extends StatelessWidget {
             child: InkWell(
               onTap: () {
                 Navigator.of(context).push(
-                  AppTransitions.slideUp(
+                  AppTransitions.hierarchy(
+                    context,
                     SeriesDetailScreen(series: s, heroTagPrefix: heroTagPrefix),
                   ),
                 );
@@ -229,7 +230,8 @@ class SeriesSimilarTab extends StatelessWidget {
               child: InkWell(
                 onTap: () {
                   Navigator.of(context).push(
-                    AppTransitions.slideUp(
+                    AppTransitions.hierarchy(
+                      context,
                       SeriesDetailScreen(
                         series: s,
                         heroTagPrefix: heroTagPrefix,
@@ -266,7 +268,8 @@ class SeriesSimilarTab extends StatelessWidget {
             child: InkWell(
               onTap: () {
                 Navigator.of(context).push(
-                  AppTransitions.slideUp(
+                  AppTransitions.hierarchy(
+                    context,
                     SeriesDetailScreen(series: s, heroTagPrefix: heroTagPrefix),
                   ),
                 );

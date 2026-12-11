@@ -54,6 +54,7 @@ class _CaptureAuth extends ProfileAuthService with WidgetLibraryIdentity {
           scopes: const ['profile', 'profile.write', 'library.read'],
           nickname: anonymous ? null : 'Evening Reader',
           preferredUsername: anonymous ? null : 'eveningreader',
+          avatarUrl: _avatarUrl,
         )
       : null;
   @override
@@ -144,6 +145,7 @@ http.Response _response(Map<String, Object?> data) => http.Response(
 );
 
 const _bannerUrl = 'https://example.org/synthetic-profile-banner.webp';
+const _avatarUrl = 'https://example.org/synthetic-profile-avatar.webp';
 
 Future<void> _cacheBanner(WidgetTester tester) => tester.runAsync(() async {
   final recorder = ui.PictureRecorder();
@@ -185,14 +187,26 @@ Future<void> _cacheBanner(WidgetTester tester) => tester.runAsync(() async {
   final image = await picture.toImage(780, 380);
   picture.dispose();
   final cache = PaintingBinding.instance.imageCache;
-  final key = await const NetworkImage(
-    _bannerUrl,
-  ).obtainKey(ImageConfiguration.empty);
-  cache.evict(key);
-  cache.putIfAbsent(
-    key,
-    () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
-  );
+  for (final (url, widths) in [
+    (_bannerUrl, <int?>[null, 480]),
+    (_avatarUrl, <int?>[240, 480]),
+  ]) {
+    for (final width in widths) {
+      final key = await ResizeImage.resizeIfNeeded(
+        width,
+        null,
+        NetworkImage(url),
+      ).obtainKey(ImageConfiguration.empty);
+      cache.evict(key);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          Future.value(ImageInfo(image: image.clone())),
+        ),
+      );
+    }
+  }
+  image.dispose();
 });
 
 void main() {
@@ -242,7 +256,7 @@ void main() {
     getIt.registerSingleton<PublisherDiscoveryService>(publisherDirectory);
     var failActivityContinuation = false;
     final activityCursors = <String?>[];
-    final activityPublishers = <String?>[];
+    final activityEventTypes = <List<String>?>[];
 
     final api = OwnerProfileService(
       auth,
@@ -287,7 +301,9 @@ void main() {
           case '/v2/my/activity':
             final cursor = request.url.queryParameters['cursor'];
             activityCursors.add(cursor);
-            activityPublishers.add(request.url.queryParameters['publisher_id']);
+            activityEventTypes.add(
+              request.url.queryParametersAll['event_type'],
+            );
             if (cursor == null) {
               return _response({
                 'pagination': {'more': true, 'cursor': 'older'},
@@ -352,6 +368,21 @@ void main() {
     expect(find.text('Evening Reader'), findsOneWidget);
     expect(find.byTooltip('Copy username'), findsOneWidget);
     await captureReviewWidget(tester, 'stage8-01-overview-dark-expanded');
+    final avatar = find.bySemanticsLabel('Profile photo');
+    final banner = find.bySemanticsLabel('Profile banner');
+    expect(tester.getCenter(avatar).dx, lessThan(tester.getCenter(banner).dx));
+    await tester.tap(avatar);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await captureReviewWidget(tester, 'stage9-profile-avatar-viewer');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(banner);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await captureReviewWidget(tester, 'stage9-profile-banner-viewer');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit banner'));
     await tester.pumpAndSettle();
     expect(find.text('Choose photo or file'), findsOneWidget);
@@ -395,26 +426,18 @@ void main() {
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(activityCursors.skip(6).take(2), [null, 'older']);
-    await tester.tap(find.widgetWithText(InputChip, 'Series'));
+    expect(find.widgetWithText(InputChip, 'Series'), findsNothing);
+    expect(find.widgetWithText(InputChip, 'Publisher'), findsNothing);
+    await tester.dragFrom(const Offset(175, 410), const Offset(0, 580));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Paper');
-    await tester.pump(const Duration(milliseconds: 360));
+    final activityFilter = find.byTooltip('Update type').hitTestable();
+    await tester.tap(activityFilter);
     await tester.pumpAndSettle();
-    expect(find.text('Paper Moons'), findsWidgets);
-    await captureReviewWidget(tester, 'stage8-series-filter-picker');
-    await tester.tap(find.widgetWithText(ListTile, 'Paper Moons').last);
+    expect(find.text('Added & removed'), findsOneWidget);
+    await captureReviewWidget(tester, 'stage9-activity-event-types');
+    await tester.tap(find.text('Added & removed'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(InputChip, 'Paper Moons'), findsOneWidget);
-    await tester.tap(find.widgetWithText(InputChip, 'Publisher'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Paper');
-    await tester.pump(const Duration(milliseconds: 360));
-    await tester.pumpAndSettle();
-    await captureReviewWidget(tester, 'stage8-publisher-filter-picker');
-    await tester.tap(find.text('Paper House Press'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(InputChip, 'Paper House Press'), findsOneWidget);
-    expect(activityPublishers.last, '45');
+    expect(activityEventTypes.last, ['entry_added', 'entry_removed']);
     await tester.tap(find.text('Statistics').first);
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(190, 420), const Offset(0, 350));
@@ -449,6 +472,14 @@ void main() {
     tester,
   ) async {
     phone(tester);
+    final auth = _CaptureAuth();
+    final library = _CaptureLibrary();
+    getIt.registerSingleton<ProfileAuthService>(auth);
+    getIt.registerSingleton<LibraryService>(library);
+    addTearDown(() async {
+      await getIt.unregister<LibraryService>();
+      await getIt.unregister<ProfileAuthService>();
+    });
     await tester.pumpWidget(
       app(const LibraryTransferScreen(), EirenYuPalette.light),
     );
@@ -491,9 +522,55 @@ void main() {
     await tester.pumpAndSettle();
     await ready();
     await captureReviewWidget(tester, 'stage8-09-transfer-catalogue-dark');
-    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    for (final (label, id) in [
+      ('MangaBaka', 'mangabaka-restore'),
+      ('MyAnimeList', 'myanimelist'),
+      ('AniList', 'anilist'),
+      ('MangaUpdates', 'mangaupdates'),
+      ('ComicK', 'comick'),
+      ('Universal CSV / JSON', 'universal'),
+      ('Plain-text titles', 'plain-text'),
+      ('Kitsu', 'kitsu'),
+      ('Anime-Planet', 'anime-planet'),
+      ('Mihon and compatible forks', 'mihon'),
+      ('Add MangaBaka tracking to a backup', 'mihon-relink'),
+    ]) {
+      final choice = find.widgetWithText(ListTile, label).first;
+      await tester.scrollUntilVisible(choice, 190);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(navigator.canPop(), isTrue);
+      await captureReviewWidget(tester, 'stage9-transfer-$id-source');
+      if (id == 'anilist') {
+        expect(find.text('Load public library'), findsOneWidget);
+      }
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('IMPORT / EXPORT'), findsOneWidget);
+    }
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     await captureReviewWidget(tester, 'stage8-09-transfer-export-dark');
+    await tester.tap(find.text('Export MyAnimeList XML'));
+    await tester.pumpAndSettle();
+    await captureReviewWidget(tester, 'stage9-transfer-export-options');
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Portable JSON'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export portable JSON'), findsOneWidget);
+    await captureReviewWidget(
+      tester,
+      'stage9-transfer-portable-export-options',
+    );
+    navigator.pop();
+    await tester.pumpAndSettle();
     for (final (label, palette) in [
       ('light', EirenYuPalette.light),
       ('nord', ThemePresets.byId('nord')!.dark!),
@@ -665,6 +742,7 @@ void main() {
     final row =
         ImportRow(
             'Imported Paper Moons',
+            sourceLists: const {'Weekend reads'},
             tracking: ImportTracking.fromFields({
               'rating': 87.5,
               'progress_chapter': 23.5,
@@ -682,7 +760,15 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          body: ListView(children: [ImportReviewDetails(row, 'reading')]),
+          body: ListView(
+            children: [
+              ImportReviewDetails(
+                row,
+                'reading',
+                destinationLists: const ['Private weekend list'],
+              ),
+            ],
+          ),
         ),
         EirenYuPalette.dark,
       ),
@@ -690,8 +776,9 @@ void main() {
     await tester.tap(find.text('Tracking details'));
     await tester.pumpAndSettle();
     expect(find.text('23.5'), findsOneWidget);
-    expect(find.text('Invalid value · omitted'), findsOneWidget);
-    expect(find.text('Unsupported by this import'), findsOneWidget);
+    expect(find.text('Invalid value · omitted'), findsNWidgets(2));
+    expect(find.text('Weekend reads'), findsOneWidget);
+    expect(find.text('Private weekend list'), findsOneWidget);
     await captureReviewWidget(tester, 'stage8-import-review-tracking');
   });
 }

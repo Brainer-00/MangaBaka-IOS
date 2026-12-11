@@ -8,11 +8,13 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
+import 'package:mangabaka_app/features/library/import/anilist_transfer_screen.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
 import 'package:mangabaka_app/features/library/import/mal_export.dart';
 import 'package:mangabaka_app/features/library/import/universal_import_screen.dart';
 import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -21,38 +23,51 @@ import 'package:share_plus/share_plus.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 
-class LibraryTransferScreen extends StatelessWidget {
+class LibraryTransferScreen extends StatefulWidget {
   const LibraryTransferScreen({super.key});
 
   static void open(BuildContext context) => Navigator.of(
     context,
   ).push(AppTransitions.slideRight(const LibraryTransferScreen()));
 
+  @override
+  State<LibraryTransferScreen> createState() => _LibraryTransferScreenState();
+}
+
+class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
+  bool _export = false;
+
   static const _website = 'https://mangabaka.org/my/library/import';
 
-  Future<void> _web(BuildContext context) async {
-    if (await ExternalUrlLauncher.launch(_website)) return;
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_t('profile_link_failed'))));
-    }
-  }
+  void _web(BuildContext context, String title, String explanation) =>
+      Navigator.of(context).push(
+        AppTransitions.hierarchy(
+          context,
+          _WebsiteTransferScreen(title: title, explanation: explanation),
+        ),
+      );
 
   void _native(
     BuildContext context,
     String label,
     ImportFormat format, {
-    bool directAniList = false,
     bool allowExternalIds = true,
+    List<String>? extensions,
+    String? instructions,
+    bool offerTitleFallback = false,
+    String? acquisitionUrl,
   }) {
     Navigator.of(context).push(
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         BulkImportScreen(
           initialFormat: format,
           sourceLabel: _t(label),
-          directAniList: directAniList,
           allowExternalIds: allowExternalIds,
+          allowedExtensions: extensions,
+          sourceInstructions: instructions,
+          offerTitleFallback: offerTitleFallback,
+          acquisitionUrl: acquisitionUrl,
         ),
       ),
     );
@@ -66,12 +81,7 @@ class LibraryTransferScreen extends StatelessWidget {
           spacing: 7,
           children: [
             Text(_t(key), style: Theme.of(context).textTheme.titleMedium),
-            Material(
-              color: context.colors.surface,
-              borderRadius: BorderRadius.circular(12),
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: rows),
-            ),
+            ...rows,
           ],
         ),
       );
@@ -82,16 +92,20 @@ class LibraryTransferScreen extends StatelessWidget {
     IconData icon,
     VoidCallback open, {
     bool external = false,
-  }) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-    leading: _serviceIcon(label, icon),
-    title: Text(_t(label)),
-    subtitle: Text(_t(detail)),
-    trailing: Icon(
-      external ? Icons.open_in_new : Icons.chevron_right,
-      size: 20,
+  }) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: _serviceIcon(label, icon),
+      title: Text(_t(label)),
+      subtitle: Text(_t(detail)),
+      trailing: Icon(
+        external ? Icons.open_in_new : Icons.chevron_right,
+        size: 20,
+      ),
+      onTap: open,
     ),
-    onTap: open,
   );
 
   Widget _serviceIcon(String service, IconData fallback) {
@@ -149,121 +163,194 @@ class LibraryTransferScreen extends StatelessWidget {
       ),
       body: WidgetUtils.responsiveConstraint(
         ListView(
+          key: PageStorageKey(('transfer-catalogue', _export)),
           padding: const EdgeInsets.all(16),
           children: [
-            _section(context, 'transfer_import_from', [
-              _row(
-                'transfer_mangabaka',
-                'transfer_backup_import',
-                Icons.data_object,
-                () => _web(context),
-                external: true,
-              ),
-              _row(
-                'transfer_mal',
-                'transfer_mal_import',
-                Icons.code,
-                () =>
-                    _native(context, 'transfer_mal', ImportFormat.myAnimeList),
-              ),
-              _row(
-                'transfer_anilist',
-                'transfer_anilist_import',
-                Icons.cloud_download_outlined,
-                () => _native(
-                  context,
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(_t('transfer_import_tab')),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text(_t('transfer_export_tab')),
+                ),
+              ],
+              selected: {_export},
+              onSelectionChanged: (values) =>
+                  setState(() => _export = values.single),
+            ),
+            const SizedBox(height: 18),
+            if (!_export) ...[
+              _section(context, 'transfer_import_from', [
+                _row(
+                  'transfer_mangabaka',
+                  'transfer_backup_import',
+                  Icons.data_object,
+                  () => _web(
+                    context,
+                    'transfer_mangabaka',
+                    'transfer_backup_restore_explanation',
+                  ),
+                  external: true,
+                ),
+                _row(
+                  'transfer_mal',
+                  'transfer_mal_import',
+                  Icons.code,
+                  () => _native(
+                    context,
+                    'transfer_mal',
+                    ImportFormat.myAnimeList,
+                    extensions: const ['xml', 'gz'],
+                    instructions: 'transfer_mal_guide',
+                    acquisitionUrl:
+                        'https://myanimelist.net/panel.php?go=export',
+                  ),
+                ),
+                _row(
                   'transfer_anilist',
-                  ImportFormat.json,
-                  directAniList: true,
+                  'transfer_anilist_import',
+                  Icons.cloud_download_outlined,
+                  () => Navigator.of(context).push(
+                    AppTransitions.hierarchy(
+                      context,
+                      const AniListTransferScreen(),
+                    ),
+                  ),
                 ),
-              ),
-              _row(
-                'transfer_mangaupdates',
-                'transfer_mu_import',
-                Icons.list_alt_outlined,
-                () => _native(
-                  context,
+                _row(
                   'transfer_mangaupdates',
-                  ImportFormat.mangaUpdates,
+                  'transfer_mu_import',
+                  Icons.list_alt_outlined,
+                  () => _native(
+                    context,
+                    'transfer_mangaupdates',
+                    ImportFormat.mangaUpdates,
+                    extensions: const ['json', 'gz'],
+                    instructions: 'transfer_mu_guide',
+                  ),
                 ),
-              ),
-              _row(
-                'transfer_comick',
-                'transfer_csv_import',
-                Icons.table_chart_outlined,
-                () => _native(context, 'transfer_comick', ImportFormat.csv),
-              ),
-              _row(
-                'transfer_universal',
-                'transfer_universal_import',
-                Icons.tune,
-                () => Navigator.of(context).push(
-                  AppTransitions.slideRight(const UniversalImportScreen()),
+                _row(
+                  'transfer_comick',
+                  'transfer_csv_import',
+                  Icons.table_chart_outlined,
+                  () => _native(
+                    context,
+                    'transfer_comick',
+                    ImportFormat.csv,
+                    extensions: const ['csv', 'gz'],
+                    instructions: 'transfer_comick_guide',
+                    offerTitleFallback: true,
+                    acquisitionUrl: 'https://comick.dev/export',
+                  ),
                 ),
-              ),
-              _row(
-                'transfer_titles',
-                'transfer_text_import',
-                Icons.notes,
-                () => _native(context, 'transfer_titles', ImportFormat.plain),
-              ),
-            ]),
-            _section(context, 'transfer_through_mal', [
-              _row(
-                'transfer_kitsu',
-                'transfer_malscraper',
-                Icons.code,
-                () => _native(
-                  context,
+                _row(
+                  'transfer_universal',
+                  'transfer_universal_import',
+                  Icons.tune,
+                  () => Navigator.of(context).push(
+                    AppTransitions.slideRight(const UniversalImportScreen()),
+                  ),
+                ),
+                _row(
+                  'transfer_titles',
+                  'transfer_text_import',
+                  Icons.notes,
+                  () => _native(context, 'transfer_titles', ImportFormat.plain),
+                ),
+              ]),
+              _section(context, 'transfer_through_mal', [
+                _row(
                   'transfer_kitsu',
-                  ImportFormat.myAnimeList,
-                  allowExternalIds: false,
+                  'transfer_malscraper',
+                  Icons.code,
+                  () => _native(
+                    context,
+                    'transfer_kitsu',
+                    ImportFormat.myAnimeList,
+                    allowExternalIds: false,
+                    extensions: const ['xml', 'gz'],
+                    instructions: 'transfer_kitsu_guide',
+                    acquisitionUrl: _website,
+                  ),
                 ),
-              ),
-              _row(
-                'transfer_anime_planet',
-                'transfer_malscraper',
-                Icons.code,
-                () => _native(
-                  context,
+                _row(
                   'transfer_anime_planet',
-                  ImportFormat.myAnimeList,
-                  allowExternalIds: false,
+                  'transfer_malscraper',
+                  Icons.code,
+                  () => _native(
+                    context,
+                    'transfer_anime_planet',
+                    ImportFormat.myAnimeList,
+                    allowExternalIds: false,
+                    extensions: const ['xml', 'gz'],
+                    instructions: 'transfer_anime_planet_guide',
+                    acquisitionUrl: _website,
+                  ),
                 ),
-              ),
-            ]),
-            _section(context, 'transfer_export_to', [
-              _row(
-                'transfer_mangabaka',
-                'transfer_backup_export',
-                Icons.data_object,
-                () => _web(context),
-                external: true,
-              ),
-              _row(
-                'transfer_mal',
-                'transfer_mal_export',
-                Icons.code,
-                () => Navigator.of(
-                  context,
-                ).push(AppTransitions.slideRight(const _MalExportScreen())),
-              ),
-            ]),
-            _section(context, 'transfer_reading_apps', [
-              _row(
-                'transfer_mihon',
-                'transfer_mihon_titles',
-                Icons.auto_stories_outlined,
-                () => _native(context, 'transfer_mihon', ImportFormat.plain),
-              ),
-              _row(
-                'transfer_mihon_tracker',
-                'transfer_tracker_website',
-                Icons.sync_alt,
-                () => _web(context),
-                external: true,
-              ),
-            ]),
+              ]),
+            ] else
+              _section(context, 'transfer_export_to', [
+                _row(
+                  'transfer_mangabaka',
+                  'transfer_backup_export',
+                  Icons.data_object,
+                  () => _web(
+                    context,
+                    'transfer_mangabaka',
+                    'transfer_backup_export_explanation',
+                  ),
+                  external: true,
+                ),
+                _row(
+                  'transfer_mal',
+                  'transfer_mal_export',
+                  Icons.code,
+                  () => Navigator.of(
+                    context,
+                  ).push(AppTransitions.slideRight(const _MalExportScreen())),
+                ),
+                _row(
+                  'transfer_portable_json',
+                  'transfer_portable_export_title',
+                  Icons.data_object,
+                  () => Navigator.of(context).push(
+                    AppTransitions.hierarchy(
+                      context,
+                      const _MalExportScreen(portable: true),
+                    ),
+                  ),
+                ),
+              ]),
+            if (!_export)
+              _section(context, 'transfer_reading_apps', [
+                _row(
+                  'transfer_mihon',
+                  'transfer_mihon_titles',
+                  Icons.auto_stories_outlined,
+                  () => _native(
+                    context,
+                    'transfer_mihon',
+                    ImportFormat.plain,
+                    extensions: const ['tachibk', 'proto', 'gz'],
+                    instructions: 'transfer_mihon_titles',
+                  ),
+                ),
+                _row(
+                  'transfer_mihon_tracker',
+                  'transfer_tracker_website',
+                  Icons.sync_alt,
+                  () => _web(
+                    context,
+                    'transfer_mihon_tracker',
+                    'transfer_relink_explanation',
+                  ),
+                  external: true,
+                ),
+              ]),
           ],
         ),
       ),
@@ -271,8 +358,49 @@ class LibraryTransferScreen extends StatelessWidget {
   );
 }
 
+class _WebsiteTransferScreen extends StatelessWidget {
+  const _WebsiteTransferScreen({
+    required this.title,
+    required this.explanation,
+  });
+
+  final String title;
+  final String explanation;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(_t(title))),
+    body: WidgetUtils.responsiveConstraint(
+      ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Text(_t(explanation), style: Theme.of(context).textTheme.bodyLarge),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            icon: const Icon(Icons.open_in_new),
+            label: Text(_t('transfer_open_website')),
+            onPressed: () async {
+              if (await ExternalUrlLauncher.launch(
+                    _LibraryTransferScreenState._website,
+                  ) ||
+                  !context.mounted) {
+                return;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(_t('profile_link_failed'))),
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _MalExportScreen extends StatefulWidget {
-  const _MalExportScreen();
+  const _MalExportScreen({this.portable = false});
+
+  final bool portable;
 
   @override
   State<_MalExportScreen> createState() => _MalExportScreenState();
@@ -285,6 +413,10 @@ class _MalExportScreenState extends State<_MalExportScreen> {
   bool _busy = false;
   bool _failed = false;
   MalExport? _export;
+  bool get _portable => widget.portable;
+  final _states = <String>{};
+  ({int id, String name})? _list;
+  ShareResultStatus? _delivery;
 
   @override
   void initState() {
@@ -309,6 +441,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     if (identity == _identity) return;
     _identity = identity;
     _private = false;
+    _states.clear();
+    _list = null;
     _invalidate();
   }
 
@@ -316,6 +450,7 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     setState(() {
       _revision++;
       _export = null;
+      _delivery = null;
       _busy = false;
     });
   }
@@ -326,12 +461,16 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     if (lease == null || !origin.current || _busy) return;
     final revision = ++_revision;
     final includePrivate = _private;
+    final portable = _portable;
+    final states = Set<String>.of(_states);
+    final list = _list?.id;
     bool current() =>
         origin.current &&
         _revision == revision &&
         identical(_library.currentLease, lease);
     setState(() {
       _export = null;
+      _delivery = null;
       _busy = true;
       _failed = false;
     });
@@ -352,12 +491,26 @@ class _MalExportScreenState extends State<_MalExportScreen> {
         if (!current()) throw StateError('Export origin changed');
         final rows = await _library.owned.listEntries(lease.owner);
         if (!current()) throw StateError('Export origin changed');
-        return rows.map(DbToApiMapper.ownedEntryFromDb).toList(growable: false);
+        return rows
+            .map(DbToApiMapper.ownedEntryFromDb)
+            .where((entry) {
+              if (states.isNotEmpty && !states.contains(entry.state)) {
+                return false;
+              }
+              if (list == null) return true;
+              final memberships = entry.listIds;
+              if (memberships == null) {
+                throw StateError('Incomplete list membership');
+              }
+              return memberships.contains(list);
+            })
+            .toList(growable: false);
       });
       if (!current()) return;
       final data = await compute(_encode, (
         entries: entries,
         includePrivate: includePrivate,
+        portable: portable,
       ));
       if (current()) setState(() => _export = data);
     } catch (_) {
@@ -379,33 +532,25 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     setState(() {
       _busy = true;
       _failed = false;
+      _delivery = null;
     });
     try {
-      const name = 'EirenYu-MyAnimeList.xml';
-      if (share) {
-        final box = context.findRenderObject() as RenderBox?;
-        final origin = box == null
-            ? null
-            : box.localToGlobal(Offset.zero) & box.size;
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [
-              XFile.fromData(
-                data.bytes,
-                mimeType: 'application/xml',
-                name: name,
-              ),
-            ],
-            fileNameOverrides: const [name],
-            sharePositionOrigin: origin,
-          ),
-        );
-      } else {
-        await FilePicker.saveFile(
-          fileName: name,
-          bytes: data.bytes,
-          mimeType: 'application/xml',
-        );
+      final name = _portable
+          ? 'EirenYu-Library.json'
+          : 'EirenYu-MyAnimeList.xml';
+      final mime = _portable ? 'application/json' : 'application/xml';
+      final delivery = share
+          ? await _share(data, name, mime)
+          : (await FilePicker.saveFile(
+                      fileName: name,
+                      bytes: data.bytes,
+                      mimeType: mime,
+                    ) ==
+                    null
+                ? ShareResultStatus.dismissed
+                : ShareResultStatus.success);
+      if (origin.current && revision == _revision) {
+        setState(() => _delivery = delivery);
       }
     } catch (_) {
       if (origin.current && revision == _revision) {
@@ -418,20 +563,122 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     }
   }
 
+  Future<ShareResultStatus> _share(
+    MalExport data,
+    String name,
+    String mime,
+  ) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(data.bytes, mimeType: mime, name: name)],
+        fileNameOverrides: [name],
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
+    return result.status;
+  }
+
+  Future<void> _chooseScope() async {
+    final origin = TransferOrigin(_auth, context);
+    final lease = origin.identity.lease;
+    if (lease == null || !origin.current || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final lists = await _library.importTargetLists(lease);
+      if (!mounted || !origin.current) return;
+      final selected = await showDialog<({int id, String name})>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: Text(_t('transfer_export_list')),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, (id: 0, name: '')),
+              child: Text(_t('transfer_export_all_lists')),
+            ),
+            for (final collection in lists)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, (
+                  id: collection.id,
+                  name: collection.name,
+                )),
+                child: Text(collection.name),
+              ),
+          ],
+        ),
+      );
+      if (origin.current && selected != null) {
+        _list = selected.id == 0 ? null : selected;
+        _invalidate();
+      }
+    } catch (_) {
+      if (origin.current) setState(() => _failed = true);
+    } finally {
+      if (origin.authorized) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = _export;
     return Scaffold(
-      appBar: AppBar(title: Text(_t('transfer_mal_export'))),
+      appBar: AppBar(
+        title: Text(
+          _t(
+            _portable
+                ? 'transfer_portable_export_title'
+                : 'transfer_mal_export',
+          ),
+        ),
+      ),
       body: WidgetUtils.responsiveConstraint(
         ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(_t('transfer_export_scope')),
+            if (!_portable) ...[
+              Text(_t('transfer_export_scope')),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              _t(_portable ? 'transfer_json_fields' : 'transfer_xml_fields'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_t('transfer_export_list')),
+              subtitle: Text(_list?.name ?? _t('transfer_export_all_lists')),
+              onTap: _busy || !_auth.canReadLibrary ? null : _chooseScope,
+            ),
+            Text(_t('transfer_export_states')),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final status in LibraryEntryDraft.states)
+                  FilterChip(
+                    label: Text(_t(status)),
+                    selected: _states.contains(status),
+                    onSelected: _busy
+                        ? null
+                        : (selected) {
+                            selected
+                                ? _states.add(status)
+                                : _states.remove(status);
+                            _invalidate();
+                          },
+                  ),
+              ],
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(_t('transfer_include_private')),
-              subtitle: Text(_t('transfer_private_detail')),
+              subtitle: Text(
+                _t(
+                  _portable
+                      ? 'transfer_private_json'
+                      : 'transfer_private_detail',
+                ),
+              ),
               value: _private,
               onChanged: _busy
                   ? null
@@ -439,6 +686,7 @@ class _MalExportScreenState extends State<_MalExportScreen> {
                       _private = value;
                       _revision++;
                       _export = null;
+                      _delivery = null;
                     }),
             ),
             FilledButton.icon(
@@ -447,6 +695,15 @@ class _MalExportScreenState extends State<_MalExportScreen> {
               label: Text(_t('transfer_prepare')),
             ),
             if (_failed) Text(_t('transfer_export_unavailable')),
+            if (_delivery case final delivery?)
+              Text(
+                _t(switch (delivery) {
+                  ShareResultStatus.success => 'transfer_export_complete',
+                  ShareResultStatus.dismissed => 'transfer_export_canceled',
+                  ShareResultStatus.unavailable =>
+                    'transfer_export_unconfirmed',
+                }),
+              ),
             if (result != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -455,6 +712,19 @@ class _MalExportScreenState extends State<_MalExportScreen> {
                     .replaceAll('{excluded}', '${result.excluded}')
                     .replaceAll('{fields}', '${result.omittedFields}'),
               ),
+              if (result.fieldLoss.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(_t('transfer_export_field_loss')),
+                  children: [
+                    for (final field in result.fieldLoss.entries)
+                      ListTile(
+                        dense: true,
+                        title: Text(_t(field.key)),
+                        trailing: Text('${field.value}'),
+                      ),
+                  ],
+                ),
               Wrap(
                 spacing: 8,
                 children: [
@@ -482,5 +752,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
   }
 }
 
-MalExport _encode(({List<LibraryEntry> entries, bool includePrivate}) input) =>
-    encodeMyAnimeList(input.entries, includePrivate: input.includePrivate);
+MalExport _encode(
+  ({List<LibraryEntry> entries, bool includePrivate, bool portable}) input,
+) => input.portable
+    ? encodePortableLibrary(input.entries, includePrivate: input.includePrivate)
+    : encodeMyAnimeList(input.entries, includePrivate: input.includePrivate);

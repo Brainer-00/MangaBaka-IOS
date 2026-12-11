@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:http/http.dart' as http;
 
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
 
 /// Coarse view of whether the MangaBaka backend is currently usable.
 enum BackendHealthStatus {
@@ -34,14 +37,25 @@ class BackendHealthService {
     http.Client? client,
     Duration? probeInterval,
     int? failureThreshold,
+    bool observeLifecycle = false,
+    RateLimitCoordinator? rateLimits,
   }) : _client = client ?? http.Client(),
        _probeInterval = probeInterval ?? const Duration(seconds: 15),
-       _failureThreshold = failureThreshold ?? 3;
+       _failureThreshold = failureThreshold ?? 3,
+       rateLimits = rateLimits ?? RateLimitCoordinator.shared {
+    if (observeLifecycle) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null) updateLifecycle(state);
+      _lifecycle = AppLifecycleListener(onStateChange: updateLifecycle);
+    }
+  }
 
   static final _logger = LoggingService.logger;
 
   final http.Client _client;
   final Duration _probeInterval;
+  final RateLimitCoordinator rateLimits;
+  AppLifecycleListener? _lifecycle;
 
   /// Consecutive server-side failures needed before the backend is called down.
   final int _failureThreshold;
@@ -54,13 +68,38 @@ class BackendHealthService {
   int _probeAttempt = 0;
   bool _probing = false;
   bool _disposed = false;
+  bool _foreground = true;
+  bool _hasResumed = false;
+  int _probeGeneration = 0;
 
   bool get isDown => status.value == BackendHealthStatus.down;
+  int get foregroundGeneration => _probeGeneration;
+  bool get acceptsForegroundReads => _foreground || !_hasResumed;
+
+  void updateLifecycle(AppLifecycleState state) {
+    if (_disposed) return;
+    if (state == AppLifecycleState.resumed) {
+      _hasResumed = true;
+      if (_foreground) return;
+      _foreground = true;
+      if (isDown) {
+        _startProbe();
+        unawaited(_probeOnce());
+      }
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _probeGeneration++;
+      _stopProbe();
+    }
+  }
 
   /// Report that a backend request completed normally (any 2xx/3xx, or a
   /// deliberate 4xx like "not found"). Clears the failure streak and, if the
   /// backend was considered down, brings it back up.
   void reportSuccess() {
+    if (_disposed || !_foreground) return;
     _consecutiveFailures = 0;
     _probeAttempt = 0;
     _stopProbe();
@@ -89,6 +128,7 @@ class BackendHealthService {
     Object? error,
     bool immediate = false,
   }) {
+    if (_disposed || !_foreground) return;
     if (statusCode == 429) {
       _logger.fine(
         'Backend health: rate-limited (HTTP 429) on $context — '
@@ -125,7 +165,7 @@ class BackendHealthService {
   }
 
   void _startProbe() {
-    if (_disposed) return;
+    if (_disposed || !_foreground) return;
     _probeTimer ??= Timer.periodic(_probeInterval, (_) => _probeOnce());
   }
 
@@ -135,8 +175,11 @@ class BackendHealthService {
   }
 
   Future<void> _probeOnce() async {
-    if (_probing) return;
+    if (_disposed || !_foreground || _probing || rateLimits.isCoolingDown) {
+      return;
+    }
     _probing = true;
+    final generation = _probeGeneration;
     _probeAttempt++;
     try {
       // Any HTTP response below 500 means the origin behind Cloudflare is
@@ -149,6 +192,13 @@ class BackendHealthService {
           )
           .timeout(const Duration(seconds: 8));
 
+      if (_disposed || generation != _probeGeneration) return;
+      if (response.statusCode == 429) {
+        rateLimits.updateFromRetryAfter(
+          RateLimitCoordinator.retryAfterHeader(response.headers),
+        );
+        return;
+      }
       if (response.statusCode < 500) {
         _logger.info(
           'Backend health: DOWN → OK — recovery probe #$_probeAttempt '
@@ -168,12 +218,19 @@ class BackendHealthService {
       );
     } finally {
       _probing = false;
+      if (!_disposed &&
+          _foreground &&
+          isDown &&
+          generation != _probeGeneration) {
+        unawaited(_probeOnce());
+      }
     }
   }
 
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _lifecycle?.dispose();
     _stopProbe();
     _client.close();
     status.dispose();

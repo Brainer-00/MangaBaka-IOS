@@ -236,6 +236,87 @@ void main() {
     },
   );
 
+  for (final fixture in ['multiple', 'privacy changed', 'already owned']) {
+    test('list mapping at write time: $fixture', () async {
+      var reads = 0;
+      mock((request) {
+        if (request.url.path.endsWith('/lists')) {
+          return http.Response(
+            jsonEncode({
+              'status': 200,
+              'pagination': {'count': 2, 'next': null},
+              'data': [
+                {
+                  'id': 11,
+                  'name': 'General',
+                  'is_private': false,
+                  'series_count': 0,
+                  'created_at': null,
+                },
+                {
+                  'id': 42,
+                  'name': 'Imported',
+                  'is_private': fixture != 'privacy changed',
+                  'series_count': 0,
+                  'created_at': null,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET') {
+          reads++;
+          return _ok([
+            if (reads > 1 || fixture == 'already owned')
+              _row(1, tracked: fixture == 'already owned'),
+          ]);
+        }
+        expect(fixture, 'multiple');
+        expect(request.url.queryParameters, {'insert_only': 'true'});
+        expect(jsonDecode(request.body), [
+          {
+            'series_id': 1,
+            'state': 'reading',
+            'lists': [11, 42],
+          },
+        ]);
+        return _ok([
+          {'series_id': 1, 'action': 'created'},
+        ]);
+      });
+      final result = await service.importLibraryBatch(
+        lease,
+        [
+          (
+            series: _series(1),
+            draft: LibraryEntryDraft(
+              lease: lease,
+              seriesId: '1',
+              state: const EntryField.set('reading'),
+              lists: const EntryField.set([11, 42]),
+            ),
+          ),
+        ],
+        canSubmit: () => true,
+        privateListIds: {42},
+      );
+      switch (fixture) {
+        case 'multiple':
+          expect(result.created, 1);
+          expect(result.unconfirmedMemberships, 1);
+          expect(requests.map((r) => r.method), ['GET', 'GET', 'POST', 'GET']);
+        case 'privacy changed':
+          expect(result.outcome, LibraryBulkInsertOutcome.rejected);
+          expect(requests.map((r) => r.method), ['GET', 'GET']);
+        case 'already owned':
+          expect(result.skipped, 1);
+          expect(result.members?[1]?.listIds, [42]);
+          expect(requests.map((r) => r.method), ['GET']);
+      }
+    });
+  }
+
   for (final failure in ['updated', 'duplicate', 'transport']) {
     test(
       '$failure is uncertain, reads back exactly once, and never repeats POST',

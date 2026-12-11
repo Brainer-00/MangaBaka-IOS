@@ -130,9 +130,13 @@ class BrowseScreenState extends State<BrowseScreen> {
     }
   }
 
-  void _openSeries(Series series) => Navigator.of(
-    context,
-  ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
+  void _openSeries(Series series, {String? heroPrefix}) =>
+      Navigator.of(context).push(
+        AppTransitions.hierarchy(
+          context,
+          SeriesDetailScreen(series: series, heroTagPrefix: heroPrefix),
+        ),
+      );
 
   void _openFilters() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -302,7 +306,8 @@ class BrowseScreenState extends State<BrowseScreen> {
         scrollController: scroll,
         isLoading: false,
         shouldShowRanking: false,
-        onSeriesTap: _openSeries,
+        onSeriesTap: (series) =>
+            _openSeries(series, heroPrefix: 'browse_catalogue'),
         heroTagPrefix: 'browse_catalogue',
         extraBottomPadding: FloatingSearchAction.clearance,
       );

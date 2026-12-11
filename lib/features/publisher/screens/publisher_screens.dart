@@ -113,21 +113,14 @@ class PublisherHomeRail extends StatelessWidget {
                 ],
               ),
             ),
-          if (items.isEmpty && loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppConstants.horizontalPadding,
-              ),
-              child: LinearProgressIndicator(),
-            )
-          else if (items.isEmpty && !failed)
+          if (items.isEmpty && !loading && !failed)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppConstants.horizontalPadding,
               ),
               child: Text(_t('no_results')),
             ),
-          if (items.isNotEmpty)
+          if (items.isNotEmpty || loading)
             SizedBox(
               height: height,
               child: ListView.separated(
@@ -135,19 +128,57 @@ class PublisherHomeRail extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppConstants.horizontalPadding,
                 ),
-                itemCount: items.length,
+                itemCount: items.isEmpty ? 4 : items.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) => SizedBox(
                   width: 150,
-                  child: _PublisherTile(
-                    items[index],
-                    service: service,
-                    vertical: true,
-                  ),
+                  child: items.isEmpty
+                      ? const _PublisherTileSkeleton()
+                      : _PublisherTile(
+                          items[index],
+                          service: service,
+                          vertical: true,
+                        ),
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _PublisherTileSkeleton extends StatelessWidget {
+  const _PublisherTileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    Widget block(double width, double height, double radius) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+    return ExcludeSemantics(
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(_PublisherTile._padding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              block(double.infinity, _PublisherTile._logoHeight, 9),
+              const SizedBox(height: _PublisherTile._logoGap),
+              block(86, 9, 4),
+              const SizedBox(height: 7),
+              block(54, 7, 4),
+            ],
+          ),
+        ),
       ),
     );
   }

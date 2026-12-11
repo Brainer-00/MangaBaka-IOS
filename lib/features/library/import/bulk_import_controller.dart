@@ -11,6 +11,7 @@ import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/network/api_client.dart';
 import 'package:mangabaka_app/core/network/api_envelope.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:mangabaka_app/features/library/import/import_correction_memory.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 
 /// Resolves a pasted title to canonical series via `/v2/series/match`.
@@ -43,6 +44,7 @@ class SeriesMatchService {
   Future<List<Series>> resolve(
     ImportEntry entry, {
     bool allowExternalIds = true,
+    bool allowTitleFallback = true,
   }) async {
     final reference = entry.reference;
     if (allowExternalIds && reference != null) {
@@ -72,7 +74,7 @@ class SeriesMatchService {
         if (error.statusCode != 404) rethrow;
       }
     }
-    return match(entry.title);
+    return allowTitleFallback ? match(entry.title) : const [];
   }
 
   void dispose() => _api.close();
@@ -97,13 +99,22 @@ enum ImportRowStatus {
 
   /// The lookup itself failed.
   failed,
+
+  /// The user explicitly left the source row out of the import.
+  skipped,
+
+  /// Another selected row already targets this canonical series.
+  duplicate,
 }
+
+enum ImportMatchOrigin { automatic, corrected, remembered }
 
 /// One line of the pasted list and what it resolved to.
 class ImportRow {
   final String query;
   final ImportTracking? tracking;
   final ImportReference? reference;
+  final Set<String> sourceLists;
 
   /// The state this row's source asked for (a MyAnimeList "On-Hold", a CSV
   /// status column), or null to use the state chosen for the whole import.
@@ -113,9 +124,17 @@ class ImportRow {
   int chosen = 0;
   bool selected = false;
   bool matchReviewed = true;
+  ImportMatchOrigin matchOrigin = ImportMatchOrigin.automatic;
+  bool hasSavedCorrection = false;
   int _selectionRevision = 0;
 
-  ImportRow(this.query, {this.sourceState, this.tracking, this.reference});
+  ImportRow(
+    this.query, {
+    this.sourceState,
+    this.tracking,
+    this.reference,
+    this.sourceLists = const {},
+  });
 
   Series? get match =>
       candidates.elementAtOrNull(chosen < 0 ? candidates.length : chosen);
@@ -177,6 +196,9 @@ class BulkImportController extends ChangeNotifier {
     this.submitRows,
     this.rejectOversized = false,
     this.isCurrent,
+    this.canCorrect,
+    this.resolveCandidate,
+    this.correctionMemory,
     Set<String>? ratings,
   }) : _match = match,
        _isInLibrary = isInLibrary,
@@ -194,6 +216,9 @@ class BulkImportController extends ChangeNotifier {
   int _revision = 0;
   Set<String>? _ratings;
   final bool Function()? isCurrent;
+  final bool Function()? canCorrect;
+  final Future<Series> Function(String seriesId)? resolveCandidate;
+  final ImportCorrectionMemory? correctionMemory;
 
   bool _current(int revision) =>
       !_disposed && revision == _revision && (isCurrent?.call() ?? true);
@@ -225,6 +250,7 @@ class BulkImportController extends ChangeNotifier {
         (candidate) => candidate.id == chosenId,
       );
       row.chosen = chosen;
+      if (row.status == ImportRowStatus.skipped) continue;
       if (chosenId != null && chosen < 0 ||
           before > 0 && row.candidates.isEmpty) {
         row.status = ImportRowStatus.excluded;
@@ -265,6 +291,8 @@ class BulkImportController extends ChangeNotifier {
   String get state => _state;
   bool get isMatching => _matching;
   bool get isAdding => _adding;
+  bool get isCheckingMatch =>
+      !_matching && _rows.any((row) => row.status == ImportRowStatus.pending);
   bool get hasRows => _rows.isNotEmpty;
 
   /// Progress through matching, 0..1.
@@ -297,13 +325,21 @@ class BulkImportController extends ChangeNotifier {
     bool useStates = true,
     String? fileName,
   }) async {
-    final entries = ImportParser.parse(
-      text,
-      format: format,
+    return startEntries(
+      ImportParser.parse(
+        text,
+        format: format,
+        fileName: fileName,
+        rejectOversized: rejectOversized,
+      ),
       useStates: useStates,
-      fileName: fileName,
-      rejectOversized: rejectOversized,
     );
+  }
+
+  Future<void> startEntries(
+    List<ImportEntry> entries, {
+    required bool useStates,
+  }) async {
     if (_disposed || _adding || !(isCurrent?.call() ?? true)) return;
     final revision = ++_revision;
     report = null;
@@ -311,9 +347,10 @@ class BulkImportController extends ChangeNotifier {
       for (final e in entries)
         ImportRow(
           e.title,
-          sourceState: e.state,
+          sourceState: useStates ? e.state : null,
           tracking: e.tracking,
           reference: e.reference,
+          sourceLists: e.sourceLists,
         ),
     ];
     _matchedCount = 0;
@@ -326,12 +363,13 @@ class BulkImportController extends ChangeNotifier {
 
   Future<void> _runMatches(List<ImportRow> rows, int revision) async {
     var next = 0;
+    var corrections = <String, String>{};
     Future<void> worker() async {
       while (_current(revision)) {
         final i = next++;
         if (i >= rows.length) return;
         final row = rows[i];
-        if (row.candidates.isEmpty) await _resolve(row, revision);
+        if (row.candidates.isEmpty) await _resolve(row, revision, corrections);
         if (!_current(revision)) return;
         _matchedCount++;
         _notify();
@@ -339,6 +377,15 @@ class BulkImportController extends ChangeNotifier {
     }
 
     try {
+      if (correctionMemory != null) {
+        try {
+          corrections = await correctionMemory!.load();
+        } catch (error) {
+          _logger.warning(
+            'Could not load import corrections (${error.runtimeType})',
+          );
+        }
+      }
       await Future.wait([
         for (var i = 0; i < min(_concurrency, rows.length); i++) worker(),
       ]);
@@ -370,8 +417,41 @@ class BulkImportController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _resolve(ImportRow row, int revision) async {
+  Future<void> _resolve(
+    ImportRow row,
+    int revision,
+    Map<String, String> corrections,
+  ) async {
     try {
+      final reference = row.reference;
+      if (reference != null && resolveCandidate != null) {
+        final saved = ImportCorrectionMemory.lookup(
+          corrections,
+          reference,
+          row.query,
+        );
+        row.hasSavedCorrection = saved.exists;
+        final savedId = saved.seriesId;
+        if (savedId != null && (int.tryParse(savedId) ?? 0) > 0) {
+          try {
+            final verified = await resolveCandidate!(savedId);
+            if (!_current(revision)) return;
+            if (verified.id == savedId &&
+                verified.state == 'active' &&
+                eligible(verified)) {
+              row.candidates = [verified];
+              row.chosen = 0;
+              row.matchOrigin = ImportMatchOrigin.remembered;
+              return;
+            }
+          } catch (error) {
+            if (!_current(revision)) return;
+            _logger.fine(
+              'Import correction requires review (${error.runtimeType})',
+            );
+          }
+        }
+      }
       final found = matchEntry == null
           ? await _match(row.query)
           : await matchEntry!(
@@ -383,7 +463,9 @@ class BulkImportController extends ChangeNotifier {
               ),
             );
       if (!_current(revision)) return;
-      final allowed = found.where(eligible).toList(growable: false);
+      final allowed = {
+        for (final item in found.where(eligible)) item.id: item,
+      }.values.toList(growable: false);
       if (allowed.isEmpty) {
         row.status = found.isEmpty
             ? ImportRowStatus.notFound
@@ -392,7 +474,10 @@ class BulkImportController extends ChangeNotifier {
       }
       row.candidates = allowed;
       row.chosen = 0;
-      row.matchReviewed = submitRows == null || allowed.length == 1;
+      row.matchReviewed =
+          !row.hasSavedCorrection &&
+          (submitRows == null ||
+              found.map((item) => item.id).toSet().length == 1);
     } catch (e) {
       if (!_current(revision)) return;
       _logger.warning('Import match failed (${e.runtimeType})');
@@ -403,8 +488,22 @@ class BulkImportController extends ChangeNotifier {
   Future<void> _classifyMatchedRows(List<ImportRow> rows, int revision) async {
     final matchedRows = rows.where((row) => row.match != null).toList();
     if (matchedRows.isEmpty) return;
+    final targetCounts = <String, int>{};
+    for (final row in matchedRows) {
+      final id = row.match!.id;
+      if (row.matchReviewed) {
+        targetCounts.update(id, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
 
     void apply(ImportRow row, bool? inLibrary) {
+      if (inLibrary == false &&
+          row.matchOrigin == ImportMatchOrigin.remembered &&
+          (targetCounts[row.match!.id] ?? 0) > 1) {
+        row.status = ImportRowStatus.duplicate;
+        row.selected = false;
+        return;
+      }
       row.status = switch (inLibrary) {
         true => ImportRowStatus.inLibrary,
         false => ImportRowStatus.matched,
@@ -467,6 +566,51 @@ class BulkImportController extends ChangeNotifier {
     _notify();
   }
 
+  bool canEdit(ImportRow row) =>
+      _current(_revision) &&
+      !_adding &&
+      !_matching &&
+      _rows.contains(row) &&
+      (canCorrect?.call() ?? true);
+
+  bool canRemember(ImportRow row) =>
+      correctionMemory != null && row.reference != null;
+
+  void skip(ImportRow row) {
+    if (!canEdit(row)) return;
+    row._selectionRevision++;
+    row.status = ImportRowStatus.skipped;
+    row.selected = false;
+    _notify();
+  }
+
+  Future<bool> forgetCorrection(ImportRow row) async {
+    if (!canEdit(row) || !canRemember(row)) return false;
+    final selection = row._selectionRevision;
+    bool current() => canEdit(row) && selection == row._selectionRevision;
+    final bool removed;
+    try {
+      removed = await correctionMemory!.update(
+        row.reference!,
+        row.query,
+        null,
+        current: current,
+      );
+    } catch (error) {
+      _logger.warning(
+        'Could not remove import correction (${error.runtimeType})',
+      );
+      return false;
+    }
+    if (!removed || !current()) return false;
+    row.hasSavedCorrection = false;
+    if (row.matchOrigin == ImportMatchOrigin.remembered) {
+      row.matchOrigin = ImportMatchOrigin.corrected;
+    }
+    _notify();
+    return true;
+  }
+
   /// Switches [row] to another candidate the match returned. The new pick may
   /// already be in the library, in which case the row cannot be added.
   Future<void> choose(ImportRow row, int index) async {
@@ -477,36 +621,89 @@ class BulkImportController extends ChangeNotifier {
   }
 
   Future<void> chooseCandidate(ImportRow row, String seriesId) async {
-    final revision = _revision;
-    if (!_current(revision) || _adding || _matching || !_rows.contains(row)) {
-      return;
-    }
     final index = row.candidates.indexWhere(
       (candidate) => candidate.id == seriesId,
     );
-    if (index < 0) return;
-    final candidate = row.candidates[index];
-    if (!eligible(candidate)) return;
+    if (index >= 0) await replaceMatch(row, row.candidates[index]);
+  }
+
+  Future<void> replaceMatch(
+    ImportRow row,
+    Series candidate, {
+    bool remember = false,
+  }) async {
+    if (!canEdit(row) || !eligible(candidate)) return;
+    final revision = _revision;
+    final seriesId = candidate.id;
     final selection = ++row._selectionRevision;
     bool current() =>
         _current(revision) &&
+        (canCorrect?.call() ?? true) &&
         _rows.contains(row) &&
-        selection == row._selectionRevision &&
-        row.match?.id == seriesId &&
-        eligible(candidate);
-    row.chosen = index;
+        selection == row._selectionRevision;
+    void choose(Series series) {
+      row.candidates = [
+        series,
+        ...row.candidates.where((item) => item.id != series.id),
+      ];
+      row.chosen = 0;
+    }
+
+    if (resolveCandidate == null) {
+      choose(candidate);
+    } else {
+      row.chosen = -1;
+    }
     row.status = ImportRowStatus.pending;
     row.matchReviewed = false;
     row.selected = false;
     _notify();
     try {
+      final verified =
+          await (resolveCandidate?.call(seriesId) ?? Future.value(candidate));
+      if (!current()) return;
+      if (verified.id != seriesId ||
+          !eligible(verified) ||
+          (resolveCandidate != null && verified.state != 'active')) {
+        row.status = ImportRowStatus.excluded;
+        _notify();
+        return;
+      }
+      choose(verified);
       final inLibrary = await _isInLibrary(seriesId);
       if (!current()) return;
-      row.status = inLibrary
+      final duplicate =
+          !inLibrary &&
+          _rows.any(
+            (item) =>
+                !identical(item, row) &&
+                item.selected &&
+                item.canSelect &&
+                item.match?.id == seriesId,
+          );
+      row.status = duplicate
+          ? ImportRowStatus.duplicate
+          : inLibrary
           ? ImportRowStatus.inLibrary
           : ImportRowStatus.matched;
       row.matchReviewed = true;
-      row.selected = !inLibrary;
+      row.selected = !inLibrary && !duplicate;
+      row.matchOrigin = ImportMatchOrigin.corrected;
+      if (remember && !duplicate && canRemember(row)) {
+        try {
+          final stored = await correctionMemory!.update(
+            row.reference!,
+            row.query,
+            seriesId,
+            current: current,
+          );
+          if (stored && current()) row.hasSavedCorrection = true;
+        } catch (error) {
+          _logger.warning(
+            'Could not save import correction (${error.runtimeType})',
+          );
+        }
+      }
     } catch (error) {
       if (!current()) return;
       _logger.warning('Import selection lookup failed (${error.runtimeType})');
@@ -520,7 +717,11 @@ class BulkImportController extends ChangeNotifier {
   /// newly created; throws whatever a batch call throws, leaving the rows intact
   /// so the user can retry.
   Future<int> addSelected() async {
-    if (_adding || _matching || !_current(_revision) || report != null) {
+    if (_adding ||
+        _matching ||
+        isCheckingMatch ||
+        !_current(_revision) ||
+        report != null) {
       return 0;
     }
     if (submitRows != null) return _submitReviewedRows();
@@ -549,7 +750,11 @@ class BulkImportController extends ChangeNotifier {
   Future<int> _submitReviewedRows() async {
     var created = 0;
     var skipped = _rows
-        .where((row) => row.status == ImportRowStatus.inLibrary)
+        .where(
+          (row) =>
+              row.status == ImportRowStatus.inLibrary ||
+              row.status == ImportRowStatus.skipped,
+        )
         .length;
     var failed = 0;
     var uncertain = 0;
@@ -559,7 +764,8 @@ class BulkImportController extends ChangeNotifier {
               row.status == ImportRowStatus.notFound ||
               row.status == ImportRowStatus.failed ||
               row.status == ImportRowStatus.excluded ||
-              (row.candidates.length > 1 && !row.matchReviewed),
+              row.status == ImportRowStatus.duplicate ||
+              (row.status == ImportRowStatus.matched && !row.matchReviewed),
         )
         .length;
     final used = <String>{};

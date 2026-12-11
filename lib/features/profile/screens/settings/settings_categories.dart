@@ -27,6 +27,40 @@ import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 class SettingsCategories {
   SettingsCategories._();
 
+  static void accessibility(BuildContext context, LocalizationService l10n) {
+    showOrNavigate(
+      context,
+      title: l10n.translate('accessibility'),
+      listenable: SettingsManager(),
+      buildChildren: (_) => [motionSettings(l10n)],
+    );
+  }
+
+  static Widget motionSettings(LocalizationService l10n) {
+    final settings = SettingsManager();
+    return SettingsGroup(
+      children: [
+        SettingsSwitchItem(
+          icon: Icons.motion_photos_off_outlined,
+          title: l10n.translate('reduce_motion'),
+          subtitle: l10n.translate('reduce_motion_subtitle'),
+          value: settings.reduceMotion,
+          onChanged: settings.setReduceMotion,
+          isFirst: true,
+        ),
+        const SettingsDivider(),
+        SettingsSwitchItem(
+          icon: Icons.vibration_rounded,
+          title: l10n.translate('haptics'),
+          subtitle: l10n.translate('haptics_subtitle'),
+          value: settings.haptics,
+          onChanged: settings.setHaptics,
+          isLast: true,
+        ),
+      ],
+    );
+  }
+
   static void appearance(BuildContext context, LocalizationService l10n) {
     showOrNavigate(
       context,

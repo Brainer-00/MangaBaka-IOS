@@ -106,6 +106,7 @@ class DesktopSeriesRow extends StatefulWidget {
   final AppListStyle style;
   final String displayTitle;
   final String? heroTagPrefix;
+  final Widget Function(Widget)? wrapCover;
   final TitleCardRating? rating;
 
   /// A thin bar drawn under the title, for a series with library progress.
@@ -120,6 +121,7 @@ class DesktopSeriesRow extends StatefulWidget {
     required this.style,
     required this.displayTitle,
     this.heroTagPrefix,
+    this.wrapCover,
     this.rating,
     this.progress,
     this.trailing,
@@ -171,6 +173,7 @@ class _DesktopSeriesRowState extends State<DesktopSeriesRow> {
                 EntryListLayoutHelper.buildCoverImage(
                   series: _series,
                   heroTagPrefix: widget.heroTagPrefix,
+                  wrapCover: widget.wrapCover,
                   width: coverWidth,
                   height: height - 12,
                   borderRadius: BorderRadius.circular(6),

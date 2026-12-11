@@ -1,8 +1,68 @@
 import Flutter
 import UIKit
+import AuthenticationServices
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate,
+  ASWebAuthenticationPresentationContextProviding {
+  private var aniListBrowser: ASWebAuthenticationSession?
+  private var aniListAnchor: UIWindow?
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    return aniListAnchor ?? UIWindow()
+  }
+
+  private func connectAniList(_ args: Any?, result: @escaping FlutterResult) {
+    guard aniListBrowser == nil,
+          let state = args as? String, !state.isEmpty,
+          let anchor = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .filter({ $0.activationState == .foregroundActive })
+            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow })
+    else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+
+    let scheme = "io.github.brainer00.mangabaka-ios"
+    var authorization = URLComponents(string: "https://anilist.co/api/v2/oauth/authorize")!
+    authorization.queryItems = [
+      URLQueryItem(name: "client_id", value: "59718"),
+      URLQueryItem(name: "response_type", value: "token"),
+      URLQueryItem(name: "redirect_uri", value: "\(scheme)://anilistredirect"),
+      URLQueryItem(name: "state", value: state),
+    ]
+    let browser = ASWebAuthenticationSession(url: authorization.url!, callbackURLScheme: scheme) {
+      [weak self] callback, error in
+      DispatchQueue.main.async {
+        self?.aniListBrowser = nil
+        self?.aniListAnchor = nil
+        if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+          result(nil)
+        } else if let callback = callback,
+                  callback.scheme == scheme, callback.host == "anilistredirect",
+                  callback.path.isEmpty, callback.query == nil, callback.user == nil,
+                  callback.password == nil, callback.port == nil {
+          result(callback.absoluteString)
+        } else {
+          result(FlutterError(code: "authorization_failed", message: nil, details: nil))
+        }
+      }
+    }
+    onAniListBrowserStart(browser, anchor: anchor, result: result)
+  }
+
+  private func onAniListBrowserStart(_ browser: ASWebAuthenticationSession, anchor: UIWindow, result: @escaping FlutterResult) {
+    browser.presentationContextProvider = self
+    browser.prefersEphemeralWebBrowserSession = true
+    aniListAnchor = anchor
+    aniListBrowser = browser
+    if !browser.start() {
+      aniListBrowser = nil
+      aniListAnchor = nil
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+    }
+  }
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,6 +72,23 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let aniList = FlutterMethodChannel(
+      name: "eirenyu/anilist_auth",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    aniList.setMethodCallHandler { [weak self] call, result in
+      DispatchQueue.main.async {
+        switch call.method {
+        case "authorize":
+          self?.connectAniList(call.arguments, result: result)
+        case "cancel":
+          self?.aniListBrowser?.cancel()
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
     let names: Set<String> = [
       "IconEmerald", "IconAmber", "IconOrange", "IconRose",
       "IconPink", "IconViolet", "IconBlue", "IconCyan",

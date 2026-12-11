@@ -132,6 +132,8 @@ class SettingsManager extends ChangeNotifier {
     false,
   );
   final _showTooltips = BoolSetting(SettingsKeys.showTooltips, true);
+  final _reduceMotion = BoolSetting(SettingsKeys.reduceMotion, false);
+  final _haptics = BoolSetting(SettingsKeys.haptics, true);
   final _showQuickProgress = BoolSetting(SettingsKeys.showQuickProgress, true);
   final _showLibraryProgress = BoolSetting(
     SettingsKeys.showLibraryProgress,
@@ -211,6 +213,8 @@ class SettingsManager extends ChangeNotifier {
     _autoSuggestBrowse,
     _autoSuggestLibrary,
     _showTooltips,
+    _reduceMotion,
+    _haptics,
     _showQuickProgress,
     _showLibraryProgress,
     _showRemainingProgress,
@@ -423,6 +427,11 @@ class SettingsManager extends ChangeNotifier {
       _apply(_hideLibrarySeriesInBrowse, value);
 
   // ─── Progress ────────────────────────────────────────────────────────────
+
+  bool get reduceMotion => _reduceMotion.value;
+  Future<void> setReduceMotion(bool value) => _apply(_reduceMotion, value);
+  bool get haptics => _haptics.value;
+  Future<void> setHaptics(bool value) => _apply(_haptics, value);
 
   bool get showQuickProgress => _showQuickProgress.value;
   Future<void> setShowQuickProgress(bool value) =>

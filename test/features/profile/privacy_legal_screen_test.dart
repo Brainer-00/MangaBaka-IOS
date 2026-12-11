@@ -99,7 +99,10 @@ void main() {
 
     await tester.tap(find.text('Open Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('PRIVACY & LEGAL'));
+    final privacy = find.text('PRIVACY & LEGAL');
+    await tester.ensureVisible(privacy);
+    await tester.pumpAndSettle();
+    await tester.tap(privacy);
     await tester.pumpAndSettle();
 
     expect(find.byType(Dialog), findsOneWidget);

@@ -164,6 +164,7 @@ class _MangaBakaAppState extends State<MangaBakaApp> {
             darkTheme: _themeFor(_themes.darkPalette, settings.showTooltips),
             themeMode: _themes.materialThemeMode,
             builder: (context, child) {
+              final media = MediaQuery.of(context);
               final content = DesktopWindowFrame(
                 child: AppKeyboard(
                   child: BrowserSignInPrompt(
@@ -171,17 +172,23 @@ class _MangaBakaAppState extends State<MangaBakaApp> {
                   ),
                 ),
               );
-              return LogoColorScope(
-                color: _themes.currentLogoColor,
-                child: IosHomeIconScope(
-                  icon: _homeIcon,
-                  child: _startupDismissed == null
-                      ? content
-                      : EirenYuStartup(
-                          resolveColor: () => _themes.currentLogoColor,
-                          onDismissed: _onStartupDismissed,
-                          child: content,
-                        ),
+              return MediaQuery(
+                data: media.copyWith(
+                  disableAnimations:
+                      media.disableAnimations || settings.reduceMotion,
+                ),
+                child: LogoColorScope(
+                  color: _themes.currentLogoColor,
+                  child: IosHomeIconScope(
+                    icon: _homeIcon,
+                    child: _startupDismissed == null
+                        ? content
+                        : EirenYuStartup(
+                            resolveColor: () => _themes.currentLogoColor,
+                            onDismissed: _onStartupDismissed,
+                            child: content,
+                          ),
+                  ),
                 ),
               );
             },

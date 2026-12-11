@@ -25,7 +25,7 @@ void setupServiceLocator() {
   getIt.registerSingleton<LoggingService>(LoggingService());
 
   getIt.registerSingleton<BackendHealthService>(
-    BackendHealthService(),
+    BackendHealthService(observeLifecycle: true),
     dispose: (service) => service.dispose(),
   );
 

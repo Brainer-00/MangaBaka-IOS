@@ -80,12 +80,14 @@ class BrowseResultsList extends StatelessWidget {
                               ranking: index + 1,
                               heroTagPrefix: heroTagPrefix,
                               listStyle: activeStyle,
+                              onCoverDetails: () => onSeriesTap(series),
                             )
                           : EntryListItem(
                               key: ValueKey('${activeStyle.name}_${series.id}'),
                               series: series,
                               heroTagPrefix: heroTagPrefix,
                               listStyle: activeStyle,
+                              onCoverDetails: () => onSeriesTap(series),
                             ),
                     ),
                   );
@@ -131,12 +133,14 @@ class BrowseResultsList extends StatelessWidget {
                             ranking: index + 1,
                             heroTagPrefix: heroTagPrefix,
                             listStyle: activeStyle,
+                            onCoverDetails: () => onSeriesTap(series),
                           )
                         : EntryListItem(
                             key: ValueKey('${activeStyle.name}_${series.id}'),
                             series: series,
                             heroTagPrefix: heroTagPrefix,
                             listStyle: activeStyle,
+                            onCoverDetails: () => onSeriesTap(series),
                           ),
                   ),
                 );
@@ -192,12 +196,14 @@ class BrowseResultsList extends StatelessWidget {
                       ranking: index + 1,
                       heroTagPrefix: heroTagPrefix,
                       listStyle: activeStyle,
+                      onCoverDetails: () => onSeriesTap(series),
                     )
                   : EntryListItem(
                       key: ValueKey('${activeStyle.name}_${series.id}'),
                       series: series,
                       heroTagPrefix: heroTagPrefix,
                       listStyle: activeStyle,
+                      onCoverDetails: () => onSeriesTap(series),
                     ),
             );
           },

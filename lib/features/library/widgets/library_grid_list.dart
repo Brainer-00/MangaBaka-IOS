@@ -104,6 +104,7 @@ class LibraryGridList extends StatelessWidget {
           key: ValueKey('${activeStyle.name}_${entry.series.id}'),
           series: entry.series,
           isLibrary: true,
+          onCoverDetails: () => onItemTap(entry.series),
           heroTagPrefix: 'library_$tabKey',
           listStyle: activeStyle,
         ),

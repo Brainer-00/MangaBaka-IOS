@@ -8,11 +8,13 @@ class LibraryBulkInsertResult {
     this.created = 0,
     this.skipped = 0,
     this.members,
+    this.unconfirmedMemberships = 0,
   });
 
   final LibraryBulkInsertOutcome outcome;
   final int created;
   final int skipped;
+  final int unconfirmedMemberships;
 
   /// The authoritative GET baseline, when available. Absences apply only to
   /// the exact series requested. A null value means readback did not settle.
@@ -133,13 +135,13 @@ extension LibraryBulkInsert on LibraryCrudMixin {
     LibraryCacheLease lease,
     List<({Series series, LibraryEntryDraft draft})> rows, {
     required bool Function() canSubmit,
+    Set<int> privateListIds = const {},
   }) {
     final series = _batchSeries(rows.map((row) => row.series));
     final payload = <int, Map<String, Object?>>{};
     for (final row in rows) {
       if (!identical(row.draft.lease, lease) ||
           row.draft.seriesId != row.series.id ||
-          row.draft.lists.supplied ||
           !row.draft.state.supplied) {
         throw ArgumentError('Invalid import draft');
       }
@@ -156,6 +158,7 @@ extension LibraryBulkInsert on LibraryCrudMixin {
       payload,
       canSubmit: canSubmit,
       verifyAbsence: true,
+      privateListIds: privateListIds,
     );
   }
 
@@ -165,6 +168,7 @@ extension LibraryBulkInsert on LibraryCrudMixin {
     Map<int, Map<String, Object?>> payload, {
     required bool Function() canSubmit,
     required bool verifyAbsence,
+    Set<int> privateListIds = const {},
   }) {
     return _enqueue(
       [
@@ -199,6 +203,25 @@ extension LibraryBulkInsert on LibraryCrudMixin {
             skipped: existing.length,
             members: existing,
           );
+        }
+        if (verifyAbsence) {
+          final requestedLists = <int>{
+            for (final id in pending) ...?payload[id]?['lists'] as List<int>?,
+          };
+          if (requestedLists.isNotEmpty) {
+            final lists = await _fetchAccountLibraryLists(lease, strict: true);
+            requireAccess();
+            final owned = {for (final list in lists) list.id: list};
+            if (requestedLists.any(
+              (id) =>
+                  owned[id] == null ||
+                  privateListIds.contains(id) && owned[id]?.isPrivate != true,
+            )) {
+              return const LibraryBulkInsertResult(
+                LibraryBulkInsertOutcome.rejected,
+              );
+            }
+          }
         }
         final acknowledged = <int, String>{};
         var outcome = LibraryBulkInsertOutcome.confirmed;
@@ -285,6 +308,13 @@ extension LibraryBulkInsert on LibraryCrudMixin {
               existing.length +
               acknowledged.values.where((action) => action == 'skipped').length,
           members: members,
+          unconfirmedMemberships: acknowledged.entries.where((row) {
+            final expected = payload[row.key]?['lists'] as List<int>?;
+            final observed = members?[row.key]?.listIds;
+            return row.value == 'created' &&
+                expected != null &&
+                (observed == null || !expected.every(observed.contains));
+          }).length,
         );
       },
       originalLease: lease,

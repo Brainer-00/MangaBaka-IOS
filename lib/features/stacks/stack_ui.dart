@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
@@ -44,6 +45,7 @@ import '../series/screens/series_detail_screen.dart';
 import '../series/services/series_search_service.dart';
 import '../series/services/series_service.dart';
 import '../series/widgets/entry_progress_overlay.dart';
+import '../series/widgets/entry_list_item_layouts.dart';
 import 'stack_controller.dart';
 import 'stack_models.dart';
 import 'stack_service.dart';

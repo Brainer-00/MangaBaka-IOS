@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -11,6 +13,7 @@ import 'package:mangabaka_app/core/network/api_client.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/profile/services/owner_profile_service.dart';
@@ -26,7 +29,11 @@ class ProfileAboutEditor extends StatefulWidget {
   });
 
   final ProfileDetails initial;
-  final Future<bool> Function(String bio, List<String> links) save;
+  final Future<({ProfileDetails? latest, bool accepted})> Function(
+    String bio,
+    List<String> links,
+  )
+  save;
   final bool Function() current;
 
   @override
@@ -36,11 +43,32 @@ class ProfileAboutEditor extends StatefulWidget {
 class _ProfileAboutEditorState extends State<ProfileAboutEditor> {
   String _bio = '';
   List<String> _links = [];
-  bool _changed = false;
+  late ProfileDetails _baseline = widget.initial;
   bool _busy = false;
-  bool _failed = false;
+  String? _saveMessage;
   bool _exitApproved = false;
   final _form = GlobalKey<FormState>();
+
+  static String _lineEndings(String? value) =>
+      (value ?? '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+  static String _normalUrl(String input) {
+    final uri = profileWebUri(input);
+    if (uri == null) return input;
+    return (uri.path.isEmpty ? uri.replace(path: '/') : uri).toString();
+  }
+
+  List<String> get _cleanLinks => _links
+      .map((link) => link.trim())
+      .where((link) => link.isNotEmpty)
+      .toList();
+
+  bool get _bioChanged => _lineEndings(_baseline.bio) != _lineEndings(_bio);
+  bool get _linksChanged => !listEquals(
+    _baseline.links.map((link) => _normalUrl(link.toString())).toList(),
+    _cleanLinks.map(_normalUrl).toList(),
+  );
+  bool get _changed => _bioChanged || _linksChanged;
 
   @override
   void initState() {
@@ -53,27 +81,40 @@ class _ProfileAboutEditorState extends State<ProfileAboutEditor> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate() || !widget.current() || _busy) return;
+    if (_busy ||
+        !_changed ||
+        !widget.current() ||
+        !_form.currentState!.validate()) {
+      return;
+    }
+    final changedBio = _bioChanged;
+    final changedLinks = _linksChanged;
     setState(() {
       _busy = true;
-      _failed = false;
+      _saveMessage = null;
     });
-    final success = await widget.save(
-      _bio,
-      _links
-          .map((link) => link.trim())
-          .where((link) => link.isNotEmpty)
-          .toList(),
-    );
+    final result = await widget.save(_lineEndings(_bio), _cleanLinks);
     if (!mounted) return;
+    if (!widget.current()) {
+      setState(() => _busy = false);
+      return;
+    }
     setState(() {
       _busy = false;
-      _failed = !success;
-      _exitApproved = success;
+      if (result.latest case final latest?) _baseline = latest;
+      _exitApproved = result.latest != null && !_changed;
+      if (_exitApproved) return;
+      _saveMessage = result.latest == null
+          ? 'profile_save_unknown'
+          : (changedBio && !_bioChanged || changedLinks && !_linksChanged)
+          ? 'profile_save_partial'
+          : result.accepted
+          ? 'profile_save_unknown'
+          : 'profile_save_failed';
     });
-    if (success) {
+    if (_exitApproved) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        if (mounted && widget.current()) {
           Navigator.pop(context);
         }
       });
@@ -84,7 +125,8 @@ class _ProfileAboutEditorState extends State<ProfileAboutEditor> {
   Widget build(BuildContext context) => _DraftScaffold(
     title: 'profile_edit_about',
     busy: _busy,
-    failed: _failed,
+    failed: false,
+    message: _saveMessage,
     canClose: _exitApproved || !_changed,
     save: widget.current() && !_busy && _changed ? _save : null,
     child: Form(
@@ -93,23 +135,26 @@ class _ProfileAboutEditorState extends State<ProfileAboutEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          Text(
+            _t('profile_bio'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           TextFormField(
             initialValue: _bio,
             minLines: 4,
             maxLines: 9,
             maxLength: 2000,
-            decoration: InputDecoration(
-              labelText: _t('profile_bio'),
-              alignLabelWithHint: true,
-            ),
+            readOnly: _busy,
+            decoration: InputDecoration(hintText: _t('profile_about_empty')),
             onChanged: (text) => setState(() {
               _bio = text;
-              _changed = true;
+              _saveMessage = null;
             }),
           ),
           for (var i = 0; i < _links.length; i++)
             TextFormField(
               initialValue: _links[i],
+              readOnly: _busy,
               keyboardType: TextInputType.url,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.link),
@@ -125,7 +170,7 @@ class _ProfileAboutEditorState extends State<ProfileAboutEditor> {
               },
               onChanged: (text) => setState(() {
                 _links[i] = text;
-                _changed = true;
+                _saveMessage = null;
               }),
             ),
         ],
@@ -353,39 +398,50 @@ class _ProfileBannerEditorState extends State<ProfileBannerEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          AspectRatio(
-            aspectRatio: 4,
-            child: LayoutBuilder(
-              builder: (context, constraints) => GestureDetector(
-                onScaleStart: !canEdit || image == null
-                    ? null
-                    : (details) {
-                        _gestureStart = details.localFocalPoint;
-                        _gestureFrame = _frame;
-                      },
-                onScaleUpdate: !canEdit || image == null
-                    ? null
-                    : (details) {
-                        final drag = details.localFocalPoint - _gestureStart;
-                        setState(() {
-                          _dirty = true;
-                          _frame = BannerFrame(
-                            x:
-                                (_gestureFrame.x -
-                                        drag.dx * 100 / constraints.maxWidth)
-                                    .clamp(0, 100),
-                            y:
-                                (_gestureFrame.y -
-                                        drag.dy * 100 / constraints.maxHeight)
-                                    .clamp(0, 100),
-                            zoom: (_gestureFrame.zoom * details.scale).clamp(
-                              10,
-                              300,
-                            ),
-                          );
-                        });
-                      },
-                child: _BannerPreview(image: image, frame: _frame),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: AspectRatio(
+              aspectRatio: 4,
+              child: LayoutBuilder(
+                builder: (context, constraints) => GestureDetector(
+                  onScaleStart: !canEdit || image == null
+                      ? null
+                      : (details) {
+                          _gestureStart = details.localFocalPoint;
+                          _gestureFrame = _frame;
+                        },
+                  onScaleUpdate: !canEdit || image == null
+                      ? null
+                      : (details) {
+                          final drag = details.localFocalPoint - _gestureStart;
+                          setState(() {
+                            _dirty = true;
+                            _frame = BannerFrame(
+                              x:
+                                  (_gestureFrame.x -
+                                          drag.dx * 100 / constraints.maxWidth)
+                                      .clamp(0, 100),
+                              y:
+                                  (_gestureFrame.y -
+                                          drag.dy * 100 / constraints.maxHeight)
+                                      .clamp(0, 100),
+                              zoom: (_gestureFrame.zoom * details.scale).clamp(
+                                10,
+                                300,
+                              ),
+                            );
+                          });
+                        },
+                  child: Semantics(
+                    label: _t(
+                      image == null
+                          ? 'profile_banner_empty'
+                          : 'profile_banner_crop',
+                    ),
+                    image: image != null,
+                    child: _BannerPreview(image: image, frame: _frame),
+                  ),
+                ),
               ),
             ),
           ),
@@ -431,15 +487,16 @@ class _ProfileBannerEditorState extends State<ProfileBannerEditor> {
                   icon: const Icon(Icons.image_search),
                   label: Text(_t('profile_choose_artwork')),
                 ),
-              TextButton(
-                onPressed: canEdit && image != null
-                    ? () => setState(() {
-                        _dirty = true;
-                        _frame = const BannerFrame();
-                      })
-                    : null,
-                child: Text(_t('reset')),
-              ),
+              if (image != null)
+                TextButton(
+                  onPressed: canEdit
+                      ? () => setState(() {
+                          _dirty = true;
+                          _frame = const BannerFrame();
+                        })
+                      : null,
+                  child: Text(_t('reset')),
+                ),
               if (widget.initial.banner != null)
                 TextButton(
                   onPressed: canEdit ? _remove : null,
@@ -513,9 +570,20 @@ class _BannerPreviewState extends State<_BannerPreview> {
     final natural = _natural;
     final frame = widget.frame;
     if (image == null || natural == null || natural.isEmpty) {
-      return ColoredBox(
-        color: context.colors.surfaceRaised,
-        child: const Center(child: Icon(Icons.landscape_outlined)),
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.surfaceRaised,
+          border: Border.all(color: context.colors.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: image == null
+            ? Center(
+                child: Icon(
+                  Icons.panorama_outlined,
+                  color: context.colors.textMuted,
+                ),
+              )
+            : null,
       );
     }
     return LayoutBuilder(
@@ -560,7 +628,7 @@ class _BannerPreviewState extends State<_BannerPreview> {
   }
 }
 
-class _DraftScaffold extends StatelessWidget {
+class _DraftScaffold extends StatefulWidget {
   const _DraftScaffold({
     required this.title,
     required this.busy,
@@ -568,6 +636,7 @@ class _DraftScaffold extends StatelessWidget {
     required this.canClose,
     required this.save,
     required this.child,
+    this.message,
   });
 
   final String title;
@@ -576,13 +645,23 @@ class _DraftScaffold extends StatelessWidget {
   final bool canClose;
   final VoidCallback? save;
   final Widget child;
+  final String? message;
+
+  @override
+  State<_DraftScaffold> createState() => _DraftScaffoldState();
+}
+
+class _DraftScaffoldState extends State<_DraftScaffold> {
+  bool _confirming = false;
 
   Future<void> _cancel(BuildContext context) async {
-    if (busy) return;
-    if (canClose) {
+    final route = ModalRoute.of(context);
+    if (widget.busy || _confirming || route?.isCurrent != true) return;
+    if (widget.canClose) {
       Navigator.of(context).pop();
       return;
     }
+    setState(() => _confirming = true);
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -599,12 +678,19 @@ class _DraftScaffold extends StatelessWidget {
         ],
       ),
     );
-    if (discard == true && context.mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (discard == true &&
+        route?.isCurrent == true &&
+        !widget.busy &&
+        context.mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: canClose && !busy,
+    canPop: widget.canClose && !widget.busy,
     onPopInvokedWithResult: (popped, _) {
       if (!popped) _cancel(context);
     },
@@ -612,11 +698,16 @@ class _DraftScaffold extends StatelessWidget {
       appBar: AppBar(
         leading: IconButton(
           tooltip: _t('cancel'),
-          onPressed: busy ? null : () => _cancel(context),
+          onPressed: widget.busy || _confirming ? null : () => _cancel(context),
           icon: const Icon(Icons.close),
         ),
-        title: Text(_t(title)),
-        actions: [TextButton(onPressed: save, child: Text(_t('save')))],
+        title: Text(_t(widget.title)),
+        actions: [
+          TextButton(
+            onPressed: _confirming ? null : widget.save,
+            child: Text(_t('save')),
+          ),
+        ],
       ),
       body: Align(
         alignment: Alignment.topCenter,
@@ -625,13 +716,16 @@ class _DraftScaffold extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (busy) const LinearProgressIndicator(),
-              if (failed)
+              if (widget.busy) const LinearProgressIndicator(),
+              if (widget.failed || widget.message != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: Text(_t('profile_save_failed')),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(_t(widget.message ?? 'profile_save_failed')),
+                  ),
                 ),
-              child,
+              widget.child,
             ],
           ),
         ),
@@ -656,9 +750,27 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
   bool _loading = false;
   bool _failed = false;
   int _revision = 0;
+  Timer? _debounce;
+  String? _inFlightQuery;
+
+  void _changeQuery(String query) {
+    _debounce?.cancel();
+    _revision++;
+    _inFlightQuery = null;
+    setState(() {
+      _series = const [];
+      _artwork = null;
+      _loading = false;
+      _failed = false;
+    });
+    if (query.trim().length >= 2) {
+      _debounce = Timer(const Duration(milliseconds: 350), _load);
+    }
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _api.close();
     _text.dispose();
     super.dispose();
@@ -666,6 +778,12 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
 
   Future<void> _load([Series? selected]) async {
     if (!widget.current()) return;
+    _debounce?.cancel();
+    final query = _text.text.trim();
+    if (selected == null && (query.length < 2 || query == _inFlightQuery)) {
+      return;
+    }
+    _inFlightQuery = selected == null ? query : null;
     final revision = ++_revision;
     bool current() =>
         mounted &&
@@ -680,7 +798,7 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
     try {
       if (selected == null) {
         final page = await getIt<SeriesSearchService>().searchCatalogue(
-          query: _text.text.trim(),
+          query: query,
           filters: SearchFilters(),
           sortBy: 'relevance_desc',
           page: 1,
@@ -706,7 +824,12 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
     } catch (_) {
       if (current()) setState(() => _failed = true);
     } finally {
-      if (current()) setState(() => _loading = false);
+      if (current()) {
+        setState(() {
+          _loading = false;
+          _inFlightQuery = null;
+        });
+      }
     }
   }
 
@@ -719,6 +842,7 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
           padding: const EdgeInsets.all(16),
           child: TextField(
             controller: _text,
+            onChanged: _changeQuery,
             textInputAction: TextInputAction.search,
             onSubmitted: (query) {
               if (query.trim().isNotEmpty) _load();
@@ -743,18 +867,24 @@ class _CatalogueBannerPickerState extends State<_CatalogueBannerPicker> {
             children: _artwork == null
                 ? [
                     for (final series in _series)
-                      ListTile(
-                        leading: MbCover(
-                          url: series.coverUrl,
-                          contentRating: series.contentRating,
-                          width: 32,
-                          height: 44,
-                          radius: 4,
-                          memCacheWidth: 80,
-                        ),
-                        title: Text(series.preferredTitle),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: _loading ? null : () => _load(series),
+                      CatalogueSeriesView(
+                        series: series,
+                        builder: (context, series) =>
+                            series.contentRating != 'safe'
+                            ? const SizedBox.shrink()
+                            : ListTile(
+                                leading: MbCover(
+                                  url: series.coverUrl,
+                                  contentRating: series.contentRating,
+                                  width: 32,
+                                  height: 44,
+                                  radius: 4,
+                                  memCacheWidth: 80,
+                                ),
+                                title: Text(series.preferredTitle),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: _loading ? null : () => _load(series),
+                              ),
                       ),
                   ]
                 : [

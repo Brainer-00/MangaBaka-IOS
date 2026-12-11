@@ -328,9 +328,9 @@ void main() {
     );
   });
 
-  test(
+  testWidgets(
     'alternate ordering waits for every page and restores server order',
-    () async {
+    (tester) async {
       mockMix.mixResult = MixResult(
         series: [_series('11', rating: '60', type: 'manga')],
         dna: const [],
@@ -339,7 +339,7 @@ void main() {
         total: 3,
       );
       controller.addSeed(_series('1'));
-      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
       expect(controller.results.map((series) => series.id), ['11']);
       final held = Completer<MixResult>();
       mockMix.pendingMixResponse = held.future;
@@ -358,7 +358,7 @@ void main() {
           seedCount: 1,
         ),
       );
-      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
       expect(controller.results.map((series) => series.id), ['12', '11', '13']);
       controller.clearFilters();
       expect(controller.results.map((series) => series.id), ['11', '12', '13']);
@@ -373,7 +373,8 @@ void main() {
         dna: [],
         seedCount: 1,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 225));
+      await tester.pump(const Duration(milliseconds: 225));
+      await tester.pump();
       expect((mockMix.lastFetchMixArgs!['filters'] as SearchFilters).status, [
         'completed',
       ]);
@@ -454,7 +455,20 @@ void main() {
       await append;
       expect(controller.results, isEmpty);
       if (change == 'ratings') {
-        await Future<void>.delayed(const Duration(milliseconds: 220));
+        final refreshed = Completer<void>();
+        void checkRefresh() {
+          if (controller.results.isNotEmpty && !refreshed.isCompleted) {
+            refreshed.complete();
+          }
+        }
+
+        controller.addListener(checkRefresh);
+        try {
+          checkRefresh();
+          await refreshed.future.timeout(const Duration(seconds: 5));
+        } finally {
+          controller.removeListener(checkRefresh);
+        }
         expect(controller.results.single.id, '13');
         expect(mockMix.lastFetchMixArgs!['page'], 1);
       } else {

@@ -5,6 +5,25 @@ class AddToStackAction extends StatelessWidget {
 
   final Series series;
 
+  static Future<void> open(BuildContext context, Series series) async {
+    if (!getIt.isRegistered<StackController>() ||
+        series.state != 'active' ||
+        series.mergedWith != null ||
+        int.tryParse(series.id) == null) {
+      return;
+    }
+    final controller = getIt<StackController>();
+    final owner = controller.lease;
+    if (owner == null) return;
+    final added = await _sheet<StackAccess>(
+      context,
+      _StackPicker(controller, owner, series),
+    );
+    if (added != null && context.mounted && controller.liveAccess(added)) {
+      AppSnackBar.show(context, _t('stack_series_added'));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!getIt.isRegistered<StackController>() ||
@@ -25,17 +44,7 @@ class AddToStackAction extends StatelessWidget {
             child: TextButton.icon(
               icon: const Icon(Icons.playlist_add),
               label: Text(_t('stack_add_to')),
-              onPressed: () async {
-                final added = await _sheet<StackAccess>(
-                  context,
-                  _StackPicker(controller, owner, series),
-                );
-                if (added != null &&
-                    context.mounted &&
-                    controller.liveAccess(added)) {
-                  AppSnackBar.show(context, _t('stack_series_added'));
-                }
-              },
+              onPressed: () => open(context, series),
             ),
           ),
         );

@@ -124,10 +124,10 @@ class _SurpriseMePicker extends StatefulWidget {
 }
 
 class _SurpriseMePickerState extends State<_SurpriseMePicker>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _dice = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 780),
+    duration: const Duration(milliseconds: 600),
     value: 1,
   );
   late final SurprisePickController _picker;
@@ -136,12 +136,14 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
   bool _signingIn = false;
   bool _signInFailed = false;
   bool _confirmingAdult = false;
+  bool _foreground = true;
 
   String _t(String key) => LocalizationService().translate(key);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _picker = SurprisePickController(
       home: widget.service,
       auth: getIt<ProfileAuthService>(),
@@ -151,12 +153,26 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
       history: widget.history,
       mix: getIt.isRegistered<MixService>() ? getIt<MixService>() : null,
       routeActive: () =>
+          _foreground &&
           (_route?.isActive ?? false) &&
           _route?.animation?.status != AnimationStatus.reverse,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_roll());
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _picker.cancelPendingRoll();
+      if (_dice.isAnimating) _dice.value = 1;
+    }
   }
 
   @override
@@ -169,13 +185,14 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
   }
 
   Future<void> _roll({bool dismiss = false}) async {
-    if (_rolling || _picker.working) return;
+    if (!_foreground || _rolling || _picker.working) return;
     setState(() => _rolling = true);
     try {
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        _dice.forward(from: 0);
-      }
-      await _picker.roll(dismiss: dismiss);
+      final settled = MediaQuery.disableAnimationsOf(context)
+          ? null
+          : _dice.forward(from: 0).orCancel.onError<TickerCanceled>((_, _) {});
+      await _picker.roll(dismiss: dismiss, beforeReveal: settled);
+      if (settled != null) await settled;
     } finally {
       if (mounted) {
         setState(() => _rolling = false);
@@ -267,6 +284,7 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dice.dispose();
     _picker.dispose();
     super.dispose();
@@ -280,7 +298,9 @@ class _SurpriseMePickerState extends State<_SurpriseMePicker>
       builder: (context, _) {
         final status = _picker.status;
         final selected = _picker.pick;
-        final pending = status == SurpriseStatus.pending;
+        final pending =
+            status == SurpriseStatus.pending ||
+            (_rolling && _dice.isAnimating && selected == null);
         // Remove prior-account content immediately. Only the current pick's
         // entrance animates, so a fading-out result cannot retain private data.
         return SingleChildScrollView(

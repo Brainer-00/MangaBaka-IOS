@@ -55,7 +55,10 @@ class _MixScreenState extends State<MixScreen> {
   void _navigateToDetail(Series series) {
     Navigator.push(
       context,
-      AppTransitions.slideUp(SeriesDetailScreen(series: series)),
+      AppTransitions.hierarchy(
+        context,
+        SeriesDetailScreen(series: series, heroTagPrefix: 'mix-results'),
+      ),
     );
   }
 

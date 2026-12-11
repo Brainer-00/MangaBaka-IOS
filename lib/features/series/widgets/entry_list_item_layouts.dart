@@ -8,6 +8,7 @@ import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
+import 'package:mangabaka_app/features/series/widgets/series_hero_cover.dart';
 
 class EntryListLayoutHelper {
   static Widget buildCoverImage({
@@ -15,6 +16,7 @@ class EntryListLayoutHelper {
     required String? heroTagPrefix,
     required double width,
     double? height,
+    Widget Function(Widget)? wrapCover,
     BorderRadiusGeometry borderRadius = const BorderRadius.all(
       Radius.circular(12),
     ),
@@ -23,8 +25,11 @@ class EntryListLayoutHelper {
         ? '${heroTagPrefix}_${series.id}'
         : 'series_cover_${series.id}';
 
-    return Hero(
+    final cover = Hero(
       tag: heroTag,
+      transitionOnUserGestures: true,
+      flightShuttleBuilder: (_, _, _, _, _) =>
+          SeriesCoverFlight(series: series),
       child: ListenableBuilder(
         listenable: SettingsManager(),
         builder: (context, _) {
@@ -45,6 +50,13 @@ class EntryListLayoutHelper {
         },
       ),
     );
+    final animatedCover = Builder(
+      builder: (context) => HeroMode(
+        enabled: !MediaQuery.disableAnimationsOf(context),
+        child: cover,
+      ),
+    );
+    return wrapCover?.call(animatedCover) ?? animatedCover;
   }
 
   static Widget buildPlaceholder(double width, double? height) {
@@ -99,6 +111,7 @@ class CoverOnlyGridItem extends StatelessWidget {
   final LibraryEntry? entry;
   final num? progressOverride;
   final TitleCardRating? rating;
+  final Widget Function(Widget)? wrapCover;
 
   const CoverOnlyGridItem({
     super.key,
@@ -107,6 +120,7 @@ class CoverOnlyGridItem extends StatelessWidget {
     this.entry,
     this.progressOverride,
     this.rating,
+    this.wrapCover,
   });
 
   @override
@@ -126,6 +140,7 @@ class CoverOnlyGridItem extends StatelessWidget {
               EntryListLayoutHelper.buildCoverImage(
                 series: series,
                 heroTagPrefix: heroTagPrefix,
+                wrapCover: wrapCover,
                 width: double.infinity,
                 borderRadius: BorderRadius.zero,
               ),
@@ -163,6 +178,7 @@ class CompactGridItem extends StatelessWidget {
   final LibraryEntry? entry;
   final num? progressOverride;
   final TitleCardRating? rating;
+  final Widget Function(Widget)? wrapCover;
 
   const CompactGridItem({
     super.key,
@@ -172,6 +188,7 @@ class CompactGridItem extends StatelessWidget {
     this.entry,
     this.progressOverride,
     this.rating,
+    this.wrapCover,
   });
 
   @override
@@ -200,6 +217,7 @@ class CompactGridItem extends StatelessWidget {
                     EntryListLayoutHelper.buildCoverImage(
                       series: series,
                       heroTagPrefix: heroTagPrefix,
+                      wrapCover: wrapCover,
                       width: double.infinity,
                       borderRadius: BorderRadius.zero,
                     ),

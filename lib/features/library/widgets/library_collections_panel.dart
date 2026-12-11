@@ -353,27 +353,25 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
       }
       final query = widget.search.lists.query.text.trim().toLowerCase();
       final all = catalog.collections;
-      final shown = [
+      final filteredLists = [
         for (final collection in all ?? const <LibraryCollection>[])
-          if (_private == null || collection.list.isPrivate == _private)
-            if (query.isEmpty ||
-                collection.list.name.toLowerCase().contains(query))
-              (
-                collection,
-                collection.members?.where(_contentVisible).toList(),
-                false,
-              )
-            else if (collection.members != null)
-              (
-                collection,
-                collection.members!
-                    .where(
-                      (entry) =>
-                          _contentVisible(entry) && _matches(entry, query),
-                    )
-                    .toList(),
-                true,
-              ),
+          if (query.isEmpty ||
+              collection.list.name.toLowerCase().contains(query))
+            (
+              collection,
+              collection.members?.where(_contentVisible).toList(),
+              false,
+            )
+          else if (collection.members != null)
+            (
+              collection,
+              collection.members!
+                  .where(
+                    (entry) => _contentVisible(entry) && _matches(entry, query),
+                  )
+                  .toList(),
+              true,
+            ),
       ].where((row) => !row.$3 || row.$2!.isNotEmpty).toList();
       final incomplete =
           catalog.snapshotIncomplete ||
@@ -423,84 +421,111 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
           enabled: widget.active && !_stacks,
           child: ScrollToTopViewport(
             enabled: widget.active && !_stacks,
-            child: MbPullToRefresh(
-              visible: widget.active && !_stacks,
-              onRefresh: catalog.refreshFromServer,
-              child: SiblingTabSwipe(
-                index: selected,
-                length: 3,
-                enabled:
-                    widget.active &&
-                    !_stacks &&
-                    !widget.search.lists.focus.hasFocus,
-                onChanged: select,
-                child: CustomScrollView(
-                  key: const PageStorageKey('my-lists-overview'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverToBoxAdapter(child: controls),
-                    if (catalog.busy && all != null)
-                      const SliverToBoxAdapter(
-                        child: LinearProgressIndicator(),
-                      ),
-                    if (all == null && catalog.busy)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                    if (catalog.failed || incomplete)
-                      SliverToBoxAdapter(
-                        child: _CollectionMessage(
-                          _t(
-                            catalog.failed
-                                ? 'collection_refresh_failed'
-                                : 'collection_members_incomplete',
+            child: Column(
+              children: [
+                controls,
+                Expanded(
+                  child: SiblingTabSwipe.pages(
+                    index: selected,
+                    length: 3,
+                    enabled:
+                        widget.active &&
+                        !_stacks &&
+                        !widget.search.lists.focus.hasFocus,
+                    onChanged: select,
+                    pageBuilder: (context, page) {
+                      final shown = filteredLists
+                          .where(
+                            (row) =>
+                                page == 0 ||
+                                row.$1.list.isPrivate == (page == 2),
+                          )
+                          .toList();
+                      return ExcludeFocus(
+                        excluding: page != selected,
+                        child: MbPullToRefresh(
+                          visible:
+                              widget.active && !_stacks && page == selected,
+                          onRefresh: catalog.refreshFromServer,
+                          child: CustomScrollView(
+                            key: page == 0
+                                ? const PageStorageKey('my-lists-overview')
+                                : PageStorageKey(('my-lists-overview', page)),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              if (catalog.busy && all != null)
+                                const SliverToBoxAdapter(
+                                  child: LinearProgressIndicator(),
+                                ),
+                              if (all == null && catalog.busy)
+                                const SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                ),
+                              if (catalog.failed || incomplete)
+                                SliverToBoxAdapter(
+                                  child: _CollectionMessage(
+                                    _t(
+                                      catalog.failed
+                                          ? 'collection_refresh_failed'
+                                          : 'collection_members_incomplete',
+                                    ),
+                                    onRetry: catalog.refreshFromServer,
+                                  ),
+                                ),
+                              if (all != null &&
+                                  shown.isEmpty &&
+                                  !catalog.failed &&
+                                  !(all.isEmpty && incomplete))
+                                SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: _CollectionMessage(
+                                    _t(
+                                      all.isEmpty
+                                          ? 'collection_no_lists'
+                                          : incomplete && query.isNotEmpty
+                                          ? 'collection_no_loaded_matches'
+                                          : 'no_results',
+                                    ),
+                                  ),
+                                ),
+                              SliverList.builder(
+                                itemCount: shown.length,
+                                itemBuilder: (context, index) {
+                                  final (collection, entries, filtered) =
+                                      shown[index];
+                                  return _listSection(
+                                    context,
+                                    catalog,
+                                    collection,
+                                    entries,
+                                    filtered,
+                                  );
+                                },
+                                findChildIndexCallback: (key) {
+                                  final index = shown.indexWhere(
+                                    (row) =>
+                                        row.$1.list.id ==
+                                        (key as ValueKey<int>).value,
+                                  );
+                                  return index == -1 ? null : index;
+                                },
+                              ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(
+                                  height: FloatingSearchAction.clearance,
+                                ),
+                              ),
+                            ],
                           ),
-                          onRetry: catalog.refreshFromServer,
                         ),
-                      ),
-                    if (all != null &&
-                        shown.isEmpty &&
-                        !catalog.failed &&
-                        !(all.isEmpty && incomplete))
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _CollectionMessage(
-                          _t(
-                            all.isEmpty
-                                ? 'collection_no_lists'
-                                : incomplete && query.isNotEmpty
-                                ? 'collection_no_loaded_matches'
-                                : 'no_results',
-                          ),
-                        ),
-                      ),
-                    SliverList.builder(
-                      itemCount: shown.length,
-                      itemBuilder: (context, index) {
-                        final (collection, entries, filtered) = shown[index];
-                        return _listSection(
-                          context,
-                          catalog,
-                          collection,
-                          entries,
-                          filtered,
-                        );
-                      },
-                      findChildIndexCallback: (key) {
-                        final index = shown.indexWhere(
-                          (row) =>
-                              row.$1.list.id == (key as ValueKey<int>).value,
-                        );
-                        return index == -1 ? null : index;
-                      },
-                    ),
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: FloatingSearchAction.clearance),
-                    ),
-                  ],
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -927,6 +952,7 @@ class _CollectionCard extends StatelessWidget {
                     child: EntryListItem(
                       key: ValueKey(entry.series.id),
                       series: entry.series,
+                      onCoverDetails: selected == null ? onTap : null,
                       isLibrary: true,
                       heroTagPrefix: prefix,
                       listStyle: AppListStyle.compactGrid,

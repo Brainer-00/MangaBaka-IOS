@@ -1,5 +1,6 @@
 import 'package:mangabaka_app/features/series/widgets/series_alternative_titles.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -54,7 +55,7 @@ class SeriesDetailMobileLayout extends StatelessWidget {
     const hPadding = 16.0;
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 350),
+      duration: AppMotion.durationOf(context, AppMotion.slow),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (Widget child, Animation<double> animation) {

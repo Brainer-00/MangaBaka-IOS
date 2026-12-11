@@ -276,13 +276,15 @@ void main() {
       );
       expect(tester.widget<ThemeMiniaturePreview>(preview).palette, palette);
       Color painted(String key) {
-        final container = tester.widget<Container>(
+        final surface = tester.widget(
           find.descendant(of: preview, matching: find.byKey(Key(key))),
         );
-        final decoration = container.decoration;
-        return decoration is BoxDecoration
-            ? decoration.color!
-            : container.color!;
+        if (surface is DecoratedBox) {
+          return (surface.decoration as BoxDecoration).color!;
+        }
+        final container = surface as Container;
+        return (container.decoration as BoxDecoration?)?.color ??
+            container.color!;
       }
 
       expect(painted('appearance_preview_background'), palette.background);
@@ -320,16 +322,22 @@ void main() {
       expect(home.center.dx, closeTo(header.center.dx, 1));
       expect(home.right, lessThan(settings.left));
       expect(
-        find.descendant(of: preview, matching: find.text('FOR YOU')),
+        find.descendant(
+          of: preview,
+          matching: find.text('RECOMMENDATIONS FOR YOU'),
+        ),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: preview, matching: find.text('TOP IN CULT')),
+        find.descendant(of: preview, matching: find.text('TOP IN')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: preview, matching: find.byType(Icon)),
-        findsNWidgets(10),
+        find.descendant(
+          of: preview,
+          matching: find.byKey(const Key('appearance_preview_publishers')),
+        ),
+        findsOneWidget,
       );
     }
   });

@@ -10,6 +10,7 @@ import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:mangabaka_app/core/motion/app_haptics.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
@@ -32,6 +33,7 @@ import 'package:mangabaka_app/features/profile/widgets/profile_editors.dart';
 import 'package:mangabaka_app/features/profile/widgets/snapshot/profile_snapshot_section.dart';
 import 'package:mangabaka_app/features/profile/widgets/statistics/profile_dashboard.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/screens/full_screen_image_screen.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
@@ -73,6 +75,8 @@ class ProfileScreenState extends State<ProfileScreen>
   late final _tabs = MbTabController(length: 3, vsync: this);
   final _settings = SettingsManager();
   final _outerScroll = ScrollController();
+  final _avatarHeroTag = 'profile-avatar-${UniqueKey()}';
+  final _bannerHeroTag = 'profile-banner-${UniqueKey()}';
 
   late _ProfileContext _owner;
   late Set<String> _ratings;
@@ -88,9 +92,7 @@ class ProfileScreenState extends State<ProfileScreen>
   Map<DateTime, int>? _heatmap;
   ProfileMetrics? _metrics;
   final _cards = <String, ActivityCard>{};
-  final _preview = <ActivityCard>[];
   final _filters = <String, String>{};
-  final _filterNames = <String, String>{};
   final _usedCursors = <String>{};
   String? _cursor;
   bool _profileLoading = false;
@@ -190,7 +192,6 @@ class ProfileScreenState extends State<ProfileScreen>
       _profileLoading = false;
       _profileFailed = false;
       _avatarHandoff = false;
-      _preview.clear();
       _cards.clear();
       _cursor = null;
       _usedCursors.clear();
@@ -201,7 +202,6 @@ class ProfileScreenState extends State<ProfileScreen>
       _activityFailed = false;
       if (accountChanged) {
         _filters.clear();
-        _filterNames.clear();
       }
       if (!_ratings.contains(_filters['content_rating'])) {
         _filters.remove('content_rating');
@@ -336,7 +336,13 @@ class ProfileScreenState extends State<ProfileScreen>
     var next = reset ? null : _cursor;
     final used = reset ? <String>{} : {..._usedCursors};
     final cards = <String, ActivityCard>{};
-    final filters = Map<String, String>.of(_filters)..remove('content_rating');
+    final filters = <String, Object?>{
+      for (final entry in _filters.entries)
+        if (entry.key != 'content_rating')
+          entry.key: entry.key == 'event_type'
+              ? entry.value.split(',')
+              : entry.value,
+    };
     final rating = _filters['content_rating'];
     final ratings = rating == null ? _ratings : _ratings.intersection({rating});
     bool current() => _current(revision) && read == _activityRead;
@@ -388,11 +394,6 @@ class ProfileScreenState extends State<ProfileScreen>
       if (!advanced || (_activityRetryRefresh && cards.isEmpty)) return;
       if (reset) {
         _cards.clear();
-        if (_filters.isEmpty) {
-          _preview
-            ..clear()
-            ..addAll(cards.values.take(3));
-        }
       }
       _cards.addAll(cards);
       _usedCursors
@@ -407,7 +408,6 @@ class ProfileScreenState extends State<ProfileScreen>
     if (_filters[key] == value) return;
     if (value == null) {
       _filters.remove(key);
-      _filterNames.remove(key);
     } else {
       _filters[key] = value;
     }
@@ -570,16 +570,15 @@ class ProfileScreenState extends State<ProfileScreen>
                 initial: initial,
                 current: current,
                 save: (bio, links) async {
+                  var accepted = false;
                   try {
                     await _service.updateAbout(bio, links, current);
+                    accepted = true;
                   } catch (_) {}
-                  final confirmed = await _readback(current);
-                  return confirmed != null &&
-                      (confirmed.bio ?? '') == bio &&
-                      listEquals(
-                        confirmed.links.map((link) => link.toString()).toList(),
-                        links,
-                      );
+                  return (
+                    latest: current() ? await _readback(current) : null,
+                    accepted: accepted,
+                  );
                 },
               );
             },
@@ -601,19 +600,85 @@ class ProfileScreenState extends State<ProfileScreen>
       });
       return details;
     } catch (_) {
-      if (current()) {
-        setState(() {
-          _details = null;
-          _profileFailed = true;
-          _profileLoading = false;
-        });
-      }
+      if (current()) setState(() => _profileLoading = false);
       return null;
     }
   }
 
   bool _allowBanner(ProfileDetails details) =>
       details.bannerRating == null || _ratings.contains(details.bannerRating);
+
+  Widget _bannerBlur(Widget image, String? rating) => ImageFiltered(
+    enabled: rating != null && WidgetUtils.isRatingBlurred(rating),
+    imageFilter: ui.ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+    child: image,
+  );
+
+  void _viewProfileImage(Uri image, {required bool banner}) {
+    final revision = _revision;
+    final changes = Listenable.merge([auth, _settings]);
+    bool allowed() {
+      if (!_current(revision) || !auth.canReadProfile) return false;
+      if (!banner) {
+        return profileWebUri(auth.cachedProfile?.avatarUrl, httpsOnly: true) ==
+            image;
+      }
+      final details = _details;
+      return details != null &&
+          _allowBanner(details) &&
+          (details.banner ?? details.croppedBanner) == image;
+    }
+
+    if (!allowed()) return;
+    final title = _t(
+      banner ? 'profile_banner_caption' : 'profile_photo_caption',
+    );
+    Widget render(BuildContext context, String url) => ListenableBuilder(
+      listenable: changes,
+      builder: (context, _) {
+        if (!allowed()) return const SizedBox.shrink();
+        final rating = banner ? _details?.bannerRating : null;
+        final width =
+            (MediaQuery.sizeOf(context).width *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round()
+                .clamp(480, 1800);
+        return _bannerBlur(
+          Image.network(
+            url,
+            fit: BoxFit.contain,
+            cacheWidth: width,
+            loadingBuilder: (context, child, progress) => progress == null
+                ? child
+                : const Center(child: CircularProgressIndicator()),
+            errorBuilder: (context, _, _) => Center(
+              child: Text(
+                _t('failed_to_load'),
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+          rating,
+        );
+      },
+    );
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => HeroMode(
+          enabled: !MediaQuery.disableAnimationsOf(context),
+          child: FullScreenImageScreen(
+            imageUrls: [image.toString()],
+            heroTag: banner ? _bannerHeroTag : _avatarHeroTag,
+            titles: [title],
+            closeButton: true,
+            imageBuilder: render,
+            flightShuttleBuilder: (context, _, _, _, _) =>
+                render(context, image.toString()),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _open(Series series) {
     if (!_ratings.contains(series.contentRating)) return;
@@ -650,13 +715,15 @@ class ProfileScreenState extends State<ProfileScreen>
     final shown =
         name ?? _t(identity == null ? 'your_profile' : 'profile_anonymous');
     final colors = context.colors;
+    final motion = !MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Stack(
             clipBehavior: Clip.none,
-            alignment: Alignment.bottomCenter,
+            alignment: AlignmentDirectional.bottomStart,
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 40),
@@ -670,40 +737,47 @@ class ProfileScreenState extends State<ProfileScreen>
                         fit: StackFit.expand,
                         children: [
                           if (banner != null)
-                            ImageFiltered(
-                              enabled:
-                                  details?.bannerRating != null &&
-                                  WidgetUtils.isRatingBlurred(
-                                    details!.bannerRating!,
+                            Semantics(
+                              button: true,
+                              label: _t('profile_banner_caption'),
+                              child: InkWell(
+                                onTap: () => _viewProfileImage(
+                                  details.banner ?? banner,
+                                  banner: true,
+                                ),
+                                child: HeroMode(
+                                  enabled: motion,
+                                  child: Hero(
+                                    tag: _bannerHeroTag,
+                                    transitionOnUserGestures: true,
+                                    child: _bannerBlur(
+                                      Image.network(
+                                        banner.toString(),
+                                        fit: details!.frame.zoom < 100
+                                            ? BoxFit.contain
+                                            : BoxFit.cover,
+                                        errorBuilder: (_, _, _) => const Center(
+                                          child: Icon(Icons.landscape_outlined),
+                                        ),
+                                      ),
+                                      details.bannerRating,
+                                    ),
                                   ),
-                              imageFilter: ui.ImageFilter.blur(
-                                sigmaX: 15,
-                                sigmaY: 15,
-                              ),
-                              child: Image.network(
-                                banner.toString(),
-                                fit: details!.frame.zoom < 100
-                                    ? BoxFit.contain
-                                    : BoxFit.cover,
-                                errorBuilder: (_, _, _) => const Center(
-                                  child: Icon(Icons.landscape_outlined),
                                 ),
                               ),
                             )
                           else
-                            const Align(
-                              alignment: AlignmentDirectional(-.52, 0),
-                              child: Icon(Icons.landscape_outlined),
+                            const Center(child: Icon(Icons.landscape_outlined)),
+                          if (identity != null)
+                            PositionedDirectional(
+                              end: 4,
+                              top: 4,
+                              child: IconButton.filledTonal(
+                                onPressed: () => _edit(banner: true),
+                                tooltip: _t('profile_edit_banner'),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                              ),
                             ),
-                          PositionedDirectional(
-                            end: 4,
-                            top: 4,
-                            child: IconButton.filledTonal(
-                              onPressed: () => _edit(banner: true),
-                              tooltip: _t('profile_edit_banner'),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -721,43 +795,53 @@ class ProfileScreenState extends State<ProfileScreen>
                   child: ClipOval(
                     child: avatar == null
                         ? const Icon(Icons.person_outline_rounded, size: 38)
-                        : Image.network(
-                            avatar.toString(),
-                            fit: BoxFit.cover,
-                            cacheWidth: 240,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.person_outline_rounded,
-                              size: 38,
+                        : Semantics(
+                            button: true,
+                            label: _t('profile_photo_caption'),
+                            child: InkWell(
+                              onTap: () =>
+                                  _viewProfileImage(avatar, banner: false),
+                              child: HeroMode(
+                                enabled: motion,
+                                child: Hero(
+                                  tag: _avatarHeroTag,
+                                  transitionOnUserGestures: true,
+                                  child: Image.network(
+                                    avatar.toString(),
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 240,
+                                    errorBuilder: (_, _, _) => const Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 38,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                   ),
                 ),
               ),
-              PositionedDirectional(
-                bottom: 0,
-                start: 0,
-                end: 0,
-                child: Center(
-                  child: Transform.translate(
-                    offset: const Offset(48, 8),
-                    child: IconButton.filledTonal(
-                      icon: const Icon(Icons.edit_outlined, size: 17),
-                      onPressed: _changeAvatar,
-                      tooltip: _t('profile_edit_avatar_website'),
-                    ),
+              if (identity != null)
+                PositionedDirectional(
+                  bottom: 1,
+                  start: 64,
+                  child: IconButton.filledTonal(
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    onPressed: _changeAvatar,
+                    tooltip: _t('profile_edit_avatar_website'),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               Flexible(
                 child: Text(
                   shown,
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.start,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
@@ -782,7 +866,7 @@ class ProfileScreenState extends State<ProfileScreen>
                     }
                     await Clipboard.setData(ClipboardData(text: copy));
                     if (_current(revision)) {
-                      unawaited(HapticFeedback.selectionClick());
+                      unawaited(AppHaptics.selection());
                       _notify('profile_username_copied');
                     }
                   },
@@ -867,23 +951,6 @@ class ProfileScreenState extends State<ProfileScreen>
           ),
         ),
         ProfileHeatmap(days: _heatmap),
-        const ProfileSectionTitle('profile_recent_activity'),
-        if (_preview.isEmpty)
-          Text(
-            _t(
-              _activityFailed
-                  ? 'profile_activity_failed'
-                  : _activityInitialized
-                  ? 'profile_activity_empty'
-                  : 'profile_activity_unavailable',
-            ),
-          ),
-        for (final card in _preview)
-          ProfileActivityTile(
-            card: card,
-            open: _open,
-            seriesFiltered: _ratings.length < ContentRatingFilter.all.length,
-          ),
         ProfileSnapshotSection(
           recentlyChanged: recentlyChanged
               .where((e) => _ratings.contains(e.series.contentRating))
@@ -930,15 +997,6 @@ class ProfileScreenState extends State<ProfileScreen>
                 ? Text(_t('profile_activity_permission'))
                 : ProfileActivityFilters(
                     query: _filters,
-                    names: _filterNames,
-                    contextChanges: Listenable.merge([auth, _settings]),
-                    current: () => _current(revision),
-                    select: (key, id, name) {
-                      if (!_current(revision)) return;
-                      _filterNames[key] = name;
-                      _filter(key, id);
-                    },
-                    ratings: _ratings,
                     change: (key, value) {
                       if (_current(revision)) _filter(key, value);
                     },

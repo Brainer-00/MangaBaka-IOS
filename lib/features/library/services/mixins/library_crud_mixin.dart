@@ -814,18 +814,46 @@ mixin LibraryCrudMixin on LibraryServiceBase {
     if (progressChapter == null && progressVolume == null) return;
     // The quick-action widget owns optimistic display and rollback. Keep the
     // durable row confirmed so logout cannot strand speculative progress.
-    await _send(
-      lease,
-      seriesId,
-      method: 'PUT',
-      success: {200},
-      failureCode: 'UPDATE_PROGRESS_FAILED',
-      body: {
-        'progress_chapter': ?progressChapter,
-        'progress_volume': ?progressVolume,
-        'state': ?nextState,
-      },
-    );
+    var sent = false;
+    try {
+      await _send(
+        lease,
+        seriesId,
+        method: 'PUT',
+        success: {200},
+        failureCode: 'UPDATE_PROGRESS_FAILED',
+        body: {
+          'progress_chapter': ?progressChapter,
+          'progress_volume': ?progressVolume,
+          'state': ?nextState,
+        },
+        beforeSend: () => sent = true,
+      );
+    } on Exception catch (error) {
+      final uncertain =
+          error is NetworkException ||
+          error is ApiException &&
+              (error.statusCode == 408 || error.statusCode >= 500);
+      if (!sent || !uncertain) rethrow;
+      checkLease(lease);
+      // A timed-out PUT may have landed. Reconcile the current entry once;
+      // never send a second mutation to find out.
+      LibraryEntry? confirmed;
+      try {
+        confirmed = await _readEntry(lease, seriesId, reconcile: true);
+      } on Exception {
+        checkLease(lease);
+      }
+      if (confirmed == null ||
+          progressChapter != null &&
+              (confirmed.progressChapter ?? 0) != progressChapter ||
+          progressVolume != null &&
+              (confirmed.progressVolume ?? 0) != progressVolume ||
+          nextState != null && confirmed.state != nextState) {
+        rethrow;
+      }
+      return;
+    }
     final resume = pauseSyncForReconciliation(lease);
     try {
       await owned.updateQuickFields(

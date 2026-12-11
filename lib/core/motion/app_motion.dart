@@ -193,6 +193,12 @@ class MbTappable extends StatefulWidget {
 class _MbTappableState extends State<MbTappable> {
   bool _pressed = false;
 
+  @override
+  void didUpdateWidget(covariant MbTappable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && widget.onLongPress == null) _pressed = false;
+  }
+
   void _set(bool value) {
     if (_pressed == value) return;
     setState(() => _pressed = value);
@@ -210,7 +216,12 @@ class _MbTappableState extends State<MbTappable> {
       onTapUp: enabled ? (_) => _set(false) : null,
       onTapCancel: enabled ? () => _set(false) : null,
       onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
+      onLongPress: widget.onLongPress == null
+          ? null
+          : () {
+              _set(false);
+              widget.onLongPress?.call();
+            },
       child: AnimatedScale(
         scale: pressed && !reduceMotion ? widget.pressedScale : 1.0,
         duration: reduceMotion ? Duration.zero : AppMotion.fast,

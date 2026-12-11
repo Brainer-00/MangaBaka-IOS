@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/network/backend_health_service.dart';
@@ -41,6 +42,7 @@ class ApiClient {
   final bool _ownsClient;
   final Duration _timeout;
   final RateLimitCoordinator _rateLimits;
+  bool _closed = false;
 
   static final _logger = LoggingService.logger;
 
@@ -135,31 +137,60 @@ class ApiClient {
     Duration? timeout,
   }) async {
     _logger.info('$operation: request started');
+    final health =
+        RateLimitCoordinator.appliesTo(url) &&
+            getIt.isRegistered<BackendHealthService>()
+        ? getIt<BackendHealthService>()
+        : null;
+    final foreground = health?.foregroundGeneration;
+    bool current() =>
+        !_closed &&
+        (health == null ||
+            health.acceptsForegroundReads &&
+                foreground == health.foregroundGeneration);
+    void requireCurrent() {
+      if (!current()) {
+        throw NetworkException(
+          message: 'Read was canceled',
+          code: 'STALE_READ',
+        );
+      }
+    }
+
     try {
       final usesRateLimitPolicy = RateLimitCoordinator.appliesTo(url);
       var retries = 0;
       var admissionRequired = false;
       while (true) {
+        requireCurrent();
         if (usesRateLimitPolicy) {
           final waitedForCooldown = await _rateLimits.waitForCooldown();
           if (waitedForCooldown || admissionRequired) {
-            await _rateLimits.waitForRetryAdmission();
+            await _rateLimits.waitForRetryAdmission(
+              search:
+                  url.path == '/v1/series/search' ||
+                  url.path == '/v2/series/search',
+            );
           }
           admissionRequired = false;
         }
 
+        requireCurrent();
         final response = await _client
             .get(url, headers: _headersFor(headers))
             .timeout(
               timeout ?? _timeout,
               onTimeout: () => throw TimeoutException('$operation timed out'),
             );
+        requireCurrent();
 
         _logger.fine('$operation: status ${response.statusCode}');
-        _report(
-          ok: !isServerErrorStatus(response.statusCode),
-          statusCode: response.statusCode,
-        );
+        if (response.statusCode != 429) {
+          _report(
+            ok: !isServerErrorStatus(response.statusCode),
+            statusCode: response.statusCode,
+          );
+        }
 
         // This precedes acceptedStatuses intentionally: callers cannot opt out
         // of the shared MangaBaka rate-limit policy by accepting HTTP 429.
@@ -192,11 +223,13 @@ class ApiClient {
         }
         return ApiResult(statusCode: response.statusCode, body: response.body);
       }
+    } on NetworkException {
+      rethrow;
     } on ApiException {
       rethrow;
     } on TimeoutException catch (e, st) {
       _logger.severe('Request timeout during $operation (${e.runtimeType})');
-      _report(ok: false, error: 'timeout');
+      if (current()) _report(ok: false, error: 'timeout');
       throw NetworkException(
         message: 'Request timed out. Please try again.',
         code: 'TIMEOUT',
@@ -205,7 +238,7 @@ class ApiClient {
       );
     } on http.ClientException catch (e, st) {
       _logger.severe('HTTP client error during $operation (${e.runtimeType})');
-      _report(ok: false, error: e);
+      if (current()) _report(ok: false, error: e);
       throw NetworkException(
         message: 'Network error. Please check your connection.',
         code: 'NETWORK_ERROR',
@@ -216,7 +249,7 @@ class ApiClient {
       _logger.severe(
         'TLS handshake failed during $operation (${e.runtimeType})',
       );
-      _report(ok: false, error: e);
+      if (current()) _report(ok: false, error: e);
       throw NetworkException(
         message: 'Could not establish a secure connection.',
         code: 'NETWORK_ERROR',
@@ -225,7 +258,7 @@ class ApiClient {
       );
     } on SocketException catch (e, st) {
       _logger.severe('Network error during $operation (${e.runtimeType})');
-      _report(ok: false, error: e);
+      if (current()) _report(ok: false, error: e);
       throw NetworkException(
         message: 'Network error. Please check your connection.',
         code: 'NETWORK_ERROR',
@@ -234,7 +267,7 @@ class ApiClient {
       );
     } catch (e, st) {
       _logger.severe('Unexpected error during $operation (${e.runtimeType})');
-      _report(ok: false, error: e);
+      if (current()) _report(ok: false, error: e);
       throw AppError(
         message: 'An unexpected error occurred while trying to $operation',
         originalError: e,
@@ -283,6 +316,8 @@ class ApiClient {
   /// handed a caller-owned [http.Client] (including clients from
   /// [withContext]) — closing someone else's client would break it.
   void close() {
+    if (_closed) return;
+    _closed = true;
     if (_ownsClient) _client.close();
   }
 }

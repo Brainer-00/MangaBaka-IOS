@@ -59,6 +59,9 @@ class _Auth extends ChangeNotifier implements ProfileAuthService {
   @override
   int libraryAuthorizationGeneration = 0;
 
+  @override
+  int sessionGeneration = 0;
+
   void setRead(bool value) {
     readable = value;
     libraryAuthorizationGeneration++;
@@ -79,6 +82,7 @@ class _Auth extends ChangeNotifier implements ProfileAuthService {
 
   void changeAccount(LibraryCacheLease lease) {
     libraryLease = lease;
+    sessionGeneration++;
     notifyListeners();
   }
 

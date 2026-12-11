@@ -9,6 +9,7 @@ import 'package:mangabaka_app/features/profile/screens/translation_credits_scree
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
 import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
+import 'package:mangabaka_app/features/profile/widgets/login/mb_login_button.dart';
 
 /// The top level of settings: one row per category, then the external links.
 ///
@@ -29,6 +30,33 @@ List<Widget> buildSettingsGroups(
         alignment: Alignment.centerRight,
         child: SettingsSearchButton(),
       ),
+    if (auth.isLoggedIn)
+      _category(
+        icon: Icons.person_outline,
+        title: l10n.translate('account'),
+        subtitle: l10n.translate('account_settings_subtitle'),
+        onTap: () => SettingsCategories.account(context, l10n, auth),
+      )
+    else
+      SettingsGroup(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Text(
+                  l10n.translate('account'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                SettingsSignInButton(auth: auth),
+              ],
+            ),
+          ),
+        ],
+      ),
+    const SizedBox(height: 16),
     _category(
       icon: Icons.settings_outlined,
       title: l10n.translate('general'),
@@ -61,17 +89,13 @@ List<Widget> buildSettingsGroups(
       onTap: () => SettingsCategories.content(context, l10n),
     ),
     const SizedBox(height: 16),
-    // Account settings only exist for a signed-in user; there is nothing
-    // behind this row when logged out.
-    if (auth.isLoggedIn) ...[
-      _category(
-        icon: Icons.person_outline,
-        title: l10n.translate('account'),
-        subtitle: l10n.translate('account_settings_subtitle'),
-        onTap: () => SettingsCategories.account(context, l10n, auth),
-      ),
-      const SizedBox(height: 16),
-    ],
+    _category(
+      icon: Icons.accessibility_new_rounded,
+      title: l10n.translate('accessibility'),
+      subtitle: l10n.translate('accessibility_motion_subtitle'),
+      onTap: () => SettingsCategories.accessibility(context, l10n),
+    ),
+    const SizedBox(height: 16),
     _category(
       icon: Icons.privacy_tip_outlined,
       title: l10n.translate('privacy_and_legal'),
@@ -108,6 +132,49 @@ List<Widget> buildSettingsGroups(
       ],
     ),
   ];
+}
+
+class SettingsSignInButton extends StatefulWidget {
+  const SettingsSignInButton({super.key, required this.auth});
+
+  final ProfileAuthService auth;
+
+  @override
+  State<SettingsSignInButton> createState() => _SettingsSignInButtonState();
+}
+
+class _SettingsSignInButtonState extends State<SettingsSignInButton> {
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _signIn() async {
+    if (_busy || widget.auth.isLoggedIn) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await widget.auth.login();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      MBLoginButton(onPressed: _busy ? null : _signIn, isLoading: _busy),
+      if (_failed)
+        Semantics(
+          liveRegion: true,
+          child: Text(LocalizationService().translate('login_failed_retry')),
+        ),
+    ],
+  );
 }
 
 /// A category row. Each sits alone in its own group, which is what gives the

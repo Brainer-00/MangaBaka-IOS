@@ -120,8 +120,10 @@ class MockLibraryService extends Fake implements LibraryService {
   @override
   LibraryCacheLease? get currentLease => activeLease?.call();
   bool deleteCalled = false;
-  int? lastProgressChapter;
+  num? lastProgressChapter;
   bool failProgress = false;
+  Completer<void>? heldProgress;
+  int progressWrites = 0;
   final authoritativeLeases = <LibraryCacheLease?>[];
   Future<LibraryEntry?> Function()? onAuthoritativeRead;
 
@@ -215,10 +217,12 @@ class MockLibraryService extends Fake implements LibraryService {
   @override
   Future<void> updateLibraryEntryProgress(
     String seriesId, {
-    int? progressChapter,
-    int? progressVolume,
+    num? progressChapter,
+    num? progressVolume,
   }) async {
+    progressWrites++;
     lastProgressChapter = progressChapter;
+    await heldProgress?.future;
     if (failProgress) throw StateError('progress failed');
   }
 }
@@ -1161,18 +1165,23 @@ void main() {
       series: series,
     );
     final observed = <num?>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
-        home: Scaffold(
-          body: SeriesQuickActionButton(
-            series: series,
-            entry: entry,
-            onOptimisticProgressChanged: observed.add,
-          ),
+    Widget fixture() => MaterialApp(
+      theme: AppTheme.build(showTooltips: true, palette: EirenYuPalette.dark),
+      home: Scaffold(
+        body: SeriesQuickActionButton(
+          series: series,
+          entry: entry,
+          onOptimisticProgressChanged: observed.add,
         ),
       ),
     );
+    await tester.pumpWidget(fixture());
+    await tester.tap(find.text('+1'));
+    await tester.pump();
+    expect(mockLibraryService.lastProgressChapter, isNull);
+    expect(observed, isEmpty);
+    mockAuthService.isLoggedIn = true;
+    await tester.pumpWidget(fixture());
     await tester.tap(find.text('+1'));
     await tester.pump();
     expect(mockLibraryService.lastProgressChapter, 3);
@@ -1185,6 +1194,58 @@ void main() {
     expect(find.text('2 / 12'), findsOneWidget);
     expect(observed, [3, 4, null]);
   });
+
+  testWidgets(
+    'quick progress keeps fractions, caps a completed series, and ignores rapid taps',
+    (tester) async {
+      mockAuthService.isLoggedIn = true;
+      for (final total in ['12.5', '']) {
+        mockLibraryService.progressWrites = 0;
+        final pending = Completer<void>();
+        mockLibraryService.heldProgress = pending;
+        final series = Series.fromJson({
+          'id': '123',
+          'title': 'Fixture',
+          'total_chapters': total,
+        });
+        final entry = LibraryEntry(
+          id: '1',
+          state: 'completed',
+          progressChapter: 12.25,
+          series: series,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.build(
+              showTooltips: true,
+              palette: EirenYuPalette.dark,
+            ),
+            home: Scaffold(
+              body: SeriesQuickActionButton(
+                key: ValueKey(total),
+                series: series,
+                entry: entry,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('+1'));
+        await tester.pump();
+        await tester.tap(find.text('+1'));
+        expect(mockLibraryService.progressWrites, 1);
+        expect(
+          mockLibraryService.lastProgressChapter,
+          total.isEmpty ? 13.25 : 12.5,
+        );
+        pending.complete();
+        await tester.pumpAndSettle();
+        if (total.isNotEmpty) {
+          await tester.tap(find.text('+1'));
+          expect(mockLibraryService.progressWrites, 1);
+        }
+      }
+    },
+  );
 }
 
 void _noop() {}

@@ -2,6 +2,7 @@ import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart
 import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
@@ -49,7 +50,10 @@ class _SearchSuggestionsPanelState extends State<SearchSuggestionsPanel> {
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 180),
+      duration: AppMotion.durationOf(
+        context,
+        const Duration(milliseconds: 180),
+      ),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: widget.showSuggestions

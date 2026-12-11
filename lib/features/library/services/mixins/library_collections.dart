@@ -32,6 +32,9 @@ extension LibraryCollections on LibraryCrudMixin {
   static const _listsPath = '$_entryPath/lists';
   static const _bulkPath = '$_entryPath/bulk';
 
+  Future<List<AccountLibraryList>> importTargetLists(LibraryCacheLease lease) =>
+      _fetchAccountLibraryLists(lease, strict: true);
+
   static final _space = RegExp(
     r'[\s\u0085\u00a0\u1680\u2000-\u200a'
     r'\u2028\u2029\u202f\u205f\u3000]+',
@@ -272,7 +275,19 @@ extension LibraryCollections on LibraryCrudMixin {
     AccountLibraryList? original,
     required String name,
     required bool isPrivate,
+    bool Function()? canSubmit,
+    void Function(AccountLibraryList)? onConfirmed,
   }) => _enqueue([_key], (lease) async {
+    void requireAccess() {
+      if (canSubmit?.call() == false) {
+        throw AuthException(
+          message: 'List action changed',
+          code: 'LIST_ACTION_OBSOLETE',
+        );
+      }
+    }
+
+    requireAccess();
     final listId = original?.id;
     final normalized = normalizeListName(name);
     final rename =
@@ -340,6 +355,7 @@ extension LibraryCollections on LibraryCrudMixin {
         method: listId == null ? 'POST' : 'PATCH',
         success: {200},
         failureCode: 'COLLECTION_WRITE_FAILED',
+        beforeSend: requireAccess,
         body: {
           if (sendName) 'name': normalized,
           if (sendPrivacy) 'is_private': isPrivate,
@@ -355,6 +371,8 @@ extension LibraryCollections on LibraryCrudMixin {
           (sendPrivacy && saved.isPrivate != isPrivate)) {
         throw const FormatException('Unexpected list write response');
       }
+      checkLease(lease);
+      onConfirmed?.call(saved);
       try {
         await owned.upsertConfirmedList(
           lease,

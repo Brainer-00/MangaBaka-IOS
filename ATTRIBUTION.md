@@ -8,6 +8,8 @@ MangaBaka iOS is independently maintained by [Brainer-00](https://github.com/Bra
 
 MangaBaka iOS is derived from the open-source [Oazzies/MangaBaka-App](https://github.com/Oazzies/MangaBaka-App), originally maintained by Oazzies and contributors.
 
+The mobile transfer hub adapts the segmented navigation, compact source cards and separate acquisition, review and export steps from the Apache-2.0 upstream implementation. EirenYu uses its own matching, scoped writes and import reconciliation for those steps. [Pinned upstream transfer source](https://github.com/Oazzies/MangaBaka-App/tree/60c5e51c29a7451949f676eaf3aa19f902bc0328/lib/features/library/import)
+
 The upstream application code and this repository's application code are distributed under the [Apache License 2.0](LICENSE), as applicable. Upstream attribution is a permanent part of this project and should not be removed.
 
 ## MangaBaka service and data

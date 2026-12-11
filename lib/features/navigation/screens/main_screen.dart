@@ -143,20 +143,42 @@ class MainScreenState extends State<MainScreen> {
     setState(() {});
   }
 
-  void _onItemTapped(int index) {
+  bool _changingTab = false;
+  int? _pendingTab;
+
+  Future<void> _onItemTapped(int index) async {
+    if (ModalRoute.isCurrentOf(context) == false || _returningToLibrary) return;
+    if (_changingTab) {
+      _pendingTab = index;
+      return;
+    }
     if (_selectedIndex == index) return;
-    AppKeyboard.dismiss();
-    _logger.info('Tab switched to: $index');
-    setState(() => _selectedIndex = index);
-    _selectedIndexNotifier.value = index;
-    // Pop series detail (or any nested route) so switching tabs always
-    // returns to the tab root within the nested navigator.
-    _contentNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    _changingTab = true;
+    try {
+      final navigator = _contentNavigatorKey.currentState;
+      if (navigator != null) {
+        while (navigator.canPop()) {
+          final route = _contentRoutes.top;
+          if (route == null || !await navigator.maybePop()) return;
+          if (!mounted || !navigator.mounted || route.isActive) return;
+        }
+      }
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      final destination = _pendingTab ?? index;
+      if (destination == _selectedIndex) return;
+      AppKeyboard.dismiss();
+      _logger.info('Tab switched to: $destination');
+      setState(() => _selectedIndex = destination);
+      _selectedIndexNotifier.value = destination;
+    } finally {
+      _changingTab = false;
+      _pendingTab = null;
+    }
   }
 
   Future<void> _onDestinationTapped(int index) async {
-    if (index != _selectedIndex) {
-      _onItemTapped(index);
+    if (index != _selectedIndex || _changingTab) {
+      await _onItemTapped(index);
       return;
     }
     if (ModalRoute.isCurrentOf(context) == false) return;

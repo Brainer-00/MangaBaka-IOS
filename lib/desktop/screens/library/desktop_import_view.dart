@@ -474,7 +474,9 @@ class DesktopImportView extends StatelessWidget {
                     row: row,
                     l10n: l10n,
                     onToggle: () => c.toggle(row),
-                    onChange: () => reviewImportMatch(context, c, row),
+                    onChange: c.canEdit(row)
+                        ? () => reviewImportMatch(context, c, row)
+                        : null,
                   ),
                   ImportReviewDetails(row, c.state),
                 ],
@@ -491,7 +493,7 @@ class _ReviewRow extends StatelessWidget {
   final ImportRow row;
   final LocalizationService l10n;
   final VoidCallback onToggle;
-  final VoidCallback onChange;
+  final VoidCallback? onChange;
 
   const _ReviewRow({
     required this.row,
@@ -500,15 +502,7 @@ class _ReviewRow extends StatelessWidget {
     required this.onChange,
   });
 
-  String get _status => switch (row.status) {
-    ImportRowStatus.pending => l10n.translate('import_matching'),
-    ImportRowStatus.matched =>
-      row.matchReviewed ? '' : l10n.translate('transfer_ambiguous'),
-    ImportRowStatus.excluded => l10n.translate('transfer_excluded_policy'),
-    ImportRowStatus.notFound => l10n.translate('import_no_match'),
-    ImportRowStatus.inLibrary => l10n.translate('import_in_library'),
-    ImportRowStatus.failed => l10n.translate('import_check_failed'),
-  };
+  String get _status => l10n.translate(importReviewStatusKey(row));
 
   @override
   Widget build(BuildContext context) {
@@ -596,8 +590,7 @@ class _ReviewRow extends StatelessWidget {
                   : AppConstants.textMutedColor,
             ),
           ],
-          if (row.candidates.isNotEmpty &&
-              (row.candidates.length > 1 || !row.matchReviewed)) ...[
+          if (onChange != null) ...[
             const SizedBox(width: 12),
             DesktopPillButton(
               label: l10n.translate('import_change_match'),

@@ -149,4 +149,84 @@ class UniversalImportDocument {
     }
     return normalized;
   }
+
+  /// Import explicit external identities and tracking columns. A generic ID,
+  /// numeric status or unlabelled score may use ComicK's own scale.
+  List<ImportEntry> comicKEntries() {
+    final separators = RegExp('[^a-z0-9]');
+    final numericId = RegExp(r'^[1-9][0-9]{0,14}$');
+    final mangaUpdatesId = RegExp(r'^[a-z0-9]{1,32}$');
+    final output = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final fields = {
+        for (final cell in row.entries)
+          cell.key.toLowerCase().replaceAll(separators, ''): cell.value,
+      };
+      String? cell(List<String> keys) => keys
+          .map((key) => fields[key]?.toString().trim())
+          .nonNulls
+          .where((value) => value.isNotEmpty)
+          .firstOrNull;
+      final title = cell(const ['title', 'mangatitle', 'comictitle']);
+      final media = cell(const ['mediatype'])?.toLowerCase();
+      if (title == null || media != null && media != 'manga') {
+        throw const FormatException('Choose a ComicK manga export with titles');
+      }
+      (String, String)? reference;
+      for (final (provider, keys) in const [
+        ('anilist', ['anilistid', 'anilist', 'externalidsanilist']),
+        (
+          'my-anime-list',
+          ['myanimelistid', 'malid', 'myanimelist', 'externalidsmyanimelist'],
+        ),
+        (
+          'manga-updates',
+          ['mangaupdatesid', 'mangaupdates', 'externalidsmangaupdates'],
+        ),
+      ]) {
+        final id = cell(keys);
+        final pattern = provider == 'manga-updates'
+            ? mangaUpdatesId
+            : numericId;
+        if (id != null && pattern.hasMatch(id)) {
+          reference = (provider, id);
+          break;
+        }
+      }
+      final privacy = cell(const ['isprivate', 'private']);
+      output.add({
+        'title': title,
+        'status': cell(const ['statusname', 'readingstatus', 'status']),
+        if (reference != null) ...{
+          'source': reference.$1,
+          'source_id': reference.$2,
+        },
+        'progress_chapter': cell(const [
+          'progresschapter',
+          'readchapter',
+          'chapter',
+        ]),
+        'progress_volume': cell(const [
+          'progressvolume',
+          'readvolume',
+          'volume',
+        ]),
+        'rating': cell(const ['rating100', 'score100']),
+        'start_date': cell(const ['startdate']),
+        'finish_date': cell(const ['finishdate']),
+        'number_of_rereads': cell(const ['numberofrereads', 'rereads']),
+        'note': fields['note'] ?? fields['notes'],
+        'is_private': switch (privacy?.toLowerCase()) {
+          'true' || 'yes' || '1' => true,
+          'false' || 'no' || '0' => false,
+          _ => privacy,
+        },
+      });
+    }
+    return ImportParser.parse(
+      jsonEncode(output),
+      format: ImportFormat.json,
+      rejectOversized: true,
+    );
+  }
 }

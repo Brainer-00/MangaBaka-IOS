@@ -1,11 +1,5 @@
 import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
-import 'dart:async';
 
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
@@ -116,68 +110,33 @@ class ProfileActivityFilters extends StatelessWidget {
   const ProfileActivityFilters({
     super.key,
     required this.query,
-    required this.ratings,
     required this.change,
-    required this.names,
-    required this.current,
-    required this.contextChanges,
-    required this.select,
   });
 
   final Map<String, String> query;
-  final Map<String, String> names;
-  final Listenable contextChanges;
-  final bool Function() current;
-  final void Function(String key, String id, String name) select;
-  final Set<String> ratings;
   final void Function(String key, String? value) change;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 6,
-    children: [
-      _menu('window', 'profile_activity_grouping', {
-        '3h': _t('profile_activity_3h'),
-        '1d': _t('profile_activity_1d'),
-      }, defaultLabel: 'profile_activity_preferred'),
-      _menu('event_type', 'profile_activity_event', {
-        for (final value in [
-          'entry_added',
-          'entry_removed',
-          'state_change',
-          'rating_change',
-          'progress_update',
-        ])
-          value: _t('profile_event_$value'),
-      }),
-      _menu('type', 'profile_media_type', {
-        for (final value in [
-          'manga',
-          'manhwa',
-          'manhua',
-          'novel',
-          'oel',
-          'other',
-        ])
-          value: _t('type_$value'),
-      }),
-      _menu('content_rating', 'profile_content_rating', {
-        for (final value in ratings) value: _t('content_rating_$value'),
-      }),
-      _menu('status', 'profile_publication_status', {
-        for (final value in [
-          'releasing',
-          'completed',
-          'upcoming',
-          'hiatus',
-          'cancelled',
-        ])
-          value: _t('status_$value'),
-      }),
-      _id(context, 'series_id', 'profile_filter_series'),
-      _id(context, 'publisher_id', 'profile_filter_publisher'),
-    ],
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      spacing: 8,
+      children: [
+        _menu('window', 'profile_activity_grouping', {
+          '3h': _t('profile_activity_3h'),
+          '1d': _t('profile_activity_1d'),
+        }, defaultLabel: 'profile_activity_preferred'),
+        _menu('event_type', 'profile_activity_event', {
+          for (final value in [
+            'state_change',
+            'rating_change',
+            'progress_update',
+          ])
+            value: _t('profile_event_$value'),
+          'entry_added,entry_removed': _t('profile_activity_added_removed'),
+        }),
+      ],
+    ),
   );
 
   Widget _menu(
@@ -195,194 +154,6 @@ class ProfileActivityFilters extends StatelessWidget {
         PopupMenuItem(value: value.key, child: Text(value.value)),
     ],
     child: _FilterLabel(values[query[key]] ?? _t(label), Icons.expand_more),
-  );
-
-  Widget _id(BuildContext context, String key, String label) {
-    final name = names[key];
-    return InputChip(
-      label: Text(name ?? _t(label), overflow: TextOverflow.ellipsis),
-      avatar: Icon(
-        key == 'series_id' ? Icons.menu_book_outlined : Icons.business_outlined,
-      ),
-      onDeleted: name == null ? null : () => change(key, null),
-      onPressed: () async {
-        final value = await showModalBottomSheet<_ActivityChoice>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (_) => ListenableBuilder(
-            listenable: contextChanges,
-            builder: (context, _) => current()
-                ? ActivityFilterPicker(
-                    publisher: key == 'publisher_id',
-                    label: label,
-                    ratings: ratings,
-                    current: current,
-                  )
-                : Center(child: Text(_t('profile_activity_permission'))),
-          ),
-        );
-        if (context.mounted && current() && value != null) {
-          select(key, value.id, value.name);
-        }
-      },
-    );
-  }
-}
-
-typedef _ActivityChoice = ({String id, String name, Widget thumbnail});
-
-class ActivityFilterPicker extends StatefulWidget {
-  const ActivityFilterPicker({
-    super.key,
-    required this.publisher,
-    required this.label,
-    required this.ratings,
-    required this.current,
-  });
-
-  final bool publisher;
-  final String label;
-  final Set<String> ratings;
-  final bool Function() current;
-
-  @override
-  State<ActivityFilterPicker> createState() => _ActivityFilterPickerState();
-}
-
-class _ActivityFilterPickerState extends State<ActivityFilterPicker> {
-  Timer? _debounce;
-  int _revision = 0;
-  bool _loading = false;
-  bool _failed = false;
-  String _query = '';
-  List<_ActivityChoice> _results = [];
-
-  void _search(String value) {
-    _debounce?.cancel();
-    final revision = ++_revision;
-    final query = value.trim();
-    setState(() {
-      _query = query;
-      _loading = query.length >= 2;
-      _failed = false;
-      _results = [];
-    });
-    if (!_loading) return;
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
-      bool current() => mounted && widget.current() && revision == _revision;
-      if (!current()) return;
-      try {
-        final List<_ActivityChoice> results;
-        if (widget.publisher) {
-          final page = await getIt<PublisherDiscoveryService>().directory(
-            query: query,
-            limit: 20,
-          );
-          results = [
-            for (final item in page.items)
-              (
-                id: '${item.id}',
-                name: item.name,
-                thumbnail: PublisherLogo(item, width: 36, height: 42),
-              ),
-          ];
-        } else {
-          final page = await getIt<SeriesSearchService>().searchCatalogue(
-            query: query,
-            filters: SearchFilters(),
-            sortBy: 'relevance_desc',
-            page: 1,
-            allowedRatings: widget.ratings,
-          );
-          results = [
-            for (final item in page.items)
-              if (widget.ratings.contains(item.contentRating) &&
-                  item.state == 'active' &&
-                  item.mergedWith == null)
-                (
-                  id: item.id,
-                  name: item.title,
-                  thumbnail: MbCover(
-                    url: item.coverUrl,
-                    contentRating: item.contentRating,
-                    width: 36,
-                    height: 48,
-                  ),
-                ),
-          ];
-        }
-        if (current()) setState(() => _results = results);
-      } catch (_) {
-        if (current()) setState(() => _failed = true);
-      } finally {
-        if (current()) setState(() => _loading = false);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: FractionallySizedBox(
-      heightFactor: .85,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          spacing: 12,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _t(widget.label),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            TextField(
-              autofocus: true,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: _t(
-                  widget.publisher
-                      ? 'search_publishers_hint'
-                      : 'profile_search_titles',
-                ),
-              ),
-              onChanged: _search,
-            ),
-            if (_loading) const LinearProgressIndicator(),
-            if (_failed)
-              TextButton(
-                onPressed: () => _search(_query),
-                child: Text(_t('retry')),
-              ),
-            if (!_loading && !_failed && _query.length >= 2 && _results.isEmpty)
-              Text(_t('no_results')),
-            Expanded(
-              child: ListView.builder(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                itemCount: _results.length,
-                itemBuilder: (context, index) {
-                  final result = _results[index];
-                  return ListTile(
-                    leading: result.thumbnail,
-                    title: Text(result.name),
-                    onTap: () {
-                      if (widget.current()) Navigator.pop(context, result);
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
   );
 }
 

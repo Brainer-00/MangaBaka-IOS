@@ -120,6 +120,7 @@ class BrowseContent extends StatelessWidget {
         child: EntryListItem(
           key: ValueKey('${activeStyle.name}_${series.id}'),
           series: series,
+          onCoverDetails: () => onNavigateToDetail(series),
           listStyle: activeStyle,
         ),
       ),

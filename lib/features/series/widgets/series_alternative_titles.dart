@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mangabaka_app/core/motion/app_haptics.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -17,7 +18,7 @@ class SeriesCopyTitleButton extends StatelessWidget {
       icon: const Icon(Icons.copy_outlined, size: 18),
       onPressed: () async {
         await Clipboard.setData(ClipboardData(text: title));
-        HapticFeedback.selectionClick();
+        await AppHaptics.selection();
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -48,6 +49,35 @@ class SeriesAlternativeTitles extends StatefulWidget {
 
 class _SeriesAlternativeTitlesState extends State<SeriesAlternativeTitles> {
   bool _expanded = false;
+  double? _expansionOffset;
+
+  void _toggle(Duration duration) {
+    final position = Scrollable.maybeOf(context)?.position;
+    if (!_expanded) _expansionOffset = position?.pixels;
+    setState(() => _expanded = !_expanded);
+    if (!_expanded && duration == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restoreAnchor());
+    }
+  }
+
+  void _restoreAnchor() {
+    if (!mounted || _expanded || _expansionOffset == null) return;
+    final position = Scrollable.maybeOf(context)?.position;
+    final offset = _expansionOffset!;
+    _expansionOffset = null;
+    if (position == null || !position.hasContentDimensions) return;
+    final target = offset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (position.pixels == target) return;
+    final duration = AppMotion.durationOf(context, AppMotion.base);
+    if (duration == Duration.zero) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(target, duration: duration, curve: AppMotion.enter);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +124,7 @@ class _SeriesAlternativeTitlesState extends State<SeriesAlternativeTitles> {
           ),
         if (aliases.length > 3)
           TextButton(
-            onPressed: () => setState(() => _expanded = !_expanded),
+            onPressed: () => _toggle(duration),
             child: Text(
               translate(
                 _expanded
@@ -113,6 +143,7 @@ class _SeriesAlternativeTitlesState extends State<SeriesAlternativeTitles> {
               alignment: Alignment.topCenter,
               duration: duration,
               curve: AppMotion.enter,
+              onEnd: _restoreAnchor,
               child: content,
             ),
     );

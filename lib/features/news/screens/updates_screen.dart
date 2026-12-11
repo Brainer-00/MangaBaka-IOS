@@ -35,6 +35,8 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   String? _type;
   bool _failed = false;
   bool _refreshFailed = false;
+  bool _sparse = false;
+  bool _loading = false;
   bool _initial = true;
   late Set<String> _ratings;
 
@@ -72,13 +74,17 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       _nextPage = 1;
       _failed = false;
       _refreshFailed = false;
+      _sparse = false;
       _initial = true;
     });
     unawaited(_load(reset: true));
   }
 
   void _paginate() {
-    if (!_failed && _scroll.hasClients && _scroll.position.extentAfter < 420) {
+    if (!_failed &&
+        !_sparse &&
+        _scroll.hasClients &&
+        _scroll.position.extentAfter < 420) {
       unawaited(_load());
     }
   }
@@ -92,6 +98,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     }
     if (_nextPage == null && !reset) return Future.value();
     _pendingReset = reset;
+    setState(() => _loading = true);
     final generation = _generation;
     final type = _type;
     final ratings = _ratings;
@@ -144,19 +151,24 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
               if (reset && (rows.isNotEmpty || page == null)) _articles.clear();
               _articles.addAll(rows);
               _nextPage = page;
-              _failed = rows.isEmpty && page != null;
+              _failed = false;
+              _sparse = rows.isEmpty && page != null;
               _refreshFailed = false;
             });
           } catch (_) {
             if (current()) {
               setState(() {
                 _failed = true;
+                _sparse = false;
                 _refreshFailed = reset;
               });
             }
           } finally {
             if (current()) {
-              setState(() => _initial = false);
+              setState(() {
+                _initial = false;
+                _loading = false;
+              });
             }
           }
         }().whenComplete(() {
@@ -217,13 +229,19 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       itemCount:
                           rows.length +
-                          (_initial || _failed || rows.isEmpty ? 1 : 0),
+                          (_initial ||
+                                  _loading ||
+                                  _failed ||
+                                  _sparse ||
+                                  rows.isEmpty
+                              ? 1
+                              : 0),
                       itemBuilder: (context, index) {
                         if (index == rows.length) {
                           return Padding(
                             padding: const EdgeInsets.all(20),
                             child: Center(
-                              child: _initial
+                              child: _initial || _loading
                                   ? const CircularProgressIndicator()
                                   : _failed
                                   ? TextButton(
@@ -232,6 +250,11 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                                         refresh: _refreshFailed,
                                       ),
                                       child: Text(t('retry')),
+                                    )
+                                  : _sparse
+                                  ? TextButton(
+                                      onPressed: () => _load(),
+                                      child: Text(t('updates_continue')),
                                     )
                                   : Text(t('no_results')),
                             ),

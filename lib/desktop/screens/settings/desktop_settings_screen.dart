@@ -2,6 +2,7 @@ import 'package:mangabaka_app/features/profile/widgets/settings/content_preferen
 import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/features/profile/screens/settings/settings_root_groups.dart';
 import 'package:flutter/services.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -81,11 +82,7 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
 
   void _onAuthChanged() {
     if (!mounted) return;
-    if (!_auth.isLoggedIn && _selected == _Category.account) {
-      _select(_Category.general);
-    } else {
-      setState(() {});
-    }
+    setState(() {});
   }
 
   void _select(_Category category) {
@@ -177,11 +174,11 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
 
   Widget _nav(LocalizationService l10n) {
     final categories = [
+      _Category.account,
       _Category.general,
       _Category.appearance,
       _Category.lists,
       _Category.content,
-      if (_auth.isLoggedIn) _Category.account,
       _Category.privacyLegal,
       _Category.advanced,
     ];
@@ -702,6 +699,12 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
 
   // ─── Account Category ───────────────────────────────────────────────────────
   Widget _buildAccount(LocalizationService l10n) {
+    if (!_auth.isLoggedIn) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SettingsSignInButton(auth: _auth),
+      );
+    }
     return DesktopCard(
       showBorder: false,
       padding: const EdgeInsets.all(20),

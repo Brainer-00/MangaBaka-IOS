@@ -2,6 +2,38 @@ import 'package:mangabaka_app/features/library/models/library_entry.dart';
 
 typedef Journey = ({LibraryEntry entry, int days});
 
+/// Shared score range keeps the equality line at 45 degrees in score space.
+class ScoreDomain {
+  const ScoreDomain._(this.minimum, this.maximum, this.step);
+
+  factory ScoreDomain.fit(Iterable<double> values) {
+    var lowest = 100.0;
+    var highest = 0.0;
+    for (final value in values) {
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
+    }
+    if (lowest > highest) return const ScoreDomain._(0, 100, 25);
+    final step = highest - lowest > 55 ? 25 : 10;
+    var min = (((lowest - 4) / step).floor() * step).clamp(0, 100);
+    var max = (((highest + 4) / step).ceil() * step).clamp(0, 100);
+    if (max - min < step * 2) {
+      min = (min - step).clamp(0, 100);
+      max = (max + step).clamp(0, 100);
+    }
+    return ScoreDomain._(min, max, step);
+  }
+
+  final int minimum, maximum, step;
+  Iterable<int> get ticks sync* {
+    for (var value = minimum; value <= maximum; value += step) {
+      yield value;
+    }
+  }
+
+  double fraction(double score) => (score - minimum) / (maximum - minimum);
+}
+
 /// Describes the current tracked snapshot, including permitted private entries.
 /// Historical totals cannot be reconstructed from these current values.
 class ProfileMetrics {
@@ -15,12 +47,19 @@ class ProfileMetrics {
     num rhythmChapters = 0;
     var rhythmDays = 0;
     DateTime? oldest;
-    final ordered = entries.toList()
-      ..sort((a, b) {
-        final series = a.series.id.compareTo(b.series.id);
-        return series == 0 ? a.id.compareTo(b.id) : series;
-      });
-    for (final entry in ordered) {
+    final daysByPrefix = <String, DateTime?>{};
+    DateTime? snapshotDay(String? value) {
+      if (value == null || value.length < 10) return null;
+      final prefix = value.substring(0, 10);
+      return daysByPrefix.putIfAbsent(prefix, () => day(prefix));
+    }
+
+    bool before(LibraryEntry left, LibraryEntry right) {
+      final series = left.series.id.compareTo(right.series.id);
+      return series == 0 ? left.id.compareTo(right.id) < 0 : series < 0;
+    }
+
+    for (final entry in entries) {
       final chapter = progress(entry.progressChapter);
       final volume = progress(entry.progressVolume);
       chapters += chapter;
@@ -29,22 +68,33 @@ class ProfileMetrics {
       if (entry.state != 'plan_to_read' &&
           entry.state != 'considering' &&
           (entry.progressChapter == 0 || entry.progressVolume == 0) &&
-          chapter == 0 &&
-          volume == 0) {
+          (entry.progressChapter == null || entry.progressChapter == 0) &&
+          (entry.progressVolume == null || entry.progressVolume == 0)) {
         zeroProgress++;
       }
       if (entry.state == 'plan_to_read') planned++;
       if (entry.state == 'completed') completed++;
       final score = entry.rating;
-      if (score != null && score.isFinite && score >= 0 && score <= 100) {
+      if (isRated(score)) {
+        final rated = score!;
         scores++;
-        scoreTotal += score;
-        if (highest == null || score > highest!.rating!) highest = entry;
+        scoreTotal += rated;
+        final current = highest;
+        if (current == null ||
+            rated > current.rating! ||
+            rated == current.rating && before(entry, current)) {
+          highest = entry;
+        }
       }
       final rereadCount = progress(entry.numberOfRereads);
-      if (rereadCount > (mostReread?.numberOfRereads ?? 0)) mostReread = entry;
-      final start = day(entry.startDate);
-      final finish = day(entry.finishDate);
+      final most = mostReread;
+      final record = most?.numberOfRereads ?? 0;
+      if (rereadCount > record ||
+          (most != null && rereadCount == record && before(entry, most))) {
+        mostReread = entry;
+      }
+      final start = snapshotDay(entry.startDate);
+      final finish = snapshotDay(entry.finishDate);
       final hasStart = start != null && !start.isAfter(today);
       final hasDatedFinish =
           hasStart &&
@@ -53,7 +103,7 @@ class ProfileMetrics {
           !finish.isAfter(today);
       if (hasStart) started++;
       if (hasDatedFinish) finished++;
-      final created = day(entry.createdAt);
+      final created = snapshotDay(entry.createdAt);
       if (created != null &&
           !created.isAfter(today) &&
           (oldest == null || created.isBefore(oldest))) {
@@ -61,10 +111,16 @@ class ProfileMetrics {
       }
       if (entry.state == 'completed' && hasDatedFinish) {
         final days = finish.difference(start).inDays;
-        if (longest == null || days > longest!.days) {
+        final long = longest;
+        if (long == null ||
+            days > long.days ||
+            days == long.days && before(entry, long.entry)) {
           longest = (entry: entry, days: days);
         }
-        if (fastest == null || days < fastest!.days) {
+        final fast = fastest;
+        if (fast == null ||
+            days < fast.days ||
+            days == fast.days && before(entry, fast.entry)) {
           fastest = (entry: entry, days: days);
         }
         totalDays += days;
@@ -104,6 +160,9 @@ class ProfileMetrics {
 
   static num progress(num? value) =>
       value != null && value.isFinite && value >= 0 ? value : 0;
+
+  static bool isRated(num? score) =>
+      score != null && score.isFinite && score > 0 && score <= 100;
 
   static DateTime? day(String? value) {
     if (value == null || value.length < 10) return null;

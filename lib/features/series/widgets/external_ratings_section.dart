@@ -76,7 +76,10 @@ class ExternalRatingsSection extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  const RatingStar(icon: Icons.stars_rounded),
+                  Text(
+                    'MangaBaka',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
                   Text(aggregate.toStringAsFixed(1)),
                   if (uri != null) const Icon(Icons.open_in_new, size: 14),
                 ],

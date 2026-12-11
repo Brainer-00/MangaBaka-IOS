@@ -14,6 +14,7 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
@@ -21,11 +22,14 @@ import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/desktop/desktop_layout.dart';
 import 'package:mangabaka_app/desktop/screens/library/desktop_import_view.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
+import 'package:mangabaka_app/features/library/import/import_correction_memory.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
 import 'package:mangabaka_app/features/library/import/import_sources.dart';
 import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
+import 'package:mangabaka_app/features/library/import/universal_import_document.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
@@ -43,6 +47,11 @@ class BulkImportScreen extends StatefulWidget {
     this.directAniList = false,
     this.allowExternalIds = true,
     this.initialInput,
+    this.sourceInstructions,
+    this.allowedExtensions,
+    this.offerTitleFallback = false,
+    this.acquisitionUrl,
+    this.preparedSource = false,
   });
 
   final ImportFormat initialFormat;
@@ -50,6 +59,11 @@ class BulkImportScreen extends StatefulWidget {
   final bool directAniList;
   final bool allowExternalIds;
   final String? initialInput;
+  final String? sourceInstructions;
+  final List<String>? allowedExtensions;
+  final bool offerTitleFallback;
+  final String? acquisitionUrl;
+  final bool preparedSource;
 
   static void open(BuildContext context) => Navigator.of(
     context,
@@ -71,6 +85,15 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
   late ImportFormat _format = widget.initialFormat;
   bool _useStates = true;
+  bool _titleFallback = false;
+  Map<int, String> _targetLists = const {};
+  Map<String, AccountLibraryList> _sourceDestinations = const {};
+  final _createdLists = <int, String>{};
+  int _unconfirmedMemberships = 0;
+  static const _maxListsPerEntry = 30;
+  bool _loadingLists = false;
+  bool _readingFile = false;
+  List<ImportEntry>? _validatedEntries;
 
   /// The file the text was loaded from, if it was.
   String? _fileName;
@@ -100,7 +123,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     _text.text = widget.initialInput ?? '';
     _text.addListener(_onTextChanged);
     final initialIdentity = _identity;
-    if (widget.initialInput != null) {
+    if (widget.initialInput != null && !widget.preparedSource) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _identity == initialIdentity && _lease != null) _match();
       });
@@ -132,6 +155,14 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       match: _matcher.match,
       rejectOversized: true,
       ratings: ContentRatingFilter.allowed(settings.contentPreferences),
+      canCorrect: () => _auth.canWriteLibrary,
+      correctionMemory: lease == null || !widget.allowExternalIds
+          ? null
+          : ImportCorrectionMemory(lease.owner.id),
+      resolveCandidate: (id) {
+        current();
+        return getIt<SeriesService>().fetchSeries(id, refresh: true);
+      },
       isCurrent: () =>
           mounted &&
           transferIdentity(_auth) == identity &&
@@ -142,6 +173,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         final matches = await _matcher.resolve(
           entry,
           allowExternalIds: widget.allowExternalIds,
+          allowTitleFallback: !widget.offerTitleFallback || _titleFallback,
         );
         _library.checkLease(original);
         if (!mounted || transferIdentity(_auth) != identity) return [];
@@ -157,6 +189,8 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       submitRows: (rows) async {
         final controller = _controller;
         final revision = controller.reviewRevision;
+        final targets = _targetLists;
+        final destinations = _sourceDestinations;
         final allowed = ContentRatingFilter.allowed(
           settings.contentPreferences,
         );
@@ -165,6 +199,8 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             transferIdentity(_auth) == identity &&
             identical(controller, _controller) &&
             revision == controller.reviewRevision &&
+            identical(targets, _targetLists) &&
+            identical(destinations, _sourceDestinations) &&
             _auth.canReadLibrary &&
             _auth.canWriteLibrary &&
             ModalRoute.of(context)?.isCurrent == true &&
@@ -178,10 +214,16 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         EntryField<T> field<T>(T? value) =>
             value == null ? const EntryField.omitted() : EntryField.set(value);
         final drafts = <({Series series, LibraryEntryDraft draft})>[];
+        final privateListIds = <int>{};
         for (final item in rows) {
           final match = item.series;
           if (!allowed.contains(match.contentRating)) continue;
           final tracking = item.row.tracking;
+          final mapped = item.row.sourceLists
+              .map((name) => destinations[name]?.id)
+              .nonNulls;
+          final lists = {...targets.keys, ...mapped};
+          privateListIds.addAll(mapped);
           drafts.add((
             series: match,
             draft: LibraryEntryDraft(
@@ -197,6 +239,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
               note: field(tracking?.note),
               priority: field(tracking?.priority),
               isPrivate: field(tracking?.isPrivate),
+              lists: field(lists.isEmpty ? null : lists.toList()),
             ),
           ));
         }
@@ -209,6 +252,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             current(),
             drafts,
             canSubmit: canSubmit,
+            privateListIds: privateListIds,
           );
           if (result.outcome == LibraryBulkInsertOutcome.rejected) {
             return (
@@ -218,6 +262,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
               uncertain: 0,
             );
           }
+          _unconfirmedMemberships += result.unconfirmedMemberships;
           if (result.outcome != LibraryBulkInsertOutcome.confirmed ||
               result.members == null) {
             return (
@@ -273,7 +318,14 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     _controller.dispose();
     _controller = _makeController(_lease);
     _text.clear();
-    setState(() => _fileName = null);
+    setState(() {
+      _fileName = null;
+      _targetLists = const {};
+      _sourceDestinations = const {};
+      _createdLists.clear();
+      _loadingLists = false;
+      _readingFile = false;
+    });
   }
 
   void _onPolicy() => _controller.updateRatings(
@@ -282,7 +334,12 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
   void _onTextChanged() {
     _sourceRevision++;
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {
+        _sourceDestinations = const {};
+        _validatedEntries = null;
+      });
+    }
   }
 
   @override
@@ -300,19 +357,35 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     final origin = TransferOrigin(_auth, context);
     final controller = _controller;
     final revision = ++_sourceRevision;
-    if (!origin.current) return;
+    if (!origin.current || _readingFile) return;
     bool current() => origin.current && revision == _sourceRevision;
     if (_text.text.length > ImportFileReader.maxDecompressedBytes) {
       _sourceFailed(const ImportSourceException('transfer_limit'));
       return;
     }
     try {
-      await controller.start(
-        _text.text,
-        format: _format,
-        useStates: _useStates,
-        fileName: _fileName,
-      );
+      final text = _text.text;
+      final input = (text, _format, _fileName);
+      var entries = _validatedEntries;
+      if (entries == null && text.length >= 65536) {
+        setState(() => _readingFile = true);
+        try {
+          entries = await compute(_validateImportSource, input);
+        } finally {
+          if (origin.authorized) setState(() => _readingFile = false);
+        }
+      }
+      if (!current()) return;
+      if (entries == null) {
+        await controller.start(
+          text,
+          format: _format,
+          useStates: _useStates,
+          fileName: _fileName,
+        );
+      } else {
+        await controller.startEntries(entries, useStates: _useStates);
+      }
       if (current() && !controller.hasRows) {
         _sourceFailed(const ImportSourceException('import_file_failed'));
       }
@@ -342,12 +415,13 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     final origin = TransferOrigin(_auth, context);
     final revision = ++_sourceRevision;
     bool current() => origin.current && revision == _sourceRevision;
-    if (!current()) return;
+    if (!current() || _readingFile) return;
     final l10n = LocalizationService();
+    setState(() => _readingFile = true);
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: _fileExtensions,
+        allowedExtensions: widget.allowedExtensions ?? _fileExtensions,
         dialogTitle: l10n.translate('import_open_file'),
       );
       if (file == null || !current()) return;
@@ -361,19 +435,313 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         readBytes: file.readAsBytes,
       );
       if (!current()) return;
+      List<ImportEntry>? entries;
+      if (widget.allowedExtensions != null) {
+        final format = widget.initialFormat;
+        final source = file.name;
+        final List<ImportEntry> parsed;
+        if (widget.offerTitleFallback && format == ImportFormat.csv) {
+          parsed = await compute(_validateComicKSource, contents);
+        } else {
+          parsed = await compute(_validateImportSource, (
+            contents,
+            format,
+            source,
+          ));
+        }
+        if (!current()) return;
+        if (parsed.isEmpty) {
+          _sourceFailed(const ImportSourceException('import_file_failed'));
+          return;
+        }
+        entries = parsed;
+      }
+      _text.text = contents;
       setState(() {
         _fileName = file.name;
         _format = widget.initialFormat;
+        _validatedEntries = entries;
       });
-      _text.text = contents;
     } on ImportSourceException catch (e) {
       if (current()) _sourceFailed(e);
+    } on FormatException catch (failure) {
+      if (current()) {
+        _sourceFailed(
+          ImportSourceException(switch (failure.message) {
+            'Import title limit exceeded' ||
+            'Too many CSV rows' => 'transfer_limit',
+            _ => 'import_file_failed',
+          }),
+        );
+      }
     } catch (_) {
       if (current()) {
         _sourceFailed(const ImportSourceException('import_file_failed'));
       }
+    } finally {
+      if (origin.authorized) setState(() => _readingFile = false);
     }
   }
+
+  Future<void> _chooseTargetList() async {
+    final origin = TransferOrigin(_auth, context);
+    final lease = origin.identity.lease;
+    if (lease == null || !origin.writable || _loadingLists) return;
+    setState(() => _loadingLists = true);
+    try {
+      final lists = await _library.importTargetLists(lease);
+      if (!mounted || !origin.writable) return;
+      final t = LocalizationService().translate;
+      final chosen = Map<int, String>.of(_targetLists)
+        ..removeWhere((id, _) => !lists.any((list) => list.id == id));
+      final accepted = await _listDialog<bool>(
+        origin,
+        (dialogContext) => StatefulBuilder(
+          builder: (context, redraw) => AlertDialog(
+            title: Text(t('transfer_target_list')),
+            content: SizedBox(
+              width: 380,
+              child: lists.isEmpty
+                  ? Text(t('transfer_no_owned_lists'))
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: lists.length,
+                      itemBuilder: (context, i) {
+                        final list = lists[i];
+                        final selected = chosen.containsKey(list.id);
+                        return CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: selected,
+                          title: Text(list.name),
+                          onChanged:
+                              !selected && chosen.length >= _maxListsPerEntry
+                              ? null
+                              : (value) => redraw(() {
+                                  if (value == true) {
+                                    chosen[list.id] = list.name;
+                                  } else {
+                                    chosen.remove(list.id);
+                                  }
+                                }),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(t('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(t('mix_picker_done')),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (origin.writable && accepted == true) {
+        setState(() => _targetLists = Map.unmodifiable(chosen));
+      }
+    } catch (_) {
+      if (origin.current) {
+        _sourceFailed(
+          const ImportSourceException('transfer_lists_unavailable'),
+        );
+      }
+    } finally {
+      if (origin.authorized) setState(() => _loadingLists = false);
+    }
+  }
+
+  Future<void> _mapSourceList(String name) async {
+    final origin = TransferOrigin(_auth, context);
+    final lease = origin.identity.lease;
+    final controller = _controller;
+    if (lease == null ||
+        !origin.writable ||
+        _loadingLists ||
+        controller.isAdding) {
+      return;
+    }
+    final revision = controller.reviewRevision;
+    bool current() =>
+        origin.writable &&
+        identical(controller, _controller) &&
+        revision == controller.reviewRevision;
+    final t = LocalizationService().translate;
+    setState(() => _loadingLists = true);
+    try {
+      final ownLists = await _library.importTargetLists(lease);
+      if (!current()) return;
+      final normalized = LibraryCollections.normalizeListName(name);
+      final key = LibraryCollections.listNameKey(normalized);
+      final collision = ownLists.any(
+        (list) => LibraryCollections.listNameKey(list.name) == key,
+      );
+      final choices = ownLists.where((list) => list.isPrivate).toList();
+      final action = await _listDialog<int>(
+        origin,
+        (dialog) => SimpleDialog(
+          title: Text(name),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+              child: Text(
+                t(
+                  collision
+                      ? 'transfer_mapping_collision'
+                      : 'transfer_mapping_privacy',
+                ),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, 0),
+              child: Text(t('transfer_mapping_omit')),
+            ),
+            if (!collision && LibraryCollections.validListName(normalized))
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, -1),
+                child: Text(t('transfer_mapping_create')),
+              ),
+            for (final list in choices)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, list.id),
+                child: Text(
+                  t('transfer_mapping_reuse').replaceAll('{name}', list.name),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (action == null || !current()) return;
+      AccountLibraryList? destination;
+      if (action == -1) {
+        final confirmed = await _listDialog<bool>(
+          origin,
+          (dialog) => AlertDialog(
+            title: Text(t('transfer_mapping_create')),
+            content: Text(
+              t('transfer_mapping_confirm').replaceAll('{name}', normalized),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(t('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(t('transfer_confirm')),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !current()) return;
+        AccountLibraryList? created;
+        final result = await _library.saveCollection(
+          lease,
+          name: normalized,
+          isPrivate: true,
+          canSubmit: current,
+          onConfirmed: (list) => created = list,
+        );
+        if (!current()) return;
+        if (result == CollectionWriteOutcome.uncertain) {
+          _sourceFailed(
+            const ImportSourceException('transfer_mapping_uncertain'),
+          );
+          return;
+        }
+        destination = created;
+        if (destination == null) {
+          _sourceFailed(
+            const ImportSourceException('transfer_mapping_readback'),
+          );
+          return;
+        }
+        _createdLists[destination.id] = destination.name;
+      } else if (action > 0) {
+        destination = choices.singleWhere((list) => list.id == action);
+      }
+      final mappings = Map<String, AccountLibraryList>.of(_sourceDestinations);
+      if (destination == null) {
+        mappings.remove(name);
+      } else {
+        mappings[name] = destination;
+      }
+      setState(() => _sourceDestinations = Map.unmodifiable(mappings));
+    } catch (_) {
+      if (current()) {
+        _sourceFailed(
+          const ImportSourceException('transfer_lists_unavailable'),
+        );
+      }
+    } finally {
+      if (origin.authorized) setState(() => _loadingLists = false);
+    }
+  }
+
+  Future<void> _chooseSourceList(Set<String> sourceLists) async {
+    final t = LocalizationService().translate;
+    final origin = TransferOrigin(_auth, context);
+    final controller = _controller;
+    final names = sourceLists.toList()..sort();
+    final name = await _listDialog<String>(
+      origin,
+      (dialog) => AlertDialog(
+        title: Text(t('transfer_source_lists')),
+        content: SizedBox(
+          width: 380,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: names.length,
+            itemBuilder: (context, i) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(names[i]),
+              subtitle: Text(
+                _sourceDestinations[names[i]]?.name ??
+                    t('transfer_mapping_omit'),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(dialog, names[i]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(t('cancel')),
+          ),
+        ],
+      ),
+    );
+    if (name != null && origin.writable && identical(controller, _controller)) {
+      await _mapSourceList(name);
+    }
+  }
+
+  Future<T?> _listDialog<T>(TransferOrigin origin, WidgetBuilder build) =>
+      showDialog<T>(
+        context: context,
+        builder: (dialog) => ListenableBuilder(
+          listenable: _auth,
+          builder: (_, _) {
+            if (origin.authorized && _auth.canWriteLibrary) {
+              return build(dialog);
+            }
+            final t = LocalizationService().translate;
+            return AlertDialog(
+              content: Text(t('transfer_lists_unavailable')),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(t('cancel')),
+                ),
+              ],
+            );
+          },
+        ),
+      );
 
   void _sourceFailed(ImportSourceException e) {
     if (!mounted) return;
@@ -401,7 +769,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
     final importer = AniListImporter();
     try {
-      final json = await importer.fetch(name);
+      final json = await importer.fetch(name, current: current);
       if (!current()) return;
       setState(() {
         _fileName = 'AniList · ${name.trim()}';
@@ -481,19 +849,51 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     final l10n = LocalizationService();
     final selection = controller.selection;
     final reviewRevision = controller.reviewRevision;
+    final targets = _targetLists;
+    final destinations = _sourceDestinations;
     final ratings = ContentRatingFilter.allowed(
       SettingsManager().contentPreferences,
     );
-    if (!origin.writable || controller.isAdding || selection.isEmpty) return;
+    if (!origin.writable ||
+        controller.isAdding ||
+        controller.isCheckingMatch ||
+        selection.isEmpty) {
+      return;
+    }
     final selected = selection.length;
+    final selectedRows = controller.rows.where(
+      (row) => row.selected && row.canSelect,
+    );
+    final withTooManyLists = selectedRows.any(
+      (row) =>
+          {
+            ...targets.keys,
+            ...row.sourceLists.map((name) => destinations[name]?.id).nonNulls,
+          }.length >
+          _maxListsPerEntry,
+    );
+    if (withTooManyLists) {
+      _sourceFailed(const ImportSourceException('transfer_mapping_limit'));
+      return;
+    }
+    final usedSources = {for (final row in selectedRows) ...row.sourceLists};
+    final mappedCount = usedSources.where(destinations.containsKey).length;
+    final membershipSummary = l10n
+        .translate('transfer_confirm_memberships')
+        .replaceAll('{lists}', '${targets.length}')
+        .replaceAll('{mapped}', '$mappedCount')
+        .replaceAll('{omitted}', '${usedSources.length - mappedCount}');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.translate('transfer_confirm')),
         content: Text(
-          l10n
-              .translate('transfer_confirm_detail')
-              .replaceAll('{count}', '$selected'),
+          [
+            l10n
+                .translate('transfer_confirm_detail')
+                .replaceAll('{count}', '$selected'),
+            if (targets.isNotEmpty || usedSources.isNotEmpty) membershipSummary,
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -510,6 +910,8 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     if (!origin.writable ||
         confirmed != true ||
         !identical(controller, _controller) ||
+        !identical(targets, _targetLists) ||
+        !identical(destinations, _sourceDestinations) ||
         reviewRevision != controller.reviewRevision ||
         !listEquals(controller.selection, selection) ||
         !setEquals(
@@ -519,6 +921,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       return;
     }
     try {
+      _unconfirmedMemberships = 0;
       await controller.addSelected();
       if (!mounted || !origin.current || !identical(controller, _controller)) {
         return;
@@ -529,14 +932,26 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(l10n.translate('transfer_report')),
-          content: Text(
-            l10n
-                .translate('transfer_report_detail')
-                .replaceAll('{created}', '${report.created}')
-                .replaceAll('{skipped}', '${report.skipped}')
-                .replaceAll('{unresolved}', '${report.unresolved}')
-                .replaceAll('{failed}', '${report.failed}')
-                .replaceAll('{uncertain}', '${report.uncertain}'),
+          content: SingleChildScrollView(
+            child: Text(
+              [
+                l10n
+                    .translate('transfer_report_detail')
+                    .replaceAll('{created}', '${report.created}')
+                    .replaceAll('{skipped}', '${report.skipped}')
+                    .replaceAll('{unresolved}', '${report.unresolved}')
+                    .replaceAll('{failed}', '${report.failed}')
+                    .replaceAll('{uncertain}', '${report.uncertain}'),
+                if (_unconfirmedMemberships > 0)
+                  l10n
+                      .translate('transfer_report_membership')
+                      .replaceAll('{count}', '$_unconfirmedMemberships'),
+                if (_createdLists.isNotEmpty)
+                  l10n
+                      .translate('transfer_report_lists_created')
+                      .replaceAll('{names}', _createdLists.values.join(', ')),
+              ].join('\n\n'),
+            ),
           ),
           actions: [
             TextButton(
@@ -606,9 +1021,37 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
           listenable: _controller,
           builder: (context, _) => _lease == null
               ? _message(l10n.translate('import_login_required'))
-              : (_controller.hasRows ? _results(l10n) : _input(l10n)),
+              : (_controller.hasRows ? _review(l10n) : _input(l10n)),
         ),
       ),
+    );
+  }
+
+  Widget _review(LocalizationService l10n) {
+    final controller = _controller;
+    final sourceLists = {for (final row in controller.rows) ...row.sourceLists};
+    return ImportReviewView(
+      controller: controller,
+      onConfirm: _add,
+      destinations: (row) => {
+        ..._targetLists.values,
+        ...row.sourceLists
+            .map((name) => _sourceDestinations[name]?.name)
+            .nonNulls,
+      },
+      listOptions: sourceLists.isEmpty
+          ? null
+          : TextButton.icon(
+              onPressed:
+                  _loadingLists ||
+                      controller.isMatching ||
+                      controller.isAdding ||
+                      controller.isCheckingMatch
+                  ? null
+                  : () => _chooseSourceList(sourceLists),
+              icon: const Icon(Icons.playlist_add),
+              label: Text(l10n.translate('transfer_source_lists')),
+            ),
     );
   }
 
@@ -626,11 +1069,22 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   // ─── Paste ─────────────────────────────────────────────────────────────────
 
   Widget _input(LocalizationService l10n) {
+    final fileSource =
+        widget.allowedExtensions != null && !widget.directAniList;
+    final ready = _text.text.trim().isNotEmpty;
+    final coverage = switch (widget.initialFormat) {
+      ImportFormat.myAnimeList => 'transfer_xml_import_fields',
+      ImportFormat.mangaUpdates => 'transfer_mu_import_fields',
+      ImportFormat.csv when widget.offerTitleFallback =>
+        'transfer_comick_import_fields',
+      ImportFormat.plain when fileSource => 'transfer_mihon_import_fields',
+      _ => null,
+    };
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          l10n.translate('import_list_subtitle'),
+          l10n.translate(widget.sourceInstructions ?? 'import_list_subtitle'),
           style: AppTypography.sans(
             color: context.colors.textMuted,
             fontSize: 14,
@@ -638,84 +1092,151 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _text,
-          minLines: 10,
-          maxLines: 16,
-          textAlign: TextAlign.left,
-          textAlignVertical: TextAlignVertical.top,
-          style: AppTypography.sans(color: context.colors.text),
-          decoration: InputDecoration(
-            hintText: l10n.translate('import_paste_hint'),
-            hintStyle: AppTypography.sans(
-              color: MbPalette.ensureContrast(
-                context.colors.textMuted,
-                context.colors.surfaceRaised,
-                minimum: 4.5,
+        if (widget.acquisitionUrl case final url?) ...[
+          OutlinedButton.icon(
+            onPressed: () async {
+              if (!await ExternalUrlLauncher.launch(url) && mounted) {
+                _sourceFailed(
+                  const ImportSourceException('profile_link_failed'),
+                );
+              }
+            },
+            icon: const Icon(Icons.open_in_new),
+            label: Text(
+              l10n.translate(
+                widget.initialFormat == ImportFormat.myAnimeList
+                    ? widget.allowExternalIds
+                          ? 'transfer_open_mal_export'
+                          : 'transfer_open_malscraper'
+                    : 'transfer_open_source',
               ),
             ),
-            fillColor: context.colors.surfaceRaised,
-            contentPadding: const EdgeInsets.all(18),
-            // The global input theme is intentionally pill-shaped for compact
-            // fields. This tall editor needs the standard card geometry.
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-              borderSide: BorderSide.none,
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (widget.allowedExtensions == null && !widget.preparedSource)
+          TextField(
+            controller: _text,
+            minLines: 10,
+            maxLines: 16,
+            textAlign: TextAlign.left,
+            textAlignVertical: TextAlignVertical.top,
+            style: AppTypography.sans(color: context.colors.text),
+            decoration: InputDecoration(
+              hintText: l10n.translate('import_paste_hint'),
+              hintStyle: AppTypography.sans(
+                color: MbPalette.ensureContrast(
+                  context.colors.textMuted,
+                  context.colors.surfaceRaised,
+                  minimum: 4.5,
+                ),
+              ),
+              fillColor: context.colors.surfaceRaised,
+              contentPadding: const EdgeInsets.all(18),
+              // The global input theme is intentionally pill-shaped for compact
+              // fields. This tall editor needs the standard card geometry.
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+                borderSide: BorderSide.none,
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final paste = OutlinedButton.icon(
-              onPressed: _paste,
-              icon: const Icon(Icons.content_paste_rounded, size: 18),
-              label: Text(l10n.translate('import_paste_clipboard')),
-            );
-            final openFile = OutlinedButton.icon(
-              onPressed: _openFile,
-              icon: const Icon(Icons.folder_open_rounded, size: 18),
-              label: Text(l10n.translate('import_open_file')),
-            );
-
-            if (constraints.maxWidth < 420) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [paste, const SizedBox(height: 8), openFile],
+        if (fileSource) ...[
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(
+                _validatedEntries == null
+                    ? Icons.folder_open_rounded
+                    : Icons.description_outlined,
+              ),
+              title: Text(_fileName ?? l10n.translate('import_open_file')),
+              subtitle: Text(
+                _validatedEntries == null
+                    ? widget.allowedExtensions!
+                          .map((type) => type.toUpperCase())
+                          .join(' / ')
+                    : l10n
+                          .translate('transfer_source_ready')
+                          .replaceAll(
+                            '{count}',
+                            '${_validatedEntries!.length}',
+                          ),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _readingFile ? null : _openFile,
+            ),
+          ),
+          if (_readingFile) const LinearProgressIndicator(minHeight: 2),
+          if (coverage != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.translate(coverage),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ] else if (!widget.directAniList && !widget.preparedSource)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final paste = OutlinedButton.icon(
+                onPressed: _paste,
+                icon: const Icon(Icons.content_paste_rounded, size: 18),
+                label: Text(l10n.translate('import_paste_clipboard')),
               );
-            }
+              final openFile = OutlinedButton.icon(
+                onPressed: _readingFile ? null : _openFile,
+                icon: const Icon(Icons.folder_open_rounded, size: 18),
+                label: Text(l10n.translate('import_open_file')),
+              );
 
-            return Row(
-              children: [
-                Expanded(child: paste),
-                const SizedBox(width: 12),
-                Expanded(child: openFile),
-              ],
-            );
-          },
-        ),
+              if (constraints.maxWidth < 420) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [paste, const SizedBox(height: 8), openFile],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: paste),
+                  const SizedBox(width: 12),
+                  Expanded(child: openFile),
+                ],
+              );
+            },
+          ),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _fromAniList,
-          icon: const Icon(Icons.cloud_download_outlined, size: 18),
-          label: Text(l10n.translate('import_anilist')),
-        ),
+        if (!widget.preparedSource &&
+            (widget.allowedExtensions == null || widget.directAniList))
+          OutlinedButton.icon(
+            onPressed: _fromAniList,
+            icon: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(l10n.translate('import_anilist')),
+          ),
         const SizedBox(height: 16),
-        _formatRow(l10n),
-        _stateRow(l10n),
-        if (ImportParser.carriesStates(
-          _format == ImportFormat.auto
-              ? ImportParser.detect(_text.text, fileName: _fileName)
-              : _format,
-        ))
+        if (widget.allowedExtensions == null && !widget.preparedSource)
+          _formatRow(l10n),
+        if (!fileSource || ready) _stateRow(l10n),
+        if (widget.offerTitleFallback && ready)
+          SwitchListTile(
+            title: Text(l10n.translate('import_exact_title_fallback')),
+            subtitle: Text(l10n.translate('import_exact_title_fallback_help')),
+            value: _titleFallback,
+            onChanged: (value) => setState(() => _titleFallback = value),
+          ),
+        if ((!fileSource || ready) &&
+            ImportParser.carriesStates(
+              _format == ImportFormat.auto ? ImportFormat.json : _format,
+            ))
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _useStates,
@@ -733,8 +1254,20 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             ),
           ),
         const SizedBox(height: 20),
+        if (ready)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.playlist_add),
+            title: Text(l10n.translate('transfer_target_list')),
+            subtitle: Text(
+              _targetLists.isEmpty
+                  ? l10n.translate('transfer_no_list')
+                  : _targetLists.values.join(', '),
+            ),
+            onTap: _loadingLists ? null : _chooseTargetList,
+          ),
         ElevatedButton(
-          onPressed: _text.text.trim().isEmpty ? null : _match,
+          onPressed: !ready || _readingFile ? null : _match,
           child: Text(l10n.translate('import_match').toUpperCase()),
         ),
       ],
@@ -801,11 +1334,38 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       ],
     );
   }
+}
 
-  // ─── Review ────────────────────────────────────────────────────────────────
+List<ImportEntry> _validateImportSource(
+  (String, ImportFormat, String?) input,
+) => ImportParser.parse(
+  input.$1,
+  format: input.$2,
+  fileName: input.$3,
+  rejectOversized: true,
+);
 
-  Widget _results(LocalizationService l10n) {
-    final c = _controller;
+List<ImportEntry> _validateComicKSource(String text) =>
+    UniversalImportDocument.parse(text).comicKEntries();
+
+class ImportReviewView extends StatelessWidget {
+  const ImportReviewView({
+    super.key,
+    required this.controller,
+    required this.onConfirm,
+    this.listOptions,
+    this.destinations,
+  });
+
+  final BulkImportController controller;
+  final VoidCallback onConfirm;
+  final Widget? listOptions;
+  final Iterable<String> Function(ImportRow)? destinations;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = LocalizationService();
+    final c = controller;
     return Column(
       children: [
         Padding(
@@ -818,6 +1378,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             color: context.colors.progressIndicator,
             backgroundColor: context.colors.surfaceRaised,
           ),
+        ?listOptions,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
           child: Row(
@@ -859,9 +1420,15 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
                     row: row,
                     l10n: l10n,
                     onToggle: () => c.toggle(row),
-                    onChange: () => reviewImportMatch(context, c, row),
+                    onChange: c.canEdit(row)
+                        ? () => reviewImportMatch(context, c, row)
+                        : null,
                   ),
-                  ImportReviewDetails(row, c.state),
+                  ImportReviewDetails(
+                    row,
+                    c.state,
+                    destinationLists: destinations?.call(row) ?? const [],
+                  ),
                 ],
               );
             },
@@ -874,9 +1441,13 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             child: SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: c.selectedCount == 0 || c.isAdding || c.isMatching
+                onPressed:
+                    c.selectedCount == 0 ||
+                        c.isAdding ||
+                        c.isMatching ||
+                        c.isCheckingMatch
                     ? null
-                    : _add,
+                    : onConfirm,
                 style: c.isAdding
                     ? ElevatedButton.styleFrom(
                         disabledBackgroundColor: context.colors.accent,
@@ -911,7 +1482,7 @@ class _RowTile extends StatelessWidget {
   final ImportRow row;
   final LocalizationService l10n;
   final VoidCallback onToggle;
-  final VoidCallback onChange;
+  final VoidCallback? onChange;
 
   const _RowTile({
     required this.row,
@@ -920,15 +1491,7 @@ class _RowTile extends StatelessWidget {
     required this.onChange,
   });
 
-  String get _status => switch (row.status) {
-    ImportRowStatus.pending => l10n.translate('import_matching'),
-    ImportRowStatus.matched =>
-      row.matchReviewed ? '' : l10n.translate('transfer_ambiguous'),
-    ImportRowStatus.excluded => l10n.translate('transfer_excluded_policy'),
-    ImportRowStatus.notFound => l10n.translate('import_no_match'),
-    ImportRowStatus.inLibrary => l10n.translate('import_in_library'),
-    ImportRowStatus.failed => l10n.translate('import_check_failed'),
-  };
+  String get _status => l10n.translate(importReviewStatusKey(row));
 
   @override
   Widget build(BuildContext context) {
@@ -1024,8 +1587,7 @@ class _RowTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (row.candidates.isNotEmpty &&
-                  (row.candidates.length > 1 || !row.matchReviewed))
+              if (onChange != null)
                 IconButton(
                   tooltip: l10n.translate('import_change_match'),
                   icon: const Icon(Icons.swap_horiz_rounded),

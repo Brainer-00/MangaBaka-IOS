@@ -230,6 +230,11 @@ void main() {
     expect(result.exported, 1);
     expect(result.excluded, 1);
     expect(result.omittedFields, 3);
+    expect(result.fieldLoss, {
+      'chapters': 1,
+      'transfer_review_rating': 1,
+      'transfer_review_notes': 1,
+    });
     final contents = utf8.decode(result.bytes);
     expect(contents, isNot(contains('Fixture note')));
     final row = ImportParser.parse(
@@ -245,6 +250,55 @@ void main() {
     expect(row.tracking?.rereads, 3);
     expect(row.tracking?.start, '2026-12-03');
   });
+
+  test(
+    'ComicK CSV reads provider IDs and quoted fields and preserves privacy',
+    () {
+      final rows = UniversalImportDocument.parse('''
+Title,AniList ID,MyAnimeList ID,Chapter,Status,Notes,Private,Score 100
+"Two, Titles",42,,5.5,Reading,"First line
+Second line",yes,82
+Another title,bad,7,,2,,,68
+''').comicKEntries();
+      expect(rows.first.reference, (source: 'anilist', id: '42'));
+      expect(rows.first.state, 'reading');
+      expect(rows.first.tracking?.chapter, 5.5);
+      expect(rows.first.tracking?.note, 'First line\nSecond line');
+      expect(rows.first.tracking?.isPrivate, isTrue);
+      expect(rows.first.tracking?.rating, 82);
+      expect(rows.last.reference, (source: 'my-anime-list', id: '7'));
+      expect(rows.last.state, isNull);
+    },
+  );
+
+  test(
+    'portable export round-trips calendar days and AniList source identity',
+    () {
+      final series = Series.fromJson({
+        'id': 2,
+        'title': 'Fixture',
+        'state': 'active',
+        'source': {
+          'anilist': {'id': 46},
+        },
+      });
+      final export = encodePortableLibrary([
+        LibraryEntry(
+          id: '1',
+          series: series,
+          state: 'reading',
+          isPrivate: true,
+          startDate: '2026-12-03T00:00:00.000Z',
+          progressChapter: 6.5,
+        ),
+      ], includePrivate: true);
+      final row = ImportParser.parse(utf8.decode(export.bytes)).single;
+      expect(row.reference, (source: 'anilist', id: '46'));
+      expect(row.tracking?.start, '2026-12-03');
+      expect(row.tracking?.chapter, 6.5);
+      expect(row.tracking?.isPrivate, isTrue);
+    },
+  );
 
   test(
     'native import refuses oversize lists and XML with entity declarations',

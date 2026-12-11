@@ -101,6 +101,11 @@ void main() {
       expect(mapped, hasLength(size));
       expect(jsonDecodes, size * 11);
       expect(filtered.every((entry) => entry.series.type == 'manga'), isTrue);
+      // All is the aggregate view. Only the status tabs form a partition.
+      expect(tabCounts.remove('all'), size);
+      expect(tabCounts, {
+        for (final tab in tabCounts.keys) tab: directCounts[tab] ?? 0,
+      });
       expect(tabCounts.values.fold<int>(0, (sum, count) => sum + count), size);
       expect(
         directCounts.values.fold<int>(0, (sum, count) => sum + count),

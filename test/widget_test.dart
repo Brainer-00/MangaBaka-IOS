@@ -434,7 +434,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('APPEARANCE'));
+        final appearance = find.text('APPEARANCE');
+        await tester.ensureVisible(appearance);
+        await tester.pumpAndSettle();
+        await tester.tap(appearance);
         await tester.pumpAndSettle();
       }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 
@@ -15,7 +16,7 @@ class RateLimitCoordinator {
   RateLimitCoordinator({
     RateLimitClock? clock,
     RateLimitDelay? delay,
-    this.retryAdmissionSpacing = const Duration(milliseconds: 25),
+    this.retryAdmissionSpacing = const Duration(milliseconds: 350),
     this.stackAdmissionSpacing = const Duration(milliseconds: 400),
     this.fallbackDelay = const Duration(
       seconds: AppConstants.rateLimitRetryDelaySeconds,
@@ -34,8 +35,11 @@ class RateLimitCoordinator {
   final Duration stackAdmissionSpacing;
   final Duration fallbackDelay;
 
-  DateTime? _cooldownUntil;
+  final _deadline = ValueNotifier<DateTime?>(null);
+  ValueListenable<DateTime?> get deadline => _deadline;
+  DateTime? get _cooldownUntil => _deadline.value;
   DateTime? _nextRetryAdmissionAt;
+  DateTime? _nextSearchRetryAdmissionAt;
   DateTime? _nextStackAdmissionAt;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
@@ -96,7 +100,7 @@ class RateLimitCoordinator {
     );
     final candidate = now.add(delay);
     if (_cooldownUntil == null || candidate.isAfter(_cooldownUntil!)) {
-      _cooldownUntil = candidate;
+      _deadline.value = candidate;
     }
     return delay;
   }
@@ -115,7 +119,7 @@ class RateLimitCoordinator {
 
   /// Admits one safe request after the active cooldown, spreading a herd
   /// without delaying traffic that never encountered rate limiting.
-  Future<void> waitForRetryAdmission() async {
+  Future<void> waitForRetryAdmission({bool search = false}) async {
     while (true) {
       final now = _clock().toUtc();
       var target = now;
@@ -127,7 +131,14 @@ class RateLimitCoordinator {
       if (nextAdmissionAt != null && nextAdmissionAt.isAfter(target)) {
         target = nextAdmissionAt;
       }
+      final nextSearch = _nextSearchRetryAdmissionAt;
+      if (search && nextSearch != null && nextSearch.isAfter(target)) {
+        target = nextSearch;
+      }
       _nextRetryAdmissionAt = target.add(retryAdmissionSpacing);
+      if (search) {
+        _nextSearchRetryAdmissionAt = target.add(const Duration(seconds: 2));
+      }
 
       final delay = target.difference(now);
       if (delay > Duration.zero) await _delay(delay);
@@ -165,8 +176,9 @@ class RateLimitCoordinator {
 
   /// Test-only/state-owner utility for resetting an injected coordinator.
   void clear() {
-    _cooldownUntil = null;
+    _deadline.value = null;
     _nextRetryAdmissionAt = null;
+    _nextSearchRetryAdmissionAt = null;
     _nextStackAdmissionAt = null;
   }
 }

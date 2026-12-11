@@ -288,7 +288,11 @@ class SurprisePickController extends ChangeNotifier {
       _activeBinding == _binding &&
       setEquals(_content, _allowed);
 
-  Future<void> roll({bool dismiss = false}) async {
+  void cancelPendingRoll() {
+    if (status == SurpriseStatus.pending) _invalidate();
+  }
+
+  Future<void> roll({bool dismiss = false, Future<void>? beforeReveal}) async {
     if (_working || !_routeActive()) return;
     final revision = _revision;
     final binding = _binding;
@@ -437,6 +441,9 @@ class SurprisePickController extends ChangeNotifier {
             _seedTitles[seed.id] = seed.title;
           }
         }
+        if (beforeReveal != null) await beforeReveal;
+        if (!current()) return;
+        if (!eligible(series)) continue;
         final recorded = await history.recordReveal(
           prefs,
           account,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
+import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 
 class ListStylePreviewThumbnails extends StatelessWidget {
@@ -9,7 +10,12 @@ class ListStylePreviewThumbnails extends StatelessWidget {
   const ListStylePreviewThumbnails({super.key, required this.style});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: SettingsManager(),
+    builder: (context, _) => _preview(context),
+  );
+
+  Widget _preview(BuildContext context) {
     switch (style) {
       case AppListStyle.comfortable:
         return _buildComfortable(context);
@@ -72,6 +78,7 @@ class ListStylePreviewThumbnails extends StatelessWidget {
                   ],
                 ),
               ),
+              if (SettingsManager().showQuickProgress) _increment(context),
             ],
           ),
         ),
@@ -109,13 +116,36 @@ class ListStylePreviewThumbnails extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              _titleWithRating(context, 30),
+              Expanded(child: _titleWithRating(context, 30)),
+              if (SettingsManager().showQuickProgress) _increment(context),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _increment(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 3),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.accent,
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        child: Text(
+          '+1',
+          style: TextStyle(
+            color: context.colors.onAccent,
+            height: 1,
+            fontSize: 5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _buildCoverOnlyGrid(BuildContext context) {
     return GridView.count(
@@ -204,15 +234,9 @@ class ListStylePreviewThumbnails extends StatelessWidget {
     color: context.colors.surfaceRaised,
     child: Align(
       alignment: AlignmentDirectional.bottomStart,
-      child: Container(
-        margin: const EdgeInsets.all(2),
-        padding: const EdgeInsets.symmetric(horizontal: 1),
-        color: context.colors.background,
-        child: const Icon(
-          Icons.star_rounded,
-          size: 6,
-          color: AppConstants.starColor,
-        ),
+      child: const Padding(
+        padding: EdgeInsets.all(2),
+        child: Icon(Icons.star_rounded, size: 7, color: AppConstants.starColor),
       ),
     ),
   );

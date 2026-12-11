@@ -81,11 +81,16 @@ class DesktopDropdown<T> extends StatefulWidget {
   State<DesktopDropdown<T>> createState() => _DesktopDropdownState<T>();
 }
 
-class _DesktopDropdownState<T> extends State<DesktopDropdown<T>> {
+class _DesktopDropdownState<T> extends State<DesktopDropdown<T>>
+    with SingleTickerProviderStateMixin {
   final LayerLink _layerLink = LayerLink();
   OverlayEntry? _overlayEntry;
   bool _isOpen = false;
   bool _isHovered = false;
+  late final _menuAnimation = AnimationController(vsync: this);
+  late final _menuEase = _menuAnimation.drive(
+    CurveTween(curve: AppMotion.enter),
+  );
 
   @override
   void didChangeDependencies() {
@@ -109,6 +114,7 @@ class _DesktopDropdownState<T> extends State<DesktopDropdown<T>> {
   @override
   void dispose() {
     _closeMenu(notify: false);
+    _menuAnimation.dispose();
     super.dispose();
   }
 
@@ -122,6 +128,20 @@ class _DesktopDropdownState<T> extends State<DesktopDropdown<T>> {
 
   void _openMenu() {
     if (_isOpen) return;
+    _menuAnimation.duration = AppMotion.durationOf(
+      context,
+      const Duration(milliseconds: 200),
+    );
+    _menuAnimation.reverseDuration = AppMotion.durationOf(
+      context,
+      AppMotion.fast,
+    );
+    if (_overlayEntry != null) {
+      setState(() => _isOpen = true);
+      _overlayEntry?.markNeedsBuild();
+      _menuAnimation.forward();
+      return;
+    }
 
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
@@ -141,36 +161,48 @@ class _DesktopDropdownState<T> extends State<DesktopDropdown<T>> {
     setState(() => _isOpen = true);
 
     _overlayEntry = OverlayEntry(
-      builder: (ctx) => _DesktopDropdownOverlay<T>(
-        layerLink: _layerLink,
-        targetSize: targetSize,
-        targetRect: targetRect,
-        openUpward: openUpward,
-        items: widget.items,
-        selected: widget.selected,
-        backgroundColor: widget.menuBackgroundColor ?? context.colors.surface,
-        colors: context.colors,
-        minWidth: widget.minWidth,
-        onSelected: (val) {
-          _closeMenu();
-          widget.onSelected(val);
-        },
-        onDismiss: _closeMenu,
+      builder: (ctx) => IgnorePointer(
+        ignoring: !_isOpen,
+        child: _DesktopDropdownOverlay<T>(
+          animation: _menuEase,
+          layerLink: _layerLink,
+          targetSize: targetSize,
+          targetRect: targetRect,
+          openUpward: openUpward,
+          items: widget.items,
+          selected: widget.selected,
+          backgroundColor: widget.menuBackgroundColor ?? context.colors.surface,
+          colors: context.colors,
+          minWidth: widget.minWidth,
+          onSelected: (val) {
+            _closeMenu();
+            widget.onSelected(val);
+          },
+          onDismiss: _closeMenu,
+        ),
       ),
     );
 
     overlay.insert(_overlayEntry!);
+    _menuAnimation.forward();
+  }
+
+  void _removeMenu() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
   }
 
   void _closeMenu({bool notify = true}) {
-    if (!_isOpen && _overlayEntry == null) return;
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-    if (notify && mounted) {
-      setState(() => _isOpen = false);
-    } else {
-      _isOpen = false;
+    if (!notify) {
+      _removeMenu();
+      return;
     }
+    if (!_isOpen) return;
+    setState(() => _isOpen = false);
+    _overlayEntry?.markNeedsBuild();
+    _menuAnimation.reverse().whenCompleteOrCancel(() {
+      if (mounted && !_isOpen) _removeMenu();
+    });
   }
 
   @override
@@ -264,7 +296,8 @@ class _DesktopDropdownState<T> extends State<DesktopDropdown<T>> {
   }
 }
 
-class _DesktopDropdownOverlay<T> extends StatefulWidget {
+class _DesktopDropdownOverlay<T> extends StatelessWidget {
+  final Animation<double> animation;
   final LayerLink layerLink;
   final Size targetSize;
   final Rect targetRect;
@@ -278,6 +311,7 @@ class _DesktopDropdownOverlay<T> extends StatefulWidget {
   final VoidCallback onDismiss;
 
   const _DesktopDropdownOverlay({
+    required this.animation,
     required this.layerLink,
     required this.targetSize,
     required this.targetRect,
@@ -292,39 +326,9 @@ class _DesktopDropdownOverlay<T> extends StatefulWidget {
   });
 
   @override
-  State<_DesktopDropdownOverlay<T>> createState() =>
-      _DesktopDropdownOverlayState<T>();
-}
-
-class _DesktopDropdownOverlayState<T> extends State<_DesktopDropdownOverlay<T>>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
-  late final Animation<double> _expandAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 140),
-    );
-    _expandAnimation = CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    );
-    _animController.forward();
-  }
-
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final menuRadius = BorderRadius.circular(14);
-    final menuWidth = math.max(widget.targetSize.width, widget.minWidth);
+    final menuWidth = math.max(targetSize.width, minWidth);
 
     return Stack(
       children: [
@@ -332,23 +336,23 @@ class _DesktopDropdownOverlayState<T> extends State<_DesktopDropdownOverlay<T>>
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onTap: widget.onDismiss,
+            onTap: onDismiss,
           ),
         ),
         // Dropdown menu positioned just below/above the button with matching styling
         Positioned(
-          left: widget.targetRect.left,
-          top: widget.openUpward ? null : widget.targetRect.bottom + 4,
-          bottom: widget.openUpward
-              ? (MediaQuery.sizeOf(context).height - widget.targetRect.top + 4)
+          left: targetRect.left,
+          top: openUpward ? null : targetRect.bottom + 4,
+          bottom: openUpward
+              ? (MediaQuery.sizeOf(context).height - targetRect.top + 4)
               : null,
           child: Material(
             color: Colors.transparent,
             child: FadeTransition(
-              opacity: _expandAnimation,
+              opacity: animation,
               child: SizeTransition(
-                sizeFactor: _expandAnimation,
-                alignment: widget.openUpward
+                sizeFactor: animation,
+                alignment: openUpward
                     ? Alignment.bottomCenter
                     : Alignment.topCenter,
                 child: Container(
@@ -357,14 +361,14 @@ class _DesktopDropdownOverlayState<T> extends State<_DesktopDropdownOverlay<T>>
                   constraints: const BoxConstraints(maxHeight: 320),
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: widget.backgroundColor,
+                    color: backgroundColor,
                     borderRadius: menuRadius,
-                    border: Border.all(color: widget.colors.border, width: 1),
+                    border: Border.all(color: colors.border, width: 1),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.5),
                         blurRadius: 18,
-                        offset: Offset(0, widget.openUpward ? -8 : 8),
+                        offset: Offset(0, openUpward ? -8 : 8),
                       ),
                     ],
                   ),
@@ -376,15 +380,13 @@ class _DesktopDropdownOverlayState<T> extends State<_DesktopDropdownOverlay<T>>
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (int i = 0; i < widget.items.length; i++)
+                          for (int i = 0; i < items.length; i++)
                             _DropdownRow<T>(
-                              item: widget.items[i],
-                              isSelected:
-                                  widget.items[i].value == widget.selected,
-                              colors: widget.colors,
-                              menuBackground: widget.backgroundColor,
-                              onTap: () =>
-                                  widget.onSelected(widget.items[i].value),
+                              item: items[i],
+                              isSelected: items[i].value == selected,
+                              colors: colors,
+                              menuBackground: backgroundColor,
+                              onTap: () => onSelected(items[i].value),
                             ),
                         ],
                       ),

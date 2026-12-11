@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:mangabaka_app/core/constants/app_constants.dart';
@@ -23,31 +25,101 @@ class BackendHealthBanner extends StatelessWidget {
     }
     final health = getIt<BackendHealthService>();
 
-    return ValueListenableBuilder<BackendHealthStatus>(
-      valueListenable: health.status,
-      builder: (context, status, _) {
-        return ListenableBuilder(
-          listenable: LocalizationService(),
-          builder: (context, _) {
-            return AnimatedSize(
-              duration: AppMotion.base,
-              curve: AppMotion.emphasized,
-              alignment: Alignment.topCenter,
-              child: status == BackendHealthStatus.down
-                  ? _DownBar(onRetry: health.checkNow)
-                  : const SizedBox(width: double.infinity),
-            );
-          },
-        );
-      },
-    );
+    return _HealthNotice(health: health);
   }
+}
+
+class _HealthNotice extends StatefulWidget {
+  const _HealthNotice({required this.health});
+
+  final BackendHealthService health;
+
+  @override
+  State<_HealthNotice> createState() => _HealthNoticeState();
+}
+
+class _HealthNoticeState extends State<_HealthNotice>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  int _seconds = 0;
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.health.rateLimits.deadline.addListener(_update);
+    _update();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _update();
+  }
+
+  void _update() {
+    _timer?.cancel();
+    final remaining = widget.health.rateLimits.remainingCooldown;
+    final micros = remaining.inMicroseconds;
+    final seconds = (micros / Duration.microsecondsPerSecond).ceil();
+    if (seconds != _seconds) setState(() => _seconds = seconds);
+    if (_foreground && seconds > 0) {
+      _timer = Timer(
+        Duration(
+          microseconds: micros - (seconds - 1) * Duration.microsecondsPerSecond,
+        ),
+        _update,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    widget.health.rateLimits.deadline.removeListener(_update);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.health.status, LocalizationService()]),
+    builder: (context, _) {
+      final t = LocalizationService().translate;
+      return AnimatedSize(
+        duration: AppMotion.durationOf(context, AppMotion.base),
+        curve: AppMotion.emphasized,
+        alignment: Alignment.topCenter,
+        child: _seconds > 0
+            ? _DownBar(
+                message: t(
+                  'api_rate_limit_countdown',
+                ).replaceAll('{seconds}', '$_seconds'),
+                icon: Icons.timer_outlined,
+                onRetry: () async => _update(),
+              )
+            : widget.health.isDown
+            ? _DownBar(
+                message: t('backend_unreachable'),
+                onRetry: widget.health.checkNow,
+              )
+            : const SizedBox(width: double.infinity),
+      );
+    },
+  );
 }
 
 class _DownBar extends StatelessWidget {
   final Future<void> Function() onRetry;
+  final String message;
+  final IconData icon;
 
-  const _DownBar({required this.onRetry});
+  const _DownBar({
+    required this.onRetry,
+    required this.message,
+    this.icon = Icons.cloud_off_rounded,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -73,11 +145,11 @@ class _DownBar extends StatelessWidget {
           color: surface,
           child: Row(
             children: [
-              SemanticYellowIcon(icon: Icons.cloud_off_rounded, size: 18),
+              SemanticYellowIcon(icon: icon, size: 18),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  l10n.translate('backend_unreachable'),
+                  message,
                   style: AppTypography.sans(
                     color: color,
                     fontSize: 12.5,

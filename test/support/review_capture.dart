@@ -11,6 +11,7 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 const reviewCaptureKey = ValueKey('stage-63d-review-capture');
 
 String? get _captureOutput =>
+    Platform.environment['EIRENYU_STAGE9_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE8_R4_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE8_R3_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE8_R2_SCREENSHOTS'] ??

@@ -337,7 +337,7 @@ class ProfileDashboard extends StatelessWidget {
         value.isEmpty ? _t('status_unknown') : _t('$prefix$value');
     final scores = m.count(
       (entry) => [
-        if (entry.rating case final rating? when rating >= 0 && rating <= 100)
+        if (entry.rating case final rating? when ProfileMetrics.isRated(rating))
           '${rating ~/ 10 * 10}',
       ],
     );
@@ -513,12 +513,37 @@ class ProfileDashboard extends StatelessWidget {
               chronological: i == 1 || i == 5,
             ),
         ],
-        const ProfileSectionTitle('profile_score_comparison'),
-        _ScoreComparison(entries: m.entries, open: open),
+        Row(
+          children: [
+            const Expanded(
+              child: ProfileSectionTitle('profile_score_comparison'),
+            ),
+            IconButton(
+              tooltip: _t('profile_metrics_info'),
+              icon: const Icon(Icons.info_outline),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: Text(_t('profile_metrics_info')),
+                  content: SingleChildScrollView(
+                    child: Text(_t('profile_metric_definitions')),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      child: Text(_t('mix_picker_done')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
         Text(
-          _t('profile_metric_definitions'),
+          _t('profile_score_comparison_detail'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        _ScoreComparison(entries: m.entries, open: open),
       ],
     );
   }
@@ -854,32 +879,76 @@ class _ScoreComparison extends StatefulWidget {
 
 class _ScoreComparisonState extends State<_ScoreComparison> {
   String? _selectedId;
-  Map<String, Offset> _positions = const {};
+  late List<_ScorePoint> _points;
+  late Map<String, _ScorePoint> _byId;
+  late Map<String, Offset> _positions;
+  late ScoreDomain _domain;
 
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    _readScores();
+  }
+
+  @override
+  void didUpdateWidget(_ScoreComparison oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.entries, widget.entries)) _readScores();
+  }
+
+  void _readScores() {
     final points = <_ScorePoint>[];
     for (final entry in widget.entries) {
       final personal = entry.rating?.toDouble();
       final community = entry.series.communityRating;
       if (personal != null &&
-          personal >= 0 &&
-          personal <= 100 &&
+          ProfileMetrics.isRated(personal) &&
           community != null &&
           community >= 0 &&
           community <= 100) {
         points.add((entry: entry, personal: personal, community: community));
       }
     }
-    final positions = {
+    _points = points;
+    _byId = {for (final point in points) point.entry.series.id: point};
+    _positions = {
       for (final point in points)
         point.entry.series.id: Offset(point.community, point.personal),
     };
-    if (!mapEquals(_positions, positions)) _positions = positions;
+    _domain = ScoreDomain.fit(
+      _positions.values.expand((pair) => [pair.dx, pair.dy]),
+    );
+  }
+
+  Future<void> _chooseScore() async {
+    final points = _points;
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheet) => ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        itemCount: points.length,
+        itemBuilder: (context, index) => CatalogueSeriesView(
+          series: points[index].entry.series,
+          builder: (context, series) => ListTile(
+            title: Text(series.preferredTitle),
+            onTap: () => Navigator.pop(sheet, series.id),
+          ),
+        ),
+      ),
+    );
+    if (mounted && id != null && _byId.containsKey(id)) {
+      setState(() => _selectedId = id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final points = _points;
     if (points.isEmpty) return Text(_t('profile_no_measurements'));
-    final selected = points
-        .where((p) => p.entry.series.id == _selectedId)
-        .firstOrNull;
+    final selected = _byId[_selectedId];
+    final domain = _domain;
     final background = context.colors.surface;
     final groups = [
       for (final color in const [
@@ -893,7 +962,7 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
-        Text(_t('profile_score_axes')),
+        Text(_t('profile_score_personal_axis')),
         ColoredBox(
           color: background,
           child: ExcludeSemantics(
@@ -926,6 +995,7 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
                                       _ScorePlot.position(
                                         shown[point.entry.series.id]!,
                                         size,
+                                        domain,
                                       ))
                                   .distance;
                           if (d < distance) {
@@ -935,16 +1005,19 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
                         }
                         setState(() => _selectedId = nearest?.entry.series.id);
                       },
-                      child: CustomPaint(
-                        size: size,
-                        painter: _ScorePlot(
-                          points,
-                          shown,
-                          groups,
-                          context.colors.textMuted,
-                          _selectedId,
-                          MediaQuery.textScalerOf(context),
-                          Theme.of(context).textTheme.labelSmall,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: size,
+                          painter: _ScorePlot(
+                            points,
+                            shown,
+                            domain,
+                            groups,
+                            context.colors.textMuted,
+                            _selectedId,
+                            MediaQuery.textScalerOf(context),
+                            Theme.of(context).textTheme.labelSmall,
+                          ),
                         ),
                       ),
                     );
@@ -953,6 +1026,10 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
               },
             ),
           ),
+        ),
+        Align(
+          alignment: Alignment.center,
+          child: Text(_t('profile_score_community_axis')),
         ),
         Wrap(
           spacing: 12,
@@ -973,23 +1050,9 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
               ),
           ],
         ),
-        PopupMenuButton<String>(
-          tooltip: _t('profile_inspect_score'),
-          onSelected: (id) => setState(() => _selectedId = id),
-          itemBuilder: (_) => [
-            for (final point in points)
-              PopupMenuItem(
-                value: point.entry.series.id,
-                child: CatalogueSeriesView(
-                  series: point.entry.series,
-                  builder: (context, series) => Text(series.preferredTitle),
-                ),
-              ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(_t('profile_inspect_score')),
-          ),
+        TextButton(
+          onPressed: _chooseScore,
+          child: Text(_t('profile_inspect_score')),
         ),
         if (selected != null)
           CatalogueSeriesView(
@@ -1000,7 +1063,10 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
               subtitle: Text(
                 _t('profile_score_pair')
                     .replaceAll('{personal}', selected.entry.rating.toString())
-                    .replaceAll('{community}', current.rating),
+                    .replaceAll(
+                      '{community}',
+                      selected.community.toStringAsFixed(1),
+                    ),
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.open(current),
@@ -1015,6 +1081,7 @@ class _ScorePlot extends CustomPainter {
   const _ScorePlot(
     this.points,
     this.positions,
+    this.domain,
     this.groups,
     this.axes,
     this.selected,
@@ -1024,6 +1091,7 @@ class _ScorePlot extends CustomPainter {
 
   final List<_ScorePoint> points;
   final Map<String, Offset> positions;
+  final ScoreDomain domain;
   final List<Color> groups;
   final Color axes;
   final String? selected;
@@ -1033,9 +1101,11 @@ class _ScorePlot extends CustomPainter {
   static const right = 22.0;
   static const vertical = 26.0;
 
-  static Offset position(Offset score, Size size) => Offset(
-    left + (size.width - left - right) * score.dx / 100,
-    size.height - vertical - (size.height - vertical * 2) * score.dy / 100,
+  static Offset position(Offset score, Size size, ScoreDomain domain) => Offset(
+    left + (size.width - left - right) * domain.fraction(score.dx),
+    size.height -
+        vertical -
+        (size.height - vertical * 2) * domain.fraction(score.dy),
   );
 
   @override
@@ -1065,9 +1135,10 @@ class _ScorePlot extends CustomPainter {
       text.dispose();
     }
 
-    for (final value in const [0, 25, 50, 75, 100]) {
-      final x = start.dx + (end.dx - start.dx) * value / 100;
-      final y = start.dy + (end.dy - start.dy) * value / 100;
+    for (final value in domain.ticks) {
+      final fraction = domain.fraction(value.toDouble());
+      final x = start.dx + (end.dx - start.dx) * fraction;
+      final y = start.dy + (end.dy - start.dy) * fraction;
       canvas.drawLine(Offset(x, start.dy), Offset(x, end.dy), grid);
       canvas.drawLine(Offset(start.dx, y), Offset(end.dx, y), grid);
       label(value, Offset(start.dx, y), side: true);
@@ -1076,21 +1147,29 @@ class _ScorePlot extends CustomPainter {
     canvas.drawLine(start, Offset(start.dx, end.dy), paint);
     canvas.drawLine(start, Offset(end.dx, start.dy), paint);
     canvas.drawLine(start, end, paint..color = axes.withValues(alpha: .65));
+    canvas.save();
+    canvas.clipRect(Rect.fromPoints(start, end).inflate(7));
     for (final point in points) {
-      final p = position(positions[point.entry.series.id]!, size);
-      final color = groups[point.personal.compareTo(point.community) + 1];
+      final p = position(positions[point.entry.series.id]!, size, domain);
+      final gap = point.personal - point.community;
+      final color = groups[gap.sign.toInt() + 1].withValues(
+        alpha: gap == 0 ? 1 : .68 + .32 * (gap.abs() / 25).clamp(0, 1),
+      );
       canvas.drawCircle(
         p,
         point.entry.series.id == selected ? 6 : 3.5,
         paint..color = color,
       );
     }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_ScorePlot oldDelegate) =>
       oldDelegate.points != points ||
       oldDelegate.positions != positions ||
+      oldDelegate.domain.minimum != domain.minimum ||
+      oldDelegate.domain.maximum != domain.maximum ||
       oldDelegate.selected != selected ||
       oldDelegate.axes != axes ||
       oldDelegate.groups != groups ||

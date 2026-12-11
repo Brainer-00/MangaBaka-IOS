@@ -235,9 +235,16 @@ class LibraryScreenState extends State<LibraryScreen>
 
   void _navigateToSeriesDetail(api.Series series) {
     _search.focus.unfocus();
-    Navigator.of(
-      context,
-    ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
+    Navigator.of(context).push(
+      AppTransitions.hierarchy(
+        context,
+        SeriesDetailScreen(
+          series: series,
+          heroTagPrefix:
+              'library_${LibraryScreenConstants.tabs[_tabController.index].key}',
+        ),
+      ),
+    );
   }
 
   // ─── Build ───────────────────────────────────────────────────────────────

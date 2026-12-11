@@ -22,7 +22,7 @@ class MbNavDestination {
   });
 }
 
-/// The selected-destination marker: a solid amber disc behind an ink icon.
+/// The selected-destination marker uses the current theme accent.
 /// Shared by the bar and the rail so both read identically.
 class _MbNavItem extends StatelessWidget {
   final MbNavDestination destination;
@@ -91,7 +91,7 @@ class _MbNavItem extends StatelessWidget {
   }
 }
 
-/// Icon-only bottom bar with an amber disc on the active destination —
+/// Icon-only bottom bar with an accent disc on the active destination —
 /// the reference's navigation. Replaces Material's [NavigationBar].
 class MbBottomNav extends StatelessWidget {
   final List<MbNavDestination> destinations;
@@ -117,30 +117,24 @@ class MbBottomNav extends StatelessWidget {
             builder: (context, bounds) {
               final cell = bounds.maxWidth / destinations.length;
               final diameter = cell.clamp(0.0, 44.0);
-              final motion = AppMotion.durationOf(context, AppMotion.fast);
+              final motion = AppMotion.durationOf(
+                context,
+                const Duration(milliseconds: 240),
+              );
               return Stack(
                 children: [
-                  PositionedDirectional(
+                  AnimatedPositionedDirectional(
+                    duration: motion,
+                    curve: AppMotion.enter,
                     start: selectedIndex * cell + (cell - diameter) / 2,
                     top: (64 - diameter) / 2,
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey(selectedIndex),
-                      tween: Tween(
-                        begin: motion == Duration.zero ? 1 : .76,
-                        end: 1,
-                      ),
-                      duration: motion,
-                      curve: AppMotion.enter,
-                      builder: (context, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
-                      child: SizedBox.square(
-                        dimension: diameter,
-                        child: DecoratedBox(
-                          key: const ValueKey('mb_bottom_nav_selection'),
-                          decoration: BoxDecoration(
-                            color: context.colors.accent,
-                            shape: BoxShape.circle,
-                          ),
+                    child: SizedBox.square(
+                      dimension: diameter,
+                      child: DecoratedBox(
+                        key: const ValueKey('mb_bottom_nav_selection'),
+                        decoration: BoxDecoration(
+                          color: context.colors.accent,
+                          shape: BoxShape.circle,
                         ),
                       ),
                     ),

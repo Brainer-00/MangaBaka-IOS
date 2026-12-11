@@ -975,29 +975,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         ])
           if (visibleStatuses.contains(state)) state,
       ];
-      final entries = [
-        if (canShow)
-          for (final entry in detail?.entries ?? const <StackEntry>[])
-            if ((librarySelection
-                    ? _status(entry.id) == _untracked &&
-                          eligible.contains(entry)
-                    : _filter == null ||
-                          (_status(entry.id) == _filter &&
-                              eligible.contains(entry))) &&
-                (query.isEmpty ||
-                    (_seriesVisible(entry.series) &&
-                        entry.series!.matchesAlias(
-                          normalizeSeriesAlias(query),
-                        ))))
-              entry,
-      ];
-      if (detail != null) _sortEntries(entries, detail.entries);
-      final selectable = {
-        for (final entry in entries)
-          if (entry.id case final id?)
-            if (entry.available && _seriesVisible(entry.series)) id,
-      };
-      final selected = _selected.intersection(selectable);
       final canSearch = showSummary && canShow && detail != null;
       final searching = canSearch && _search.visible;
       return PopScope(
@@ -1073,203 +1050,244 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       enabled: canSearch,
                       onChanged: (_) => _selected.clear(),
                       onClose: _selected.clear,
-                      child: ScrollToTopViewport(
-                        enabled: !_inSelection,
-                        child: MbPullToRefresh(
-                          onRefresh: _refresh,
-                          child: SiblingTabSwipe(
-                            index: math.max(0, scopes.indexOf(_filter)),
-                            length: scopes.length,
-                            onChanged: (index) => _setFilter(scopes[index]),
-                            enabled: !_inSelection && !searching,
-                            child: CustomScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              slivers: [
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      8,
-                                      16,
-                                      12,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      spacing: 10,
-                                      children: [
-                                        if (unavailable)
-                                          _StackNotice(
-                                            _t('stack_unavailable'),
-                                            retry: _refresh,
-                                          )
-                                        else if (_readError case final error?)
-                                          _StackNotice(error, retry: _refresh),
-                                        if (_stale && detail != null)
-                                          Text(_t('stack_stale')),
-                                        if (showSummary)
-                                          _metadata(
-                                            stack,
-                                            displayedViewer,
-                                            eligible,
-                                          ),
-                                        if (canShow)
-                                          if (detail?.description
-                                              case final text?)
-                                            if (text.isNotEmpty)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  bottom: 10,
-                                                ),
-                                                child: LibraryNotePreview(
-                                                  data: text,
-                                                ),
-                                              ),
-                                        if ((showSummary ||
-                                                _public && !unavailable) &&
-                                            stack.spoiler &&
-                                            !_showSpoilers &&
-                                            _showRating(stack.rating.name))
-                                          OutlinedButton(
-                                            onPressed: () {
-                                              setState(
-                                                () => _showSpoilers = true,
-                                              );
-                                              if (detail == null) return;
-                                              if (_public) {
-                                                unawaited(
-                                                  _refreshPublicOverlays(
-                                                    detail,
-                                                  ),
-                                                );
-                                              } else if (access != null) {
-                                                unawaited(
-                                                  _refreshCoverage(
-                                                    access,
-                                                    detail,
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                            child: Text(
-                                              _t('stack_reveal_spoilers'),
-                                            ),
-                                          ),
-                                        if (_public &&
-                                            canShow &&
-                                            detail != null &&
-                                            _owner != null &&
-                                            _controller.signedIn &&
-                                            !_controller.canWrite)
-                                          if (_showPermission)
-                                            _StackPermission(
-                                              _controller,
-                                              _owner!,
-                                              write: _controller.canRead,
+                      child: SiblingTabSwipe.pages(
+                        index: math.max(0, scopes.indexOf(_filter)),
+                        length: scopes.length,
+                        onChanged: (index) => _setFilter(scopes[index]),
+                        enabled: !_inSelection && !searching,
+                        pageBuilder: (context, page) {
+                          final filter = scopes[page];
+                          final entries = [
+                            if (canShow)
+                              for (final entry
+                                  in detail?.entries ?? const <StackEntry>[])
+                                if ((librarySelection
+                                        ? _status(entry.id) == _untracked &&
+                                              eligible.contains(entry)
+                                        : filter == null ||
+                                              (_status(entry.id) == filter &&
+                                                  eligible.contains(entry))) &&
+                                    (query.isEmpty ||
+                                        (_seriesVisible(entry.series) &&
+                                            entry.series!.matchesAlias(
+                                              normalizeSeriesAlias(query),
+                                            ))))
+                                  entry,
+                          ];
+                          if (detail != null) {
+                            _sortEntries(entries, detail.entries);
+                          }
+                          final selectable = {
+                            for (final entry in entries)
+                              if (entry.id case final id?)
+                                if (entry.available &&
+                                    _seriesVisible(entry.series))
+                                  id,
+                          };
+                          final selected = _selected.intersection(selectable);
+                          return ScrollToTopViewport(
+                            enabled: !_inSelection,
+                            child: MbPullToRefresh(
+                              onRefresh: _refresh,
+                              child: CustomScrollView(
+                                key: PageStorageKey(('stack-detail', filter)),
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                slivers: [
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        8,
+                                        16,
+                                        12,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        spacing: 10,
+                                        children: [
+                                          if (unavailable)
+                                            _StackNotice(
+                                              _t('stack_unavailable'),
+                                              retry: _refresh,
                                             )
-                                          else
-                                            TextButton(
-                                              onPressed: () => setState(
-                                                () => _showPermission = true,
-                                              ),
+                                          else if (_readError case final error?)
+                                            _StackNotice(
+                                              error,
+                                              retry: _refresh,
+                                            ),
+                                          if (_stale && detail != null)
+                                            Text(_t('stack_stale')),
+                                          if (showSummary)
+                                            _metadata(
+                                              stack,
+                                              displayedViewer,
+                                              eligible,
+                                            ),
+                                          if (canShow)
+                                            if (detail?.description
+                                                case final text?)
+                                              if (text.isNotEmpty)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        bottom: 10,
+                                                      ),
+                                                  child: LibraryNotePreview(
+                                                    data: text,
+                                                  ),
+                                                ),
+                                          if ((showSummary ||
+                                                  _public && !unavailable) &&
+                                              stack.spoiler &&
+                                              !_showSpoilers &&
+                                              _showRating(stack.rating.name))
+                                            OutlinedButton(
+                                              onPressed: () {
+                                                setState(
+                                                  () => _showSpoilers = true,
+                                                );
+                                                if (detail == null) return;
+                                                if (_public) {
+                                                  unawaited(
+                                                    _refreshPublicOverlays(
+                                                      detail,
+                                                    ),
+                                                  );
+                                                } else if (access != null) {
+                                                  unawaited(
+                                                    _refreshCoverage(
+                                                      access,
+                                                      detail,
+                                                    ),
+                                                  );
+                                                }
+                                              },
                                               child: Text(
-                                                _t('stack_accounts_actions'),
+                                                _t('stack_reveal_spoilers'),
                                               ),
                                             ),
-                                        if (_public &&
-                                            access == null &&
-                                            canShow &&
-                                            detail != null &&
-                                            detail.entries.isNotEmpty)
-                                          _actionRow(
-                                            const SizedBox.shrink(),
-                                            sortable: true,
-                                          ),
-                                        if (access != null &&
-                                            detail != null) ...[
-                                          if (_inSelection)
-                                            _actionRow(
-                                              MbEntrance(
-                                                offset: 4,
-                                                child: _selectionActions(
-                                                  access,
-                                                  detail,
-                                                  selectable,
-                                                  selected,
-                                                  librarySelection
-                                                      ? canAdd
-                                                      : canEdit,
-                                                ),
-                                              ),
-                                              sortable:
-                                                  canShow &&
-                                                  detail.entries.isNotEmpty,
-                                            )
-                                          else ...[
-                                            if (!_public &&
-                                                !_controller.canWrite)
+                                          if (_public &&
+                                              canShow &&
+                                              detail != null &&
+                                              _owner != null &&
+                                              _controller.signedIn &&
+                                              !_controller.canWrite)
+                                            if (_showPermission)
                                               _StackPermission(
                                                 _controller,
                                                 _owner!,
-                                                write: true,
+                                                write: _controller.canRead,
+                                              )
+                                            else
+                                              TextButton(
+                                                onPressed: () => setState(
+                                                  () => _showPermission = true,
+                                                ),
+                                                child: Text(
+                                                  _t('stack_accounts_actions'),
+                                                ),
                                               ),
-                                            if (!_owned && canShow)
-                                              _relationships(
+                                          if (_public &&
+                                              access == null &&
+                                              canShow &&
+                                              detail != null &&
+                                              detail.entries.isNotEmpty)
+                                            _actionRow(
+                                              const SizedBox.shrink(),
+                                              sortable: true,
+                                            ),
+                                          if (access != null &&
+                                              detail != null) ...[
+                                            if (_inSelection)
+                                              _actionRow(
+                                                MbEntrance(
+                                                  offset: 4,
+                                                  child: _selectionActions(
+                                                    access,
+                                                    detail,
+                                                    selectable,
+                                                    selected,
+                                                    librarySelection
+                                                        ? canAdd
+                                                        : canEdit,
+                                                  ),
+                                                ),
+                                                sortable:
+                                                    canShow &&
+                                                    detail.entries.isNotEmpty,
+                                              )
+                                            else ...[
+                                              if (!_public &&
+                                                  !_controller.canWrite)
+                                                _StackPermission(
+                                                  _controller,
+                                                  _owner!,
+                                                  write: true,
+                                                ),
+                                              if (!_owned && canShow)
+                                                _relationships(
+                                                  access,
+                                                  stack,
+                                                  viewer,
+                                                  busy,
+                                                ),
+                                              _detailActions(
                                                 access,
-                                                stack,
-                                                viewer,
-                                                busy,
+                                                detail,
+                                                selectable,
+                                                canEdit: canEdit,
+                                                canAdd: canAdd,
+                                                canShow: canShow,
                                               ),
-                                            _detailActions(
+                                            ],
+                                          ],
+                                          if ((eligible.isNotEmpty ||
+                                                  filter != null) &&
+                                              !_addingLibrary)
+                                            _statusTags(
+                                              eligible,
                                               access,
                                               detail,
-                                              selectable,
-                                              canEdit: canEdit,
-                                              canAdd: canAdd,
-                                              canShow: canShow,
+                                              filter,
                                             ),
-                                          ],
+                                          if (detail != null && entries.isEmpty)
+                                            Text(
+                                              _t(
+                                                !_showRating(stack.rating.name)
+                                                    ? 'stack_series_hidden'
+                                                    : !canShow
+                                                    ? 'stack_spoilers'
+                                                    : detail.entries.isEmpty
+                                                    ? 'stack_empty_detail'
+                                                    : 'no_results',
+                                              ),
+                                            ),
                                         ],
-                                        if ((eligible.isNotEmpty ||
-                                                _filter != null) &&
-                                            !_addingLibrary)
-                                          _statusTags(eligible, access, detail),
-                                        if (detail != null && entries.isEmpty)
-                                          Text(
-                                            _t(
-                                              !_showRating(stack.rating.name)
-                                                  ? 'stack_series_hidden'
-                                                  : !canShow
-                                                  ? 'stack_spoilers'
-                                                  : detail.entries.isEmpty
-                                                  ? 'stack_empty_detail'
-                                                  : 'no_results',
-                                            ),
-                                          ),
-                                      ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (entries.isNotEmpty)
-                                  _grid(
-                                    access,
-                                    entries,
-                                    detail!.entries,
-                                    selected,
-                                    selectable,
-                                    _addingLibrary ? canAdd : canEdit,
+                                  if (entries.isNotEmpty)
+                                    _grid(
+                                      access,
+                                      entries,
+                                      detail!.entries,
+                                      selected,
+                                      selectable,
+                                      _addingLibrary ? canAdd : canEdit,
+                                    ),
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(
+                                      height: FloatingSearchAction.clearance,
+                                    ),
                                   ),
-                                const SliverToBoxAdapter(
-                                  child: SizedBox(
-                                    height: FloatingSearchAction.clearance,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ),
             ),
@@ -1350,6 +1368,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     List<StackEntry> eligible,
     StackAccess? access,
     StackDetail? detail,
+    String? filter,
   ) {
     if (!_libraryReadable || access == null || detail == null) {
       return const SizedBox.shrink();
@@ -1368,7 +1387,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     if (counts.isEmpty &&
         !_coverageFailed &&
         !_coveragePending &&
-        _filter == null &&
+        filter == null &&
         !showCoveragePending) {
       return const SizedBox.shrink();
     }
@@ -1395,7 +1414,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
             ])
               if (counts[status] case final count?)
                 FilterChip(
-                  selected: _filter == status,
+                  selected: filter == status,
                   chipAnimationStyle: AppMotion.chipStyle(context),
                   onSelected: (selected) =>
                       _setFilter(selected ? status : null),
@@ -1418,7 +1437,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                   ),
                 ),
             ClearFiltersAction(
-              active: _filter != null,
+              active: filter != null,
               onPressed: () => _setFilter(null),
             ),
           ],
@@ -1834,6 +1853,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
     final series = entry.series;
     final entryId = entry.id;
     final tracked = visible ? _tracking(entry.id) : null;
+    final hero = 'stack_${_id}_$rank';
     void openSeries() {
       if ((!_public && !_controller.liveAccess(access)) ||
           _detail == null ||
@@ -1843,7 +1863,10 @@ class _StackDetailPageState extends State<_StackDetailPage> {
         return;
       }
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: series)),
+        AppTransitions.hierarchy(
+          context,
+          SeriesDetailScreen(series: series, heroTagPrefix: hero),
+        ),
       );
     }
 
@@ -1871,13 +1894,22 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                 width: width,
                 height: width * 1.35,
                 children: [
-                  _cover(
-                    context,
-                    visible ? series?.coverUrl : null,
-                    width,
-                    width * 1.35,
-                    rating: series?.contentRating ?? '',
-                  ),
+                  if (visible && series != null && !_inSelection)
+                    EntryListLayoutHelper.buildCoverImage(
+                      series: series,
+                      heroTagPrefix: hero,
+                      width: width,
+                      height: width * 1.35,
+                      borderRadius: BorderRadius.circular(7),
+                    )
+                  else
+                    _cover(
+                      context,
+                      visible ? series?.coverUrl : null,
+                      width,
+                      width * 1.35,
+                      rating: series?.contentRating ?? '',
+                    ),
                   PositionedDirectional(
                     bottom: 4,
                     start: 4,

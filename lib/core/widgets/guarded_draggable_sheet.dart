@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 
@@ -46,6 +46,7 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
   final _compactScroll = ScrollController();
   double _handleDrag = 0;
   double _contentDrag = 0;
+  bool _draggingHandle = false;
   bool _keyboardAtPointerDown = false;
   bool _requesting = false;
 
@@ -76,11 +77,17 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
   }
 
   void _reopen() {
+    if (_handleDrag != 0) setState(() => _handleDrag = 0);
     if (!_sheet.isAttached || _sheet.size == widget.openExtent) return;
+    final duration = AppMotion.durationOf(context, AppMotion.fast);
+    if (duration == Duration.zero) {
+      _sheet.jumpTo(widget.openExtent);
+      return;
+    }
     unawaited(
       _sheet.animateTo(
         widget.openExtent,
-        duration: AppConstants.shortAnimationDuration,
+        duration: duration,
         curve: Curves.easeOut,
       ),
     );
@@ -89,9 +96,11 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
   bool _onExtent(DraggableScrollableNotification notification) {
     if (notification.depth == 0 &&
         _canDrag &&
+        !_draggingHandle &&
         notification.extent <= widget.dismissExtent) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_canDrag &&
+            !_draggingHandle &&
             _sheet.isAttached &&
             _sheet.size <= widget.dismissExtent) {
           unawaited(_request());
@@ -102,20 +111,32 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
   }
 
   void _endHandleDrag([DragEndDetails? details]) {
+    setState(() => _draggingHandle = false);
+    if (!_canDrag) {
+      _reopen();
+      return;
+    }
     if (widget.fitContent) {
       if (_handleDrag >= 48 || (details?.primaryVelocity ?? 0) > 700) {
         unawaited(_request());
+      } else {
+        _reopen();
       }
-      _handleDrag = 0;
       return;
     }
-    if (!_canDrag || !_sheet.isAttached) return;
+    if (!_sheet.isAttached) return;
     if (_sheet.size <= (widget.openExtent + widget.dismissExtent) / 2 ||
         (details?.primaryVelocity ?? 0) > 700) {
       unawaited(_request());
     } else {
       _reopen();
     }
+  }
+
+  void _cancelHandleDrag() {
+    setState(() => _draggingHandle = false);
+    _contentDrag = 0;
+    _reopen();
   }
 
   Widget _handle(BuildContext context) {
@@ -132,11 +153,19 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
       child: GestureDetector(
         key: widget.handleKey,
         behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: enabled
+            ? (_) => setState(() => _draggingHandle = true)
+            : null,
         onVerticalDragUpdate: enabled
             ? (details) {
                 if (!_canDrag) return;
                 if (widget.fitContent) {
-                  _handleDrag += details.delta.dy;
+                  setState(
+                    () => _handleDrag = (_handleDrag + details.delta.dy).clamp(
+                      0,
+                      160,
+                    ),
+                  );
                   return;
                 }
                 if (!_sheet.isAttached) return;
@@ -149,7 +178,7 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
               }
             : null,
         onVerticalDragEnd: enabled ? _endHandleDrag : null,
-        onVerticalDragCancel: enabled ? _endHandleDrag : null,
+        onVerticalDragCancel: enabled ? _cancelHandleDrag : null,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -214,10 +243,20 @@ class _GuardedDraggableSheetState extends State<GuardedDraggableSheet> {
     onPointerUp: (_) {
       if (_keyboardAtPointerDown || !widget.canDrag()) _reopen();
     },
+    onPointerCancel: (_) => _cancelHandleDrag(),
     child: widget.fitContent
         ? NotificationListener<ScrollNotification>(
             onNotification: _onCompactScroll,
-            child: _material(context, _compactScroll),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: _handleDrag),
+              duration: _draggingHandle
+                  ? Duration.zero
+                  : AppMotion.durationOf(context, AppMotion.fast),
+              curve: AppMotion.enter,
+              builder: (_, offset, child) =>
+                  Transform.translate(offset: Offset(0, offset), child: child),
+              child: _material(context, _compactScroll),
+            ),
           )
         : NotificationListener<DraggableScrollableNotification>(
             onNotification: _onExtent,

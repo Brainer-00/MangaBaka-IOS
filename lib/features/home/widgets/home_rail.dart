@@ -13,6 +13,7 @@ import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
+import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 
 /// One horizontally scrolling discovery rail on the Home feed: a display-caps
@@ -122,7 +123,11 @@ class HomeRail extends StatelessWidget {
                 }
                 return MbEntrance(
                   index: i,
-                  child: _RailCard(series: series[i], width: coverWidth),
+                  child: _RailCard(
+                    key: ValueKey((series[i].id, i)),
+                    series: series[i],
+                    width: coverWidth,
+                  ),
                 );
               },
             ),
@@ -133,26 +138,44 @@ class HomeRail extends StatelessWidget {
   }
 }
 
-class _RailCard extends StatelessWidget {
+class _RailCard extends StatefulWidget {
   final Series series;
   final double width;
 
-  const _RailCard({required this.series, required this.width});
+  const _RailCard({super.key, required this.series, required this.width});
+
+  @override
+  State<_RailCard> createState() => _RailCardState();
+}
+
+class _RailCardState extends State<_RailCard> {
+  static int _nextOccurrence = 0;
+  late final _heroPrefix = 'home-rail-${_nextOccurrence++}';
 
   @override
   Widget build(BuildContext context) =>
-      CatalogueSeriesView(series: series, builder: _buildSeries);
+      CatalogueSeriesView(series: widget.series, builder: _buildSeries);
 
   Widget _buildSeries(BuildContext context, Series series) {
+    final width = widget.width;
+    void open() => Navigator.of(context).push(
+      AppTransitions.hierarchy(
+        context,
+        SeriesDetailScreen(series: series, heroTagPrefix: _heroPrefix),
+      ),
+    );
+    Widget cover(Series current) => MbCover(
+      url: current.coverUrl,
+      width: width,
+      memCacheWidth: 300,
+      radius: 14,
+      contentRating: current.contentRating,
+    );
     return SizedBox(
       width: width,
       child: MbTappable(
         pressedScale: 0.95,
-        onTap: () => Navigator.of(context).push(
-          AppTransitions.slideUp(
-            SeriesDetailScreen(series: series, heroTagPrefix: 'home_rail'),
-          ),
-        ),
+        onTap: open,
         child: TitleCardTracking(
           seriesId: series.id,
           builder: (context, tracking) => ListenableBuilder(
@@ -165,11 +188,26 @@ class _RailCard extends StatelessWidget {
                   height: width * 1.5,
                   children: [
                     Positioned.fill(
-                      child: MbCover(
-                        url: series.coverUrl,
-                        width: width,
-                        memCacheWidth: 300,
-                        contentRating: series.contentRating,
+                      child: HeroMode(
+                        enabled: !MediaQuery.disableAnimationsOf(context),
+                        child: Hero(
+                          tag: '${_heroPrefix}_${series.id}',
+                          transitionOnUserGestures: true,
+                          flightShuttleBuilder: (_, _, _, _, _) =>
+                              CatalogueSeriesView(
+                                series: series,
+                                builder: (_, current) => cover(current),
+                              ),
+                          child: SeriesCoverActions(
+                            series: series,
+                            entry: tracking.entry,
+                            openDetails: open,
+                            cover: CatalogueSeriesView(
+                              series: series,
+                              builder: (_, current) => cover(current),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     EntryProgressOverlay(

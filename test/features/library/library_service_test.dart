@@ -2244,8 +2244,10 @@ void main() {
         final firstResponse = Completer<http.Response>();
         final firstRequestStarted = Completer<void>();
         var calls = 0;
-        final client = MockClient((_) async {
+        final methods = <String>[];
+        final client = MockClient((request) async {
           calls++;
+          methods.add(request.method);
           if (calls == 1) {
             firstRequestStarted.complete();
             return firstResponse.future;
@@ -2273,7 +2275,39 @@ void main() {
         final entry = await storedEntry();
         expect(entry.progressChapter, 7);
         expect(entry.state, 'reading');
-        expect(calls, 2);
+        expect(methods, ['PUT', 'GET', 'PUT']);
+      },
+    );
+
+    test(
+      'an uncertain progress write is confirmed by readback without a second PUT',
+      () async {
+        await seedEntry(state: 'reading', chapter: 5);
+        final methods = <String>[];
+        await runWithServiceClient(
+          () async {
+            await service.updateLibraryEntryProgress('1', progressChapter: 6.5);
+          },
+          () => MockClient((request) async {
+            methods.add(request.method);
+            if (request.method == 'PUT') return http.Response('{}', 503);
+            return http.Response(
+              jsonEncode({
+                'status': 200,
+                'data': {
+                  'id': 34,
+                  'series_id': 1,
+                  'user_id': 'account-a',
+                  'state': 'reading',
+                  'progress_chapter': 6.5,
+                },
+              }),
+              200,
+            );
+          }),
+        );
+        expect(methods, ['PUT', 'GET']);
+        expect((await storedEntry()).progressChapter, 6.5);
       },
     );
 
