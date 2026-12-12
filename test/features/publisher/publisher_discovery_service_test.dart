@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher_discovery.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
+import 'package:eirenyu/features/publisher/models/publisher_discovery.dart';
+import 'package:eirenyu/features/publisher/services/publisher_discovery_service.dart';
 
 Map<String, Object?> publisher(int id, {String? name}) => {
   'id': id,

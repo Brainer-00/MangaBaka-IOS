@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_cover_card.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/unblur_warning.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/series/widgets/unblur_warning.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -52,36 +49,6 @@ void main() {
 
     testWidgets('cancelling resolves false', (tester) async {
       expect(await ask(tester, 'cancel'), isFalse);
-    });
-  });
-
-  group('desktop cover card', () {
-    Series series(String rating) => Series.fromJson({
-      'id': '1',
-      'title': 'T',
-      'state': 'active',
-      'content_rating': rating,
-      // An asset path, so the image needs no network.
-      'cover': {'x350': 'assets/series_222_cover.jpg'},
-    });
-
-    Future<void> pump(WidgetTester tester, Series s) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: DesktopCoverCard(series: s, width: 140)),
-      ),
-    );
-
-    testWidgets('blurs the cover of a blurred rating', (tester) async {
-      DesktopLayout.debugOverride = true;
-      addTearDown(() => DesktopLayout.debugOverride = null);
-      await SettingsManager().setBlurredContentRatings(['erotica']);
-
-      await pump(tester, series('erotica'));
-      expect(find.byType(ImageFiltered), findsOneWidget);
-
-      // A rating that is not blurred is left alone.
-      await pump(tester, series('safe'));
-      expect(find.byType(ImageFiltered), findsNothing);
     });
   });
 }

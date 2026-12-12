@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/snapshot/snapshot_list.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/widgets/snapshot/snapshot_list.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
 
 class ProfileSnapshotSection extends StatelessWidget {
   final List<LibraryEntry> recentlyChanged;

@@ -1,13 +1,13 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
-import 'package:mangabaka_app/core/widgets/design/mangabaka_mark.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/widgets/design/rating_star.dart';
+import 'package:eirenyu/core/widgets/design/mangabaka_mark.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
 
 class ExternalRatingsSection extends StatelessWidget {
   final Series series;

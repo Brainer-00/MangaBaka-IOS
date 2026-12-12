@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/published_filter_dialog.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/filters/published_filter_dialog.dart';
 
 final _fields = find.byType(TextFormField);
 final _sliders = find.byType(RangeSlider);

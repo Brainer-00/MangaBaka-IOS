@@ -1,16 +1,16 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_list_dialog.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/widgets/filters/filter_list_dialog.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/chapter_volume_filter_dialog.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/published_filter_dialog.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/publisher_filter_dialog.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_dialogs.dart';
+import 'package:eirenyu/core/widgets/design/detailed_editor_field.dart';
+import 'package:eirenyu/features/browse/widgets/filters/chapter_volume_filter_dialog.dart';
+import 'package:eirenyu/features/browse/widgets/filters/published_filter_dialog.dart';
+import 'package:eirenyu/features/browse/widgets/filters/publisher_filter_dialog.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_components.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_dialogs.dart';
 
 class SearchFilterDetailsSection extends StatelessWidget {
   final SearchFilters filters;

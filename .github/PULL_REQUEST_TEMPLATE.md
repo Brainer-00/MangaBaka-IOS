@@ -39,9 +39,9 @@ List the checks run and any relevant device, iOS version, simulator, or installa
 
 Add before/after screenshots for visible UI changes, or write “Not applicable.”
 
-## Upstream compatibility
+## Compatibility
 
-Note whether the change affects compatibility with `Oazzies/MangaBaka-App`.
+Describe changes to supported iOS versions, provider contracts, dependency requirements, or existing data.
 
 ## Checklist
 
@@ -51,5 +51,5 @@ Note whether the change affects compatibility with `Oazzies/MangaBaka-App`.
 - [ ] OAuth/API scopes and behavior are unchanged, or the impact is documented above.
 - [ ] Tests were added or updated where necessary, and relevant checks were run.
 - [ ] User-facing and developer documentation was updated where necessary.
-- [ ] Upstream compatibility was considered.
+- [ ] Compatibility with supported platforms, provider contracts, and existing data was considered.
 - [ ] CI is expected to pass.

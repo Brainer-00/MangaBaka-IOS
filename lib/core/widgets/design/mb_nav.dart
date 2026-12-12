@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_browse_icon.dart';
 
 /// One destination in [MbBottomNav] / [MbNavRail].
 @immutable

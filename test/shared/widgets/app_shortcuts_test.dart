@@ -1,28 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
 
 void main() {
   group('AppShortcuts', () {
     testWidgets('renders child widget', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: AppShortcuts(
-            child: const Text('hello'),
-          ),
-        ),
+        MaterialApp(home: AppShortcuts(child: const Text('hello'))),
       );
       expect(find.text('hello'), findsOneWidget);
     });
 
     testWidgets('contains Shortcuts widget wrapping child', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: AppShortcuts(
-            child: const SizedBox(),
-          ),
-        ),
+        MaterialApp(home: AppShortcuts(child: const SizedBox())),
       );
       expect(find.byType(Shortcuts), findsWidgets);
       expect(find.byType(Actions), findsWidgets);
@@ -46,10 +38,7 @@ void main() {
                   },
                 ),
               },
-              child: Focus(
-                autofocus: true,
-                child: const SizedBox(),
-              ),
+              child: Focus(autofocus: true, child: const SizedBox()),
             ),
           ),
         ),

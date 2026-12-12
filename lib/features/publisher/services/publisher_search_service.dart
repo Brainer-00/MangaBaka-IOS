@@ -1,8 +1,8 @@
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
 
 /// Reads the `/publishers` endpoints.
 ///

@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/mb_search_bar_suffix.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_controller.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_suggestions_panel.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/search/mb_search_bar_suffix.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_controller.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_suggestions_panel.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
-export 'package:mangabaka_app/features/browse/widgets/search/search_bar_controller.dart'
+export 'package:eirenyu/features/browse/widgets/search/search_bar_controller.dart'
     show SuggestionRequest;
 
 /// The search field shared by Browse and Library.

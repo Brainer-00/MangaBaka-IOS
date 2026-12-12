@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// One of the user's top genres, from their taste profile.
 ///

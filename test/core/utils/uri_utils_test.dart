@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/uri_utils.dart';
+import 'package:eirenyu/core/utils/uri_utils.dart';
 
 void main() {
   group('UriUtils.encodeQueryParameters', () {
@@ -17,7 +17,9 @@ void main() {
     });
 
     test('converts list elements to strings', () {
-      final result = UriUtils.encodeQueryParameters({'ids': [1, 2, 3]});
+      final result = UriUtils.encodeQueryParameters({
+        'ids': [1, 2, 3],
+      });
       expect(result['ids'], ['1', '2', '3']);
     });
 

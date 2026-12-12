@@ -2,21 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/news/screens/news_screen.dart';
-import 'package:mangabaka_app/features/news/services/news_service.dart';
-import 'package:mangabaka_app/features/news/widgets/news_list_item.dart';
-import 'package:mangabaka_app/features/news/widgets/referenced_list_item.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/news/screens/news_screen.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
+import 'package:eirenyu/features/news/widgets/news_list_item.dart';
+import 'package:eirenyu/features/news/widgets/referenced_list_item.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 News _news(int index, {String? source}) => News(
   id: '$index',

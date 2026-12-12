@@ -5,32 +5,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_filter_panel.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/mix_screen.dart';
-import 'package:mangabaka_app/features/browse/services/mix_service.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/mb_search_bar.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
-import 'package:mangabaka_app/features/browse/widgets/shortcuts/browse_shortcuts.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/browse/controllers/browse_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/mix_screen.dart';
+import 'package:eirenyu/features/browse/services/mix_service.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/browse/widgets/search/mb_search_bar.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/features/browse/widgets/shortcuts/browse_shortcuts.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
 import '../../support/review_capture.dart';
 import '../../support/library_identity.dart';
 
@@ -170,90 +168,6 @@ void main() {
       home: const BrowseScreen(),
     );
   }
-
-  testWidgets('desktop keeps inline filters and the single catalogue state', (
-    tester,
-  ) async {
-    Future<void> advance() async {
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 420));
-      await tester.pump();
-    }
-
-    DesktopLayout.debugOverride = true;
-    addTearDown(() => DesktopLayout.debugOverride = null);
-    tester.view.physicalSize = const Size(1280, 850);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(createWidgetUnderTest());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    final panel = find.byType(DesktopFilterPanel);
-    expect(panel.hitTestable(), findsOneWidget);
-    final filterPanel = tester.widget<DesktopFilterPanel>(panel);
-    filterPanel.onChanged(
-      SearchFilters(
-        typeNot: ['manga'],
-        tag: ['7'],
-        publisher: ['35'],
-        publishedYearLower: 2001,
-        originalLanguage: ['ja'],
-      ),
-    );
-    await advance();
-    expect(
-      find.widgetWithText(QuickFilterMenu<String>, 'Custom'),
-      findsOneWidget,
-    );
-    await tester.tap(find.widgetWithText(QuickFilterMenu<String>, 'Custom'));
-    await advance();
-    await tester.tap(find.text('Manga').last);
-    await advance();
-    final filters = search.calls.last.$2;
-    expect(filters.type, ['manga']);
-    expect(filters.typeNot, isEmpty);
-    expect(
-      [
-        filters.tag,
-        filters.publisher,
-        filters.publishedYearLower,
-        filters.originalLanguage,
-      ],
-      [
-        ['7'],
-        ['35'],
-        2001,
-        ['ja'],
-      ],
-    );
-    final browse = tester.state<BrowseScreenState>(find.byType(BrowseScreen));
-    browse.enterSearchMode();
-    await advance();
-    expect(browse.searchFocusNode.hasFocus, isTrue);
-    expect(browse.controller.isLoading, isFalse);
-    expect(find.byType(EntryListItem), findsWidgets);
-    await tester.runAsync(
-      () => precacheImage(
-        const AssetImage('assets/series_222_cover.jpg'),
-        tester.element(find.byType(BrowseScreen)),
-      ),
-    );
-    await advance();
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(
-      tester
-          .widgetList<RawImage>(find.byType(RawImage))
-          .any((row) => row.image != null),
-      isTrue,
-    );
-    await captureReviewWidget(tester, 'r1-desktop-browse');
-    await tester.tap(find.text('Mix'));
-    await advance();
-    expect(panel.hitTestable(), findsNothing);
-    await tester.tap(find.text('Search'));
-    await advance();
-    expect(tester.widget<DesktopFilterPanel>(panel).filters.type, ['manga']);
-  });
 
   test(
     'catalogue drops a slow query and invalidates append across chart changes',

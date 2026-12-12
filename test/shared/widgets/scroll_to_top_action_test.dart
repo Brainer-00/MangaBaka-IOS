@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 
 void main() {
   testWidgets(

@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
 
 void main() {
   BackendHealthService build({http.Client? client, int failureThreshold = 3}) {

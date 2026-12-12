@@ -1,15 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/home/models/top_genre_rail.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/home/models/top_genre_rail.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
 
 void main() {
   group('TopGenre.tryParse', () {
     test('reads a results item', () {
-      final g = TopGenre.tryParse(
-        {'tag_id': 12, 'tag_name': 'Romance', 'affinity_score': 0.83},
-      )!;
+      final g = TopGenre.tryParse({
+        'tag_id': 12,
+        'tag_name': 'Romance',
+        'affinity_score': 0.83,
+      })!;
       expect(g.tagId, 12);
       expect(g.name, 'Romance');
       expect(g.affinity, closeTo(0.83, 1e-9));
@@ -24,10 +26,10 @@ void main() {
 
   group('ContentRatingFilter.excluded', () {
     test('is the ratings the user has not allowed', () {
-      expect(
-        ContentRatingFilter.excluded(['safe', 'suggestive']),
-        ['erotica', 'pornographic'],
-      );
+      expect(ContentRatingFilter.excluded(['safe', 'suggestive']), [
+        'erotica',
+        'pornographic',
+      ]);
     });
 
     test('excludes nothing when there is no preference or all are allowed', () {
@@ -50,7 +52,10 @@ void main() {
     });
 
     test('false is a real value, not "unset"', () {
-      expect(SearchFilters().copyWithHasAnime(false).toMap()['has_anime'], false);
+      expect(
+        SearchFilters().copyWithHasAnime(false).toMap()['has_anime'],
+        false,
+      );
     });
   });
 

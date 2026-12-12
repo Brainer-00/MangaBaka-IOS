@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Cheap stand-in shown for the one frame before the real tags are built — a
 /// couple of rows of pill outlines so the card doesn't pop in from nothing.

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/constants/mock_series_data.dart';
-import 'package:mangabaka_app/features/series/mixins/series_detail_data_mixin.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
-import 'package:mangabaka_app/features/series/models/series_link.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/constants/mock_series_data.dart';
+import 'package:eirenyu/features/series/mixins/series_detail_data_mixin.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/series/models/series_link.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 
 class _FakeSeriesService extends SeriesService {
   bool throwOnCovers = false;

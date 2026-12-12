@@ -5,13 +5,13 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 class _Auth extends ProfileAuthService {
   @override

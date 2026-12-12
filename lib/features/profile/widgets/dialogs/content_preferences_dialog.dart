@@ -1,11 +1,11 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/content_preferences_controls.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/widgets/settings/content_preferences_controls.dart';
 
 class ContentPreferencesDialogs {
   static String getContentPreferencesText(List<String> prefs) {

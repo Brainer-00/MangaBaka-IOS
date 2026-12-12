@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Single selection with a sliding surface. For sibling pages, the scroll
 /// position drives paint while [selected] remains the committed selection.

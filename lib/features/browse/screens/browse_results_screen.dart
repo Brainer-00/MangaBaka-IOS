@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_body.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_body.dart';
+import 'package:eirenyu/features/browse/controllers/browse_controller.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
 
 class BrowseResultsScreen extends StatefulWidget {
   final String sortType;
@@ -260,13 +258,7 @@ class _BrowseResultsScreenState extends State<BrowseResultsScreen> {
                 fontSize: 17,
               ),
             ),
-            actions: [
-              if (DesktopLayout.isActive(context))
-                Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
-                  child: DesktopListStyleToggle(scope: DesktopListScope.browse),
-                ),
-            ],
+            actions: [],
           ),
           body: ListenableBuilder(
             listenable: SettingsManager(),

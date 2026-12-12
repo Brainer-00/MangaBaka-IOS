@@ -1,22 +1,20 @@
-import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryGridList extends StatelessWidget {
   final List<LibraryEntry> items;
@@ -227,16 +225,7 @@ class LibraryGridList extends StatelessWidget {
         );
 
         // On desktop the list styles are tables, so they get column labels.
-        if (!DesktopLayout.isActive(context)) return list;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: DesktopSeriesListHeader(style: activeStyle),
-            ),
-            Expanded(child: list),
-          ],
-        );
+        return list;
       },
     );
   }

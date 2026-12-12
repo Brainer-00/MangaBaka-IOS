@@ -1,28 +1,26 @@
 import 'dart:async';
 
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/collections/models/edition.dart';
-import 'package:mangabaka_app/features/collections/screens/collection_detail_screen.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/features/collections/widgets/collection_card.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/mb_pill.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/browse/screens/browse_results_screen.dart';
+import 'package:eirenyu/features/collections/models/edition.dart';
+import 'package:eirenyu/features/collections/screens/collection_detail_screen.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/features/collections/widgets/collection_card.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
 /// Browse collections and editions.
 ///
@@ -245,69 +243,8 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
-    if (DesktopLayout.isActive(context)) {
-      return _buildDesktop(l10n);
-    }
-    return _buildMobile(l10n);
-  }
 
-  Widget _buildDesktop(LocalizationService l10n) {
-    final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DesktopPageHeader(
-            leading: DesktopIconButton(
-              icon: Icons.arrow_back_rounded,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            title: l10n.translate('collections_and_editions'),
-            subtitle: _publisher?.name,
-            actions: [
-              DesktopSegmented<int>(
-                value: _tabs.index,
-                segments: [
-                  (
-                    0,
-                    l10n.translate('tab_collections'),
-                    Icons.collections_bookmark_rounded,
-                  ),
-                  (1, l10n.translate('editions'), Icons.auto_stories_rounded),
-                ],
-                onChanged: (index) {
-                  _tabs.animateTo(index);
-                  setState(() {});
-                },
-              ),
-            ],
-          ),
-          Expanded(
-            child: WidgetUtils.responsiveConstraint(
-              maxWidth: 960,
-              // Not a TabBarView: its sideways page slide is a phone gesture.
-              // With a click and a wide window the tabs fade over one another
-              // instead, and each keeps its scroll position.
-              Stack(
-                children: [
-                  for (final (index, tab) in [
-                    _collectionsTab(l10n),
-                    _editionsTab(l10n),
-                  ].indexed)
-                    Positioned.fill(
-                      child: _DesktopTabLayer(
-                        active: _tabs.index == index,
-                        child: tab,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return _buildMobile(l10n);
   }
 
   Widget _buildMobile(LocalizationService l10n) {
@@ -865,45 +802,6 @@ class _EditionRow extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One tab of the desktop Collections/Editions switcher.
-///
-/// All tabs stay laid out under one another; the active one fades in with a
-/// slight rise while the others fade out and stop taking clicks or focus. The
-/// outgoing tab clears quickly and the incoming one waits a beat, so the two
-/// are never both half-visible for long.
-class _DesktopTabLayer extends StatelessWidget {
-  final bool active;
-  final Widget child;
-
-  const _DesktopTabLayer({required this.active, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !active,
-      child: ExcludeFocus(
-        excluding: !active,
-        child: ExcludeSemantics(
-          excluding: !active,
-          child: AnimatedOpacity(
-            opacity: active ? 1 : 0,
-            duration: const Duration(milliseconds: 260),
-            curve: active
-                ? const Interval(0.3, 1, curve: Curves.easeOut)
-                : const Interval(0, 0.45, curve: Curves.easeIn),
-            child: AnimatedSlide(
-              offset: active ? Offset.zero : const Offset(0, 0.02),
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              child: child,
             ),
           ),
         ),

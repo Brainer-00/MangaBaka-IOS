@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Series metadata({

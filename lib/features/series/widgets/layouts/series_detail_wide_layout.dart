@@ -1,18 +1,18 @@
-import 'package:mangabaka_app/features/series/widgets/series_alternative_titles.dart';
+import 'package:eirenyu/features/series/widgets/series_alternative_titles.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_fab.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_section_header.dart';
-import 'package:mangabaka_app/features/series/widgets/description_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_genres_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_skeleton.dart';
-import 'package:mangabaka_app/features/series/widgets/series_my_list_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_information_card.dart';
-import 'package:mangabaka_app/features/series/widgets/external_ratings_section.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_fab.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/series_section_header.dart';
+import 'package:eirenyu/features/series/widgets/description_section.dart';
+import 'package:eirenyu/features/series/widgets/series_genres_section.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_skeleton.dart';
+import 'package:eirenyu/features/series/widgets/series_my_list_card.dart';
+import 'package:eirenyu/features/series/widgets/series_information_card.dart';
+import 'package:eirenyu/features/series/widgets/external_ratings_section.dart';
 
 class SeriesDetailWideLayout extends StatelessWidget {
   final Series series;

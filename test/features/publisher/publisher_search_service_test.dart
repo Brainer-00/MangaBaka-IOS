@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockHttpClient extends Fake implements http.Client {

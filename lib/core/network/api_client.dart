@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/utils/uri_utils.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/utils/uri_utils.dart';
 
 /// The single place where an HTTP call to a MangaBaka backend is made.
 ///

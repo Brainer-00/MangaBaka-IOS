@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/setting_value.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/setting_value.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Every user preference, and the only place they are persisted.

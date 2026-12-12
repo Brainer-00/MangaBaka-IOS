@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
 
 class BrowseResultsList extends StatelessWidget {
   final List<Series> results;
@@ -210,13 +208,7 @@ class BrowseResultsList extends StatelessWidget {
         );
 
         // On desktop the list styles are tables, so they get column labels.
-        if (!DesktopLayout.isActive(context)) return list;
-        return Column(
-          children: [
-            DesktopSeriesListHeader(style: activeStyle),
-            Expanded(child: list),
-          ],
-        );
+        return list;
       },
     );
   }

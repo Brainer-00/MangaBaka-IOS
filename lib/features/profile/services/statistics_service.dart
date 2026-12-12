@@ -1,8 +1,8 @@
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 class StatisticsService {
   final _logger = LoggingService.logger;

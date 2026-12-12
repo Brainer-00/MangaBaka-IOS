@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/state_selection_section.dart';
-import 'package:mangabaka_app/features/series/widgets/rating_icon_button.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/state_selection_section.dart';
+import 'package:eirenyu/features/series/widgets/rating_icon_button.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class SeriesActionBar extends StatelessWidget {
   final Series series;

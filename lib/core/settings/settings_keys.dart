@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
 class SettingsKeys {
   static const String themeMode =

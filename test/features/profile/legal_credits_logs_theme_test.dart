@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/profile/screens/logs_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/privacy_legal_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/translation_credits_screen.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/profile/screens/logs_screen.dart';
+import 'package:eirenyu/features/profile/screens/privacy_legal_screen.dart';
+import 'package:eirenyu/features/profile/screens/translation_credits_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -19,12 +17,10 @@ void main() {
     LocalizationService.resetForTesting();
     await LocalizationService().init();
     LoggingService.resetForTesting();
-    DesktopLayout.debugOverride = false;
   });
 
   tearDown(() {
     LoggingService.resetForTesting();
-    DesktopLayout.debugOverride = null;
   });
 
   Future<void> pumpScreen(
@@ -88,65 +84,6 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       }
-    },
-  );
-
-  testWidgets(
-    'desktop Legal actions retain focus outline and keyboard action',
-    (tester) async {
-      DesktopLayout.debugOverride = true;
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final palette = ValueNotifier<MbPalette>(palettes.first);
-      addTearDown(palette.dispose);
-      await pumpScreen(tester, palette, const PrivacyLegalScreen());
-      await tester.pump();
-      final license = find.text('OPEN-SOURCE LICENSES');
-      await tester.ensureVisible(license);
-      final row = find.ancestor(
-        of: license,
-        matching: find.byType(DesktopSettingRow),
-      );
-      final action = find.descendant(
-        of: row,
-        matching: find.byType(DesktopPillButton),
-      );
-      FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.alwaysTraditional;
-      addTearDown(
-        () => FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.automatic,
-      );
-      final focusNode = Focus.of(tester.element(action));
-      focusNode.requestFocus();
-      await tester.pump();
-      final focused = tester.widget<AnimatedContainer>(
-        find
-            .ancestor(of: action, matching: find.byType(AnimatedContainer))
-            .first,
-      );
-      expect((focused.decoration! as BoxDecoration).border, isNotNull);
-      palette.value = EirenYuPalette.light;
-      await tester.pump();
-      expect(focusNode.hasFocus, isTrue);
-      final recolored = tester.widget<AnimatedContainer>(
-        find
-            .ancestor(of: action, matching: find.byType(AnimatedContainer))
-            .first,
-      );
-      final focusBorder =
-          (recolored.decoration! as BoxDecoration).border! as Border;
-      expect(
-        MbPalette.contrastRatio(
-          focusBorder.top.color,
-          EirenYuPalette.light.surface,
-        ),
-        greaterThanOrEqualTo(3),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(find.byType(LicensePage), findsOneWidget);
     },
   );
 

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/news/widgets/updates_article_row.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/news/widgets/updates_article_row.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/review_capture.dart';

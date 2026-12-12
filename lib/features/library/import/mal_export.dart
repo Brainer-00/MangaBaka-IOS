@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 typedef MalExport = ({
   Uint8List bytes,

@@ -1,6 +1,6 @@
-import 'package:mangabaka_app/core/widgets/design/mb_button.dart';
+import 'package:eirenyu/core/widgets/design/mb_button.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 class MBLoginButton extends StatelessWidget {
   final VoidCallback? onPressed;

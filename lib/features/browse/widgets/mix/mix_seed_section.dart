@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_chip.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/controllers/mix_controller.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_section_header.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_seed_chip.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 class MixSeedSection extends StatelessWidget {
   const MixSeedSection({

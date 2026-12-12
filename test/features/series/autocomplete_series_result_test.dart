@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 void main() {
   group('AutocompleteSeriesResult', () {

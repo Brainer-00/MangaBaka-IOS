@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// Applies the user's chosen sort to a page of results on the client.
 ///
@@ -42,7 +42,9 @@ class SeriesLocalSort {
           : ratingA.compareTo(ratingB);
     }
     if (sortBy.startsWith('name_')) {
-      return descending ? b.title.compareTo(a.title) : a.title.compareTo(b.title);
+      return descending
+          ? b.title.compareTo(a.title)
+          : a.title.compareTo(b.title);
     }
     // chapters_
     final chaptersA = int.tryParse(a.totalChapters) ?? 0;

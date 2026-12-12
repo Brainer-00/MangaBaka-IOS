@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
 
 /// Keeps Flutter's gesture and refresh state machine while drawing EirenYu's
 /// refresh artwork over the existing scrollable.

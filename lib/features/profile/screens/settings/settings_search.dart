@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_categories.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/content_preferences_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/general_settings_dialogs.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_categories.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/content_preferences_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/general_settings_dialogs.dart';
 
 class SettingsSearchButton extends StatelessWidget {
   const SettingsSearchButton({super.key});
@@ -39,6 +39,13 @@ class _SettingsSearch extends SearchDelegate<void> {
   final LocalizationService localization;
 
   List<_Result> get _settings => [
+    (
+      'app_update',
+      'app_update_subtitle',
+      'app_update',
+      'version build IPA GitHub releases changelog check for updates',
+      (context) => SettingsCategories.appUpdate(context, localization),
+    ),
     (
       'title_language_priority',
       'title_language_local',

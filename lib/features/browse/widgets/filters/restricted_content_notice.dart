@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 String _text(String key) => LocalizationService().translate(key);
 

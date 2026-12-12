@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
+import 'package:eirenyu/core/theme/catalogue_chart_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;

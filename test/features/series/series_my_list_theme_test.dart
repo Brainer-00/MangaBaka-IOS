@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_dropdown.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/mb_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_my_list_card.dart';
-import 'package:mangabaka_app/features/series/widgets/state_selection_section.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/widgets/library_status_dropdown.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/mb_card.dart';
+import 'package:eirenyu/features/series/widgets/series_my_list_card.dart';
+import 'package:eirenyu/features/series/widgets/state_selection_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -357,49 +356,6 @@ void main() {
     committedState.value = selected.single;
     await tester.pumpAndSettle();
     expect(tester.widget<LibraryStatusDropdown>(dropdown).value, 'completed');
-  });
-
-  testWidgets('shared dropdown keeps custom caller colors and callbacks', (
-    tester,
-  ) async {
-    var calls = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(
-          showTooltips: true,
-          palette: EirenYuPalette.light,
-        ),
-        home: Scaffold(
-          body: DesktopDropdown<int>(
-            valueLabel: 'One',
-            selected: 1,
-            backgroundColor: const Color(0xFF402030),
-            foregroundColor: Colors.white,
-            menuBackgroundColor: const Color(0xFFF7F4F8),
-            items: const [
-              DesktopDropdownItem(value: 1, label: 'One'),
-              DesktopDropdownItem(value: 2, label: 'Two'),
-            ],
-            onSelected: (_) => calls++,
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.byType(DesktopDropdown<int>));
-    await tester.pumpAndSettle();
-    expect(
-      (tester
-                  .widget<Container>(
-                    find.byKey(const Key('desktop_dropdown_menu')),
-                  )
-                  .decoration
-              as BoxDecoration)
-          .color,
-      const Color(0xFFF7F4F8),
-    );
-    await tester.tap(find.text('Two'));
-    await tester.pumpAndSettle();
-    expect(calls, 1);
   });
 
   testWidgets('status menu opens upward in short landscape without overflow', (

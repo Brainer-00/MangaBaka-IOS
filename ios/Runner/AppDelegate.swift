@@ -24,7 +24,7 @@ import AuthenticationServices
       return
     }
 
-    let scheme = "io.github.brainer00.mangabaka-ios"
+    let scheme = "io.github.brainer00.eirenyu"
     let browser = ASWebAuthenticationSession(
       url: Self.aniListAuthorizationURL(state: state),
       callbackURLScheme: scheme

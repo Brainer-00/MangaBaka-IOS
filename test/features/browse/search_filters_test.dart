@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
 
 void main() {
   group('SearchFilters', () {

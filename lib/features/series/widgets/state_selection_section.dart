@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/library/widgets/library_status_dropdown.dart';
 
 class StateSelectionSection extends StatelessWidget {
   final String? currentState;

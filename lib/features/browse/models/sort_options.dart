@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 /// The series types and publication statuses the filters offer, in display
 /// order. Shared by the phone filter sheet and the desktop filter panel.

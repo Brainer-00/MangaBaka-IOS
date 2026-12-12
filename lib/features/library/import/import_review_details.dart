@@ -1,20 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
-import 'package:mangabaka_app/features/library/import/import_options.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/library/import/transfer_origin.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/library/import/bulk_import_controller.dart';
+import 'package:eirenyu/features/library/import/import_options.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 

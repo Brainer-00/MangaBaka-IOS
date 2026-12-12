@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/stacks/stack_models.dart';
+import 'package:eirenyu/features/stacks/stack_models.dart';
 
 StackJson _fixture(String name) {
   final decoded =

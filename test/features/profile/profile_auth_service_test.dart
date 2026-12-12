@@ -4,16 +4,17 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_network_client.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_storage.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_network_client.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_storage.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 class MemoryAuthStorage extends AuthStorage {
   final values = <String, String>{};
@@ -99,9 +100,9 @@ void main() {
     storage = MemoryAuthStorage();
     dotenv.loadFromString(
       envString:
-          'MANGABAKA_APP_CLIENT_ID=test-client\n'
-          'MANGABAKA_APP_REDIRECT_URI='
-          'io.github.brainer00.mangabaka-ios://oauthredirect',
+          'EIRENYU_APP_CLIENT_ID=${AppConstants.oauthClientId}\n'
+          'EIRENYU_APP_REDIRECT_URI='
+          'io.github.brainer00.eirenyu://oauthredirect',
     );
     auth = ProfileAuthService(
       storage: storage,
@@ -116,6 +117,36 @@ void main() {
       loginTokens: () async => response,
     );
   }
+
+  test(
+    'rejects a mismatched public registration before opening OAuth',
+    () async {
+      dotenv.loadFromString(
+        envString:
+            'EIRENYU_APP_CLIENT_ID=unrelated-registration\n'
+            'EIRENYU_APP_REDIRECT_URI=${AppConstants.oauthRedirectUri}',
+      );
+      final service = ProfileAuthService(
+        storage: storage,
+        network: FakeAuthNetworkClient(),
+        loginTokens: () async => fail('Browser must stay closed'),
+      );
+      addTearDown(service.dispose);
+
+      await expectLater(
+        service.login(),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.code,
+            'code',
+            'INVALID_OAUTH_CLIENT_ID',
+          ),
+        ),
+      );
+      expect(service.isLoggedIn, isFalse);
+      expect(storage.values, isEmpty);
+    },
+  );
 
   group('Stack permission upgrade', () {
     const original = [

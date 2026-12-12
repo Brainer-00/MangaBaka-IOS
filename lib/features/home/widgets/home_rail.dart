@@ -1,20 +1,20 @@
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
-import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/series/widgets/entry_progress_overlay.dart';
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/widgets/series_cover_actions.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
 /// One horizontally scrolling discovery rail on the Home feed: a display-caps
 /// section header over a row of cover cards.

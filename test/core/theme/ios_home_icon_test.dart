@@ -4,12 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/theme/ios_home_icon.dart';
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
-import 'package:mangabaka_app/core/theme/theme_controller.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/theme/ios_home_icon.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/theme_controller.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

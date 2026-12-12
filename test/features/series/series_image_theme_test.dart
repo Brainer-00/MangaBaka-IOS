@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
-import 'package:mangabaka_app/features/series/widgets/tabs/series_covers_tab.dart';
-import 'package:mangabaka_app/features/series/widgets/tabs/series_works_tab.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
+import 'package:eirenyu/features/series/widgets/tabs/series_covers_tab.dart';
+import 'package:eirenyu/features/series/widgets/tabs/series_works_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

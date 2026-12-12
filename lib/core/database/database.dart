@@ -1,22 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart' as exc;
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart' as exc;
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
-import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
+import 'package:eirenyu/features/library/models/library_entry.dart' as api;
+import 'package:eirenyu/features/library/models/library_changes_page.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
 
 import 'tables/series_table.dart';
 import 'tables/library_entries_table.dart';
 import 'tables/owned_library_tables.dart';
 
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
 
 part 'database.g.dart';
 part 'daos/series_dao.dart';
@@ -367,7 +366,7 @@ class AppDatabase extends _$AppDatabase {
     return LazyDatabase(() async {
       try {
         final dbFolder = await getApplicationDocumentsDirectory();
-        final file = File(p.join(dbFolder.path, 'manga_db.sqlite'));
+        final file = File(p.join(dbFolder.path, 'eirenyu.sqlite'));
         return NativeDatabase.createInBackground(file);
       } catch (e) {
         logger.severe('Failed to open database connection (${e.runtimeType})');

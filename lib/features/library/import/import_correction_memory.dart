@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Stores only a provider reference, a source-title fingerprint and a series ID.

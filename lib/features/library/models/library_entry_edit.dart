@@ -1,5 +1,5 @@
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
 
 class EntryField<T> {
   const EntryField.omitted() : supplied = false, value = null;

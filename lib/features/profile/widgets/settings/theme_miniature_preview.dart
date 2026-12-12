@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/widgets/design/mb_browse_icon.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
 
 /// Static palette preview laid out like Home.
 class ThemeMiniaturePreview extends StatelessWidget {

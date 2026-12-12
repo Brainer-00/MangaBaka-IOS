@@ -1,14 +1,14 @@
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
-import 'package:mangabaka_app/features/series/models/series_link.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/series/models/series_link.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
 
 /// The optional sub-resources of a series: links, covers, related titles,
 /// news, collections, works and similar titles.

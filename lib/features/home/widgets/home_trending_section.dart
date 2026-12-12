@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/home/widgets/home_rail.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// The Trending block on Home: the "Rising the fastest" rail plus the content
 /// -type and time-window controls the web `/discover` page carries.

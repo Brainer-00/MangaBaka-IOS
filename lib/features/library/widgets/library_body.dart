@@ -1,18 +1,18 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/helpers/library_filter_helper.dart';
-import 'package:mangabaka_app/features/library/widgets/library_grid_list.dart';
-import 'package:mangabaka_app/features/profile/widgets/login/mb_login_prompt.dart';
-import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/constants/library_screen_constants.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/helpers/library_filter_helper.dart';
+import 'package:eirenyu/features/library/widgets/library_grid_list.dart';
+import 'package:eirenyu/features/profile/widgets/login/mb_login_prompt.dart';
+import 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryBody extends StatelessWidget {
   final bool loggedIn;

@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/mal_export.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/profile/services/profile_metrics.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/mal_export.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/profile/services/profile_metrics.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 int _median(int repetitions, int Function() work, int expected) {
   var check = 0;

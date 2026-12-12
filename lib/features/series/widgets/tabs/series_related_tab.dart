@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_section_header.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/series_section_header.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
 
 class SeriesRelatedTab extends StatelessWidget {
   final List<Series>? related;

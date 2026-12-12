@@ -1,30 +1,29 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_navigation.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/controllers/series_filter_drawer_controller.dart';
-import 'package:mangabaka_app/features/series/mixins/series_detail_actions_mixin.dart';
-import 'package:mangabaka_app/features/series/mixins/series_detail_data_mixin.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_body.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_fab.dart';
-import 'package:mangabaka_app/features/series/widgets/series_filter_drawer.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/browse_results_screen.dart';
+import 'package:eirenyu/features/browse/utils/browse_navigation.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/controllers/series_filter_drawer_controller.dart';
+import 'package:eirenyu/features/series/mixins/series_detail_actions_mixin.dart';
+import 'package:eirenyu/features/series/mixins/series_detail_data_mixin.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_body.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_fab.dart';
+import 'package:eirenyu/features/series/widgets/series_filter_drawer.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
-export 'package:mangabaka_app/core/widgets/dotted_border_painter.dart';
+export 'package:eirenyu/core/widgets/dotted_border_painter.dart';
 
 /// The series detail page.
 ///

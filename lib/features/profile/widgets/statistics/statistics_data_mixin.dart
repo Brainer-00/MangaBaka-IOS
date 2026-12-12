@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/profile/services/statistics_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/profile/services/statistics_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
 
 mixin StatisticsDataMixin<T extends StatefulWidget> on State<T> {
   late final StatisticsService statisticsService;

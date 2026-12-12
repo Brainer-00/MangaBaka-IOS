@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/models/mix_result.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/catalogue_chart_colors.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/models/mix_result.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_section_header.dart';
 
 class MixDnaSection extends StatelessWidget {
   const MixDnaSection({super.key, required this.dna, required this.l10n});

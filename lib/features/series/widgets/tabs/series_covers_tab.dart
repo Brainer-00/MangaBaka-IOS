@@ -1,14 +1,14 @@
-import 'package:mangabaka_app/features/series/widgets/unblur_warning.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/features/series/widgets/unblur_warning.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
-import 'package:mangabaka_app/features/series/screens/full_screen_image_screen.dart';
-import 'package:mangabaka_app/features/series/widgets/series_section_header.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/series/screens/full_screen_image_screen.dart';
+import 'package:eirenyu/features/series/widgets/series_section_header.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class SeriesCoversTab extends StatelessWidget {
   final List<SeriesCover>? covers;

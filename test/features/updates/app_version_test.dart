@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/updates/models/app_release.dart';
+import 'package:eirenyu/features/updates/models/app_release.dart';
 
 void main() {
   group('AppVersion.parse', () {
@@ -29,15 +29,21 @@ void main() {
     AppVersion p(String s) => AppVersion.parse(s);
 
     test('higher pre-release number is newer', () {
-      expect(p('0.1.0-pre-release-9').isNewerThan(p('0.1.0-pre-release-8')),
-          isTrue);
-      expect(p('0.1.0-pre-release-8').isNewerThan(p('0.1.0-pre-release-9')),
-          isFalse);
+      expect(
+        p('0.1.0-pre-release-9').isNewerThan(p('0.1.0-pre-release-8')),
+        isTrue,
+      );
+      expect(
+        p('0.1.0-pre-release-8').isNewerThan(p('0.1.0-pre-release-9')),
+        isFalse,
+      );
     });
 
     test('equal versions are not newer', () {
-      expect(p('v0.1.0-pre-release-8').isNewerThan(p('0.1.0-pre-release-8')),
-          isFalse);
+      expect(
+        p('v0.1.0-pre-release-8').isNewerThan(p('0.1.0-pre-release-8')),
+        isFalse,
+      );
     });
 
     test('stable release is newer than a pre-release of the same base', () {
@@ -46,8 +52,10 @@ void main() {
     });
 
     test('numeric components take priority over pre-release', () {
-      expect(p('0.2.0-pre-release-1').isNewerThan(p('0.1.0-pre-release-99')),
-          isTrue);
+      expect(
+        p('0.2.0-pre-release-1').isNewerThan(p('0.1.0-pre-release-99')),
+        isTrue,
+      );
       expect(p('1.0.0').isNewerThan(p('0.9.9')), isTrue);
     });
 

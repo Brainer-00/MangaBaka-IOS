@@ -1,11 +1,11 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
+import 'package:eirenyu/core/widgets/guarded_draggable_sheet.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 
 class ProgressUpdateDialog extends StatefulWidget {
   final bool mobileSheet;

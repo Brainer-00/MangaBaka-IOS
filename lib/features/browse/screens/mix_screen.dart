@@ -1,22 +1,20 @@
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
-import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/screens/mix_seed_picker.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_filters.dart';
-import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_options_section.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_results_sliver.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_section_header.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_section.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/controllers/mix_controller.dart';
+import 'package:eirenyu/features/browse/screens/mix_seed_picker.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_filters.dart';
+import 'package:eirenyu/shared/widgets/seamless_pagination.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_dna_section.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_options_section.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_results_sliver.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_section_header.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_seed_section.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
 class MixScreen extends StatefulWidget {
   const MixScreen({super.key, this.embedded = false});
@@ -261,14 +259,7 @@ class _MixScreenState extends State<MixScreen> {
       // The same list-style toggle Browse carries, so a mix can be read as a
       // grid or a list without a trip to settings. It writes the Browse style,
       // which is what the results below already follow.
-      child: DesktopLayout.isActive(context)
-          ? Row(
-              children: [
-                Expanded(child: header),
-                const DesktopListStyleToggle(scope: DesktopListScope.browse),
-              ],
-            )
-          : header,
+      child: header,
     );
   }
 

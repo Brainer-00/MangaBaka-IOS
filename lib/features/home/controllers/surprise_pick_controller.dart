@@ -2,23 +2,22 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/services/mix_service.dart';
-import 'package:mangabaka_app/features/home/models/recommendation_reason.dart';
-import 'package:mangabaka_app/features/home/services/home_service.dart';
-import 'package:mangabaka_app/features/home/services/discovery_taste.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/services/mix_service.dart';
+import 'package:eirenyu/features/home/models/recommendation_reason.dart';
+import 'package:eirenyu/features/home/services/home_service.dart';
+import 'package:eirenyu/features/home/services/discovery_taste.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum SurpriseSource {

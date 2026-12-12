@@ -3,18 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/services/autocomplete_cache.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/services/autocomplete_cache.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
 
 /// Search autocomplete for the Browse and Library search fields.
 ///

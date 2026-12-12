@@ -1,16 +1,16 @@
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/features/series/services/series_search_filter.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/series/services/series_search_filter.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
 
 /// Reads `/series/search` and exposes the genre/tag vocabularies the search
 /// filters are built from.

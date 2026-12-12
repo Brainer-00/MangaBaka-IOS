@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/models/sort_options.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_bottom_sheet.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/models/sort_options.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_bottom_sheet.dart';
 
 /// Presents [SearchFilterBottomSheet] the way the current layout calls for.
 ///

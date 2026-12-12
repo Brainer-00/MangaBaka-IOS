@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
-import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_state_views.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/browse/controllers/mix_controller.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_state_views.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
 
 /// The recommendations themselves, plus the four states that stand in for
 /// them: no seeds yet, generating, failed, and generated-but-empty.
@@ -83,14 +81,7 @@ class MixResultsSliver extends StatelessWidget {
     // delegate squeezes them into cover-shaped boxes.
     if (!style.isGrid) {
       final list = SliverList(delegate: delegate);
-      if (!DesktopLayout.isActive(context)) return list;
-      // On desktop the list styles are tables, so they get column labels.
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(child: DesktopSeriesListHeader(style: style)),
-          list,
-        ],
-      );
+      return list;
     }
 
     final columns = settings.resolvedBrowseGridColumnCount;

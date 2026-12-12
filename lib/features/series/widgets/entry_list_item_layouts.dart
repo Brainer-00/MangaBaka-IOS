@@ -1,14 +1,14 @@
-import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
-import 'package:mangabaka_app/features/series/widgets/series_hero_cover.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/entry_progress_overlay.dart';
+import 'package:eirenyu/features/series/widgets/series_hero_cover.dart';
 
 class EntryListLayoutHelper {
   static Widget buildCoverImage({

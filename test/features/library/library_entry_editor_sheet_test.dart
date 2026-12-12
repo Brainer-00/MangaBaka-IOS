@@ -5,21 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
-import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/widgets/library_entry_editor_sheet.dart';
+import 'package:eirenyu/features/library/widgets/library_status_dropdown.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/library_identity.dart';
@@ -1205,18 +1204,16 @@ void main() {
     ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
-      final desktop = size == const Size(1100, 810);
-      DesktopLayout.debugOverride = desktop;
+
       addTearDown(() {
         tester.view.reset();
-        DesktopLayout.debugOverride = null;
       });
       await show(
         tester,
         textScale: scale,
         palette: size.width == 430 ? EirenYuPalette.light : EirenYuPalette.dark,
       );
-      expect(find.byType(Dialog), desktop ? findsOneWidget : findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       final status = find.byType(LibraryStatusDropdown);
       await tester.ensureVisible(status);
       await tester.tap(status);

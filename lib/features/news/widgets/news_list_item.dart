@@ -1,13 +1,13 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/news/widgets/referenced_list_item.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/news/widgets/referenced_list_item.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 /// Parses an ISO-8601 date string into a human-readable "MMM d, yyyy" label.
 /// Returns the raw string on parse failure, or empty string for empty input.

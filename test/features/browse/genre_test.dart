@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/models/genre.dart';
+import 'package:eirenyu/features/browse/models/genre.dart';
 
 void main() {
   group('Genre', () {

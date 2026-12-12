@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
 
 /// The shapes of list the importer understands.
 enum ImportFormat {

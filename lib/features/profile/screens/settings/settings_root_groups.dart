@@ -1,15 +1,15 @@
-import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_search.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_categories.dart';
-import 'package:mangabaka_app/features/profile/screens/translation_credits_screen.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/features/profile/widgets/login/mb_login_button.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_categories.dart';
+import 'package:eirenyu/features/profile/screens/translation_credits_screen.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_components.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/features/profile/widgets/login/mb_login_button.dart';
 
 /// The top level of settings: one row per category, then the external links.
 ///
@@ -101,6 +101,13 @@ List<Widget> buildSettingsGroups(
       title: l10n.translate('privacy_and_legal'),
       subtitle: l10n.translate('privacy_and_legal_subtitle'),
       onTap: () => SettingsCategories.privacyLegal(context, l10n),
+    ),
+    const SizedBox(height: 16),
+    _category(
+      icon: Icons.system_update_outlined,
+      title: l10n.translate('app_update'),
+      subtitle: l10n.translate('app_update_subtitle'),
+      onTap: () => SettingsCategories.appUpdate(context, l10n),
     ),
     const SizedBox(height: 16),
     _category(

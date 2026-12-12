@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/browse/services/mix_series_json.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/browse/services/mix_series_json.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 typedef Json = Map<String, dynamic>;
 

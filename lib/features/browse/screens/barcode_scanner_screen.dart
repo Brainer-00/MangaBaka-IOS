@@ -1,10 +1,10 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 
 class BarcodeScannerScreen extends StatefulWidget {
   const BarcodeScannerScreen({super.key});
@@ -16,7 +16,10 @@ class BarcodeScannerScreen extends StatefulWidget {
 class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
   static final _logger = LoggingService.logger;
   final MobileScannerController _scannerController = MobileScannerController(
-    formats: const [BarcodeFormat.ean13, BarcodeFormat.ean8], // ISBNs are usually EAN-13
+    formats: const [
+      BarcodeFormat.ean13,
+      BarcodeFormat.ean8,
+    ], // ISBNs are usually EAN-13
   );
 
   bool _isScanned = false;
@@ -77,7 +80,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                   width: 300,
                   height: 150, // Typical proportion for 1D barcodes like ISBN
                   decoration: BoxDecoration(
-                    border: Border.all(color: AppConstants.accentColor, width: 2),
+                    border: Border.all(
+                      color: AppConstants.accentColor,
+                      width: 2,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
@@ -88,14 +94,20 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                 right: 0,
                 child: Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       l10n.translate('align_barcode'),
-                      style: AppTypography.sans(color: Colors.white, fontSize: 16),
+                      style: AppTypography.sans(
+                        color: Colors.white,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
                 ),

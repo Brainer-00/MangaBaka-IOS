@@ -1,20 +1,19 @@
 import 'dart:async';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/database/database.dart' as db;
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/mixins/library_crud_mixin.dart';
-import 'package:mangabaka_app/features/library/services/mixins/library_sync_mixin.dart';
+import 'package:eirenyu/core/database/database.dart' as db;
+import 'package:eirenyu/features/library/models/library_entry.dart' as api;
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/mixins/library_crud_mixin.dart';
+import 'package:eirenyu/features/library/services/mixins/library_sync_mixin.dart';
 
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
 import 'package:flutter/widgets.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
 
 export 'mixins/library_crud_mixin.dart'
     show

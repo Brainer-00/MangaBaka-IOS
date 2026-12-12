@@ -4,11 +4,13 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
 
 const _browser = MethodChannel('eirenyu/anilist_auth');
 const _keychain = FlutterSecureStorage(
   iOptions: IOSOptions(
+    accountName: '${AppConstants.bundleIdentifier}.anilist',
     accessibility: KeychainAccessibility.unlocked_this_device,
   ),
 );
@@ -42,6 +44,9 @@ class AniListConnection {
   int _revision = 0;
 
   AniListViewer? get account => _viewer;
+
+  /// A fresh installation discards retained AniList credentials in its service.
+  static Future<void> clearInstallationCredentials() => _keychain.deleteAll();
 
   static Future<String?> _authorizeInBrowser(String state) async {
     try {
@@ -177,7 +182,7 @@ class AniListConnection {
   ) {
     final redirect = Uri.tryParse(callback);
     if (redirect == null ||
-        redirect.scheme != 'io.github.brainer00.mangabaka-ios' ||
+        redirect.scheme != AppConstants.bundleIdentifier ||
         redirect.authority != 'anilistredirect' ||
         redirect.path.isNotEmpty ||
         redirect.hasQuery ||

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 
 class _PrivateLogException implements Exception {
   const _PrivateLogException(this.message);

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
 
 void main() {
   group('PublisherAlias', () {
@@ -25,7 +25,11 @@ void main() {
     });
 
     test('toJson roundtrips fields', () {
-      final a = PublisherAlias(language: 'en', type: 'romanized', title: 'Shueisha');
+      final a = PublisherAlias(
+        language: 'en',
+        type: 'romanized',
+        title: 'Shueisha',
+      );
       final json = a.toJson();
       expect(json['language'], 'en');
       expect(json['type'], 'romanized');
@@ -36,7 +40,11 @@ void main() {
 
   group('PublisherLink', () {
     test('fromJson + toJson roundtrip', () {
-      final json = {'type': 'official', 'link': 'https://x.example', 'language': 'en'};
+      final json = {
+        'type': 'official',
+        'link': 'https://x.example',
+        'language': 'en',
+      };
       final link = PublisherLink.fromJson(json);
       expect(link.type, 'official');
       expect(link.link, 'https://x.example');
@@ -55,7 +63,10 @@ void main() {
       });
       expect(p.founded, 1990);
       expect(p.closed, isNull);
-      expect(Publisher.fromJson({'id': 1, 'name': 'X', 'founded': 1990.0}).founded, 1990);
+      expect(
+        Publisher.fromJson({'id': 1, 'name': 'X', 'founded': 1990.0}).founded,
+        1990,
+      );
     });
 
     test('fromJson parses minimal payload', () {
@@ -88,7 +99,9 @@ void main() {
         id: '1',
         type: 'company',
         subType: '',
-        aliases: [PublisherAlias(language: 'en', type: 'romanized', title: 'X')],
+        aliases: [
+          PublisherAlias(language: 'en', type: 'romanized', title: 'X'),
+        ],
         name: 'X Co',
         links: [PublisherLink(type: 'web', link: 'https://x', language: 'en')],
       );

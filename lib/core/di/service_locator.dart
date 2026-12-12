@@ -1,23 +1,23 @@
 import 'package:get_it/get_it.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/features/stacks/stack_controller.dart';
-import 'package:mangabaka_app/features/stacks/stack_service.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/services/snapshot_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/features/stacks/stack_controller.dart';
+import 'package:eirenyu/features/stacks/stack_service.dart';
 
-import 'package:mangabaka_app/features/news/services/news_service.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
-import 'package:mangabaka_app/features/browse/services/mix_service.dart';
-import 'package:mangabaka_app/features/browse/services/book_lookup_service.dart';
-import 'package:mangabaka_app/features/updates/services/update_service.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/features/publisher/services/publisher_discovery_service.dart';
+import 'package:eirenyu/features/browse/services/mix_service.dart';
+import 'package:eirenyu/features/browse/services/book_lookup_service.dart';
+import 'package:eirenyu/features/updates/services/update_service.dart';
 
 final getIt = GetIt.instance;
 
@@ -70,7 +70,10 @@ void setupServiceLocator() {
   getIt.registerLazySingleton<MixService>(() => MixService());
   getIt.registerLazySingleton<BookLookupService>(() => BookLookupService());
 
-  getIt.registerLazySingleton<UpdateService>(() => UpdateService());
+  getIt.registerLazySingleton<UpdateService>(
+    UpdateService.new,
+    dispose: (service) => service.dispose(),
+  );
 }
 
 Future<void> resetServiceLocator() async {

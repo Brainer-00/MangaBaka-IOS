@@ -1,10 +1,10 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/tri_state_chip.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_list_item.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/design/detailed_editor_field.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/widgets/filters/tri_state_chip.dart';
+import 'package:eirenyu/features/browse/widgets/filters/filter_list_item.dart';
 
 class FilterListDialog extends StatefulWidget {
   final String title;

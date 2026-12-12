@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/profile/services/profile_metrics.dart';
+import 'package:eirenyu/features/profile/services/profile_metrics.dart';
 
 void main() {
   test(

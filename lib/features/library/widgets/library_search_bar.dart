@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_shell.dart';
+import 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_shell.dart';
 
 /// The Library search field.
 ///

@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/library/import/anilist_connection.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/library/import/anilist_connection.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
 
 final now = DateTime.utc(2026, 12, 11);
 
@@ -22,7 +22,7 @@ void main() {
       token,
       now.add(const Duration(minutes: 1)),
     ));
-    const destination = 'io.github.brainer00.mangabaka-ios://anilistredirect';
+    const destination = 'io.github.brainer00.eirenyu://anilistredirect';
     expect(
       AniListConnection.parseRedirect(
         '$destination#$valid',
@@ -33,7 +33,7 @@ void main() {
     );
     for (final other in [
       'https://anilistredirect',
-      'io.github.brainer00.mangabaka-ios://mangabakaredirect',
+      'io.github.brainer00.eirenyu://mangabakaredirect',
       '$destination/extra',
       '$destination?query=extra',
       '$destination:123',
@@ -129,7 +129,7 @@ void main() {
       importer: importer,
       now: () => now,
       authorize: (state) async =>
-          'io.github.brainer00.mangabaka-ios://anilistredirect#state=$state&access_token=$token',
+          'io.github.brainer00.eirenyu://anilistredirect#state=$state&access_token=$token',
       read: (key) async => storage[key],
       save: (key, value) async {
         if (value == null) {
@@ -210,7 +210,7 @@ void main() {
         importer: importer,
         now: () => now,
         authorize: (state) async =>
-            'io.github.brainer00.mangabaka-ios://anilistredirect#state=$state&access_token=$token',
+            'io.github.brainer00.eirenyu://anilistredirect#state=$state&access_token=$token',
         read: (_) async => stored,
         save: (_, value) async {
           stored = value;
@@ -258,7 +258,7 @@ void main() {
     await connection.disconnect();
     final token = _token(now.add(const Duration(minutes: 9)));
     result.complete(
-      'io.github.brainer00.mangabaka-ios://anilistredirect#state=$state&access_token=$token',
+      'io.github.brainer00.eirenyu://anilistredirect#state=$state&access_token=$token',
     );
     await connect;
     expect(connection.account, isNull);

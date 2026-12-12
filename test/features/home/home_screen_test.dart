@@ -7,36 +7,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/desktop/screens/home/desktop_home_screen.dart';
-import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
-import 'package:mangabaka_app/features/home/screens/home_discovery_screen.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_banner.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/stacks/stack_service.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
-import 'package:mangabaka_app/features/home/screens/home_screen.dart';
-import 'package:mangabaka_app/features/home/services/home_service.dart';
-import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
-import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/publisher/screens/publisher_screens.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_discovery_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_list.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/features/home/controllers/home_controller.dart';
+import 'package:eirenyu/features/home/screens/home_discovery_screen.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/network/backend_health_banner.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/stacks/stack_service.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/features/home/screens/home_screen.dart';
+import 'package:eirenyu/features/home/services/home_service.dart';
+import 'package:eirenyu/features/home/widgets/home_trending_section.dart';
+import 'package:eirenyu/features/home/widgets/home_rail.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/publisher/screens/publisher_screens.dart';
+import 'package:eirenyu/features/publisher/services/publisher_discovery_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import '../../support/library_identity.dart';
 import '../../support/review_capture.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class MockProfileAuthService extends Fake implements ProfileAuthService {
   @override
@@ -441,7 +439,7 @@ void main() {
     for (final (layout, width) in [
       ('phone', 390.0),
       ('iPad', 834.0),
-      ('desktop', 1080.0),
+      ('wide iPad', 1080.0),
     ]) {
       for (final signedIn in [true, false]) {
         testWidgets(
@@ -469,20 +467,13 @@ void main() {
               }),
             );
             final reader = _emptyStackReader();
-            final desktop = layout == 'desktop';
             await tester.pumpWidget(
               MaterialApp(
-                home: desktop
-                    ? DesktopHomeScreen(
-                        homeService: home,
-                        publicStacks: reader,
-                        publisherDiscovery: discovery,
-                      )
-                    : HomeScreen(
-                        homeService: home,
-                        publicStacks: reader,
-                        publisherDiscovery: discovery,
-                      ),
+                home: HomeScreen(
+                  homeService: home,
+                  publicStacks: reader,
+                  publisherDiscovery: discovery,
+                ),
               ),
             );
             if (signedIn) home.readinessRequests.single.complete(_ready);
@@ -945,51 +936,52 @@ void main() {
       },
     );
 
-    testWidgets('desktop settles public results before readiness and recovers', (
-      tester,
-    ) async {
-      var online = false;
-      final readiness = Completer<http.Response>();
-      var risingCalls = 0;
-      final health = getIt<BackendHealthService>();
-      final service = HomeService(
-        auth: auth,
-        client: MockClient((request) async {
-          if (request.url.path.endsWith('/recommendations/status')) {
-            return readiness.future;
-          }
-          if (request.url.path.endsWith('/rising')) risingCalls++;
-          if (!online) throw http.ClientException('offline');
-          if (request.url.path.endsWith('/rising')) {
-            return http.Response(
-              '{"data":[{"id":12,"title":"Desktop recovered","content_rating":"safe"}]}',
-              200,
-            );
-          }
-          return http.Response('{"data":[],"results":[]}', 200);
-        }),
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: DesktopHomeScreen(homeService: service)),
-        ),
-      );
-      await tester.pump();
-      expect(health.isDown, isTrue);
-      online = true;
-      health.reportSuccess();
-      await tester.pumpAndSettle();
-      expect(readiness.isCompleted, isFalse);
-      expect(risingCalls, 2);
-      expect(_homeText('Desktop recovered'), findsOneWidget);
-      readiness.complete(
-        http.Response(
-          '{"cold_start":true,"profile_stale":false,"library_count":0}',
-          200,
-        ),
-      );
-      await tester.pumpAndSettle();
-    });
+    testWidgets(
+      'wide iPad settles public results before readiness and recovers',
+      (tester) async {
+        var online = false;
+        final readiness = Completer<http.Response>();
+        var risingCalls = 0;
+        final health = getIt<BackendHealthService>();
+        final service = HomeService(
+          auth: auth,
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/recommendations/status')) {
+              return readiness.future;
+            }
+            if (request.url.path.endsWith('/rising')) risingCalls++;
+            if (!online) throw http.ClientException('offline');
+            if (request.url.path.endsWith('/rising')) {
+              return http.Response(
+                '{"data":[{"id":12,"title":"Wide iPad recovered","content_rating":"safe"}]}',
+                200,
+              );
+            }
+            return http.Response('{"data":[],"results":[]}', 200);
+          }),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: HomeScreen(homeService: service)),
+          ),
+        );
+        await tester.pump();
+        expect(health.isDown, isTrue);
+        online = true;
+        health.reportSuccess();
+        await tester.pumpAndSettle();
+        expect(readiness.isCompleted, isFalse);
+        expect(risingCalls, 2);
+        expect(_homeText('Wide iPad recovered'), findsOneWidget);
+        readiness.complete(
+          http.Response(
+            '{"cold_start":true,"profile_stale":false,"library_count":0}',
+            200,
+          ),
+        );
+        await tester.pumpAndSettle();
+      },
+    );
 
     testWidgets('Top In rotates only the three newly selected previews', (
       tester,

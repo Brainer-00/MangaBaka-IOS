@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 /// Something went wrong reading an import source. [key] is a localization key.
 class ImportSourceException implements Exception {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
 class LibraryScreenConstants {
   static Color get backgroundColor => AppConstants.primaryBackground;

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/library/import/bulk_import_controller.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 Series _series(String id, String title) =>
     Series.fromJson({'id': id, 'title': title, 'state': 'active'});

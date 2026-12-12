@@ -9,7 +9,7 @@ class AppConstants {
   static const String baseApiUrlV2 = 'https://api.mangabaka.org/v2';
 
   static const String githubOwner = 'Brainer-00';
-  static const String githubRepo = 'MangaBaka-IOS';
+  static const String githubRepo = 'EirenYu';
   static const String githubRepoUrl =
       'https://github.com/$githubOwner/$githubRepo';
   static const String githubReleasesApi =
@@ -24,11 +24,11 @@ class AppConstants {
       'https://mangabaka.org/about/privacy';
   static const String mangaBakaTermsUrl = 'https://mangabaka.org/about/terms';
   static const String authBaseUrl = 'https://mangabaka.org/auth/oauth2';
+  static const String bundleIdentifier = 'io.github.brainer00.eirenyu';
+  static const String oauthClientId = 'LgWhZIkuYlJEUmgJfCNlmtkQNRTgAGgN';
   static const String oauthRedirectUri =
-      'io.github.brainer00.mangabaka-ios://oauthredirect';
-  static const String _userAgentProduct = 'MangaBaka iOS';
-  static const String userAgent =
-      '$_userAgentProduct/$appVersion ($githubRepoUrl)';
+      'io.github.brainer00.eirenyu://oauthredirect';
+  static const String userAgent = '$appName/$appVersion ($githubRepoUrl)';
   static const int networkTimeoutSeconds = 30;
   static const int maxRetries = 3;
   static const int rateLimitRetryDelaySeconds = 5;
@@ -99,7 +99,7 @@ class AppConstants {
     'offline_access',
   ];
 
-  static const String prefixStorageKey = 'mangabaka_app_';
+  static const String prefixStorageKey = 'eirenyu_';
   static const String lastSyncKey = '${prefixStorageKey}last_sync';
   static const String userPreferencesKey = '${prefixStorageKey}preferences';
 

@@ -1,21 +1,21 @@
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_mobile_layout.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_wide_layout.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_app_bar.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_error_banner.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_tab_content.dart';
-import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
-import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
-import 'package:mangabaka_app/features/stacks/stack_ui.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_mobile_layout.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_wide_layout.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_app_bar.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_error_banner.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_tab_content.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/shared/widgets/sibling_tab_swipe.dart';
+import 'package:eirenyu/features/stacks/stack_ui.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 /// The scrolling content of the series detail page: app bar, an error banner
 /// when the refresh failed, and the width-appropriate layout.

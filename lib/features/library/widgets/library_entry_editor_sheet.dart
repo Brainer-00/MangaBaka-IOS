@@ -1,29 +1,27 @@
-import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
+import 'package:eirenyu/core/widgets/design/detailed_editor_field.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/route_dismiss_guard.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/widgets/library_notes_editor.dart';
-import 'package:mangabaka_app/features/library/widgets/library_progress_reset_dialog.dart';
-import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/widgets/guarded_draggable_sheet.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/route_dismiss_guard.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/widgets/library_notes_editor.dart';
+import 'package:eirenyu/features/library/widgets/library_progress_reset_dialog.dart';
+import 'package:eirenyu/features/library/widgets/library_status_dropdown.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 enum _Phase {
   loading,
@@ -68,7 +66,6 @@ class LibraryEntryEditorSheet extends StatefulWidget {
     required this.title,
     required this.defaultState,
     required this.edit,
-    required this.mobile,
     this.focus,
   });
 
@@ -79,7 +76,6 @@ class LibraryEntryEditorSheet extends StatefulWidget {
   final String title;
   final String defaultState;
   final bool edit;
-  final bool mobile;
   final LibraryEditorFocus? focus;
 
   static Future<void> show(
@@ -93,7 +89,6 @@ class LibraryEntryEditorSheet extends StatefulWidget {
     required bool edit,
     LibraryEditorFocus? focus,
   }) {
-    final desktop = DesktopLayout.isActive(context);
     final editor = LibraryEntryEditorSheet._(
       library: library,
       auth: auth,
@@ -102,19 +97,9 @@ class LibraryEntryEditorSheet extends StatefulWidget {
       title: title,
       defaultState: defaultState,
       edit: edit,
-      mobile: !desktop,
       focus: focus,
     );
-    if (desktop) {
-      return showDialog<void>(
-        context: context,
-        useRootNavigator: false,
-        builder: (context) => Dialog(
-          backgroundColor: context.colors.surface,
-          child: SizedBox(width: 600, height: 720, child: editor),
-        ),
-      );
-    }
+
     return showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -156,7 +141,6 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     LibraryEditorFocus.rating => _Field.rating,
     null => null,
   };
-  final _dialogScroll = ScrollController();
   ScrollController? _sheetScroll;
   final _controllers = {
     for (final field in _Field.values) field: TextEditingController(),
@@ -210,7 +194,6 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     widget.library.collectionsRevision.removeListener(
       _collectionOptionsChanged,
     );
-    _dialogScroll.dispose();
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -590,7 +573,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
       _phase = _Phase.editing;
       _feedback = message;
     });
-    final scroll = widget.mobile ? _sheetScroll : _dialogScroll;
+    final scroll = _sheetScroll;
     if (scroll != null && scroll.hasClients) {
       unawaited(
         scroll.animateTo(
@@ -758,19 +741,17 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
         ),
       );
       return guardEditorDismissal(
-        widget.mobile
-            ? GuardedDraggableSheet(
-                openExtent: _openExtent,
-                dismissExtent: _dismissExtent,
-                handleKey: const ValueKey('library_editor_drag_handle'),
-                canDrag: () => !_closed && !exitLocked,
-                onDismiss: requestEditorDismissal,
-                builder: (_, scroll, handle) {
-                  _sheetScroll = scroll;
-                  return frame(scroll, handle);
-                },
-              )
-            : frame(_dialogScroll),
+        GuardedDraggableSheet(
+          openExtent: _openExtent,
+          dismissExtent: _dismissExtent,
+          handleKey: const ValueKey('library_editor_drag_handle'),
+          canDrag: () => !_closed && !exitLocked,
+          onDismiss: requestEditorDismissal,
+          builder: (_, scroll, handle) {
+            _sheetScroll = scroll;
+            return frame(scroll, handle);
+          },
+        ),
       );
     },
   );

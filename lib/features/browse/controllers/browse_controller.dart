@@ -3,20 +3,20 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_results.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/services/barcode_search.dart';
-import 'package:mangabaka_app/features/browse/services/browse_search_gateway.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:eirenyu/features/browse/controllers/browse_results.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/services/barcode_search.dart';
+import 'package:eirenyu/features/browse/services/browse_search_gateway.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
 
 /// Drives the Browse screen: the query, the filters, the active result type,
 /// and the loading lifecycle.

@@ -1,5 +1,5 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 class BrowseHelpers {
   static String cleanTitle(String title) {

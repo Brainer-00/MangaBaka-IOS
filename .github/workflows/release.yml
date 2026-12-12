@@ -29,6 +29,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release tag is on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
 
       - name: Select Xcode 26.6
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
@@ -46,67 +51,11 @@ jobs:
           flutter --version
           xcodebuild -version
 
-      - name: Validate OAuth configuration
+      - name: Validate and write OAuth configuration
         env:
-          MANGABAKA_CLIENT_ID: ${{ secrets.MANGABAKA_APP_CLIENT_ID }}
-          MANGABAKA_REDIRECT_URI: ${{ secrets.MANGABAKA_APP_REDIRECT_URI }}
-        run: |
-          set -euo pipefail
-          python3 <<'PY'
-          import os
-          import plistlib
-          import re
-          import unicodedata
-          from pathlib import Path
-
-          expected_redirect = 'io.github.brainer00.mangabaka-ios://oauthredirect'
-          expected_scheme = 'io.github.brainer00.mangabaka-ios'
-          client_id = os.environ.get('MANGABAKA_CLIENT_ID')
-          redirect_uri = os.environ.get('MANGABAKA_REDIRECT_URI')
-
-          if client_id is None or not client_id.strip():
-              raise SystemExit('MANGABAKA_APP_CLIENT_ID is missing or empty.')
-          if any(unicodedata.category(char).startswith('C') for char in client_id):
-              raise SystemExit('MANGABAKA_APP_CLIENT_ID contains control characters.')
-          if redirect_uri is None:
-              raise SystemExit('MANGABAKA_APP_REDIRECT_URI is missing.')
-          if redirect_uri != expected_redirect:
-              raise SystemExit('MANGABAKA_APP_REDIRECT_URI is invalid.')
-
-          with Path('ios/Runner/Info.plist').open('rb') as plist_file:
-              plist = plistlib.load(plist_file)
-          schemes = {
-              scheme
-              for url_type in plist.get('CFBundleURLTypes', [])
-              for scheme in url_type.get('CFBundleURLSchemes', [])
-          }
-          if expected_scheme not in schemes:
-              raise SystemExit('Info.plist does not register the OAuth URL scheme.')
-
-          constants = Path('lib/core/constants/app_constants.dart').read_text(
-              encoding='utf-8'
-          )
-          redirect_declarations = re.findall(
-              r'''static\s+const\s+String\s+oauthRedirectUri\s*=\s*
-                  (["'])([^"'\r\n]*)\1\s*;''',
-              constants,
-              re.VERBOSE,
-          )
-          if (
-              len(redirect_declarations) != 1
-              or redirect_declarations[0][1] != expected_redirect
-          ):
-              raise SystemExit('AppConstants oauthRedirectUri declaration is invalid.')
-          PY
-
-      - name: Create environment file
-        env:
-          MANGABAKA_CLIENT_ID: ${{ secrets.MANGABAKA_APP_CLIENT_ID }}
-          MANGABAKA_REDIRECT_URI: ${{ secrets.MANGABAKA_APP_REDIRECT_URI }}
-        run: |
-          set -euo pipefail
-          printf 'MANGABAKA_APP_CLIENT_ID=%s\n' "$MANGABAKA_CLIENT_ID" > .env
-          printf 'MANGABAKA_APP_REDIRECT_URI=%s\n' "$MANGABAKA_REDIRECT_URI" >> .env
+          EIRENYU_APP_CLIENT_ID: ${{ secrets.EIRENYU_APP_CLIENT_ID }}
+          EIRENYU_APP_REDIRECT_URI: ${{ secrets.EIRENYU_APP_REDIRECT_URI }}
+        run: python3 tool/write_ios_oauth_env.py
 
       - name: Parse and validate application version
         id: version
@@ -282,7 +231,7 @@ jobs:
           package_root="$(mktemp -d "$RUNNER_TEMP/mangabaka-package.XXXXXX")"
           extract_root="$(mktemp -d "$RUNNER_TEMP/mangabaka-extract.XXXXXX")"
           entries_file="$RUNNER_TEMP/mangabaka-ipa-entries.txt"
-          ipa_name="MangaBaka-iOS-v${VERSION}-unsigned.ipa"
+          ipa_name="EirenYu-v${VERSION}-unsigned.ipa"
           ipa_path="$RUNNER_TEMP/$ipa_name"
           checksum_path="$ipa_path.sha256"
 
@@ -329,7 +278,7 @@ jobs:
           build_version="$(plutil -extract CFBundleVersion raw -o - "$info_plist")"
           executable="$(plutil -extract CFBundleExecutable raw -o - "$info_plist")"
 
-          test "$bundle_id" = 'io.github.brainer00.mangabaka-ios'
+          test "$bundle_id" = 'io.github.brainer00.eirenyu'
           test "$short_version" = "$VERSION"
           test "$build_version" = "$BUILD_NUMBER"
           test -n "$executable"
@@ -349,7 +298,7 @@ jobs:
       - name: Upload release-candidate artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: MangaBaka-iOS-v${{ steps.version.outputs.version }}-unsigned
+          name: EirenYu-v${{ steps.version.outputs.version }}-unsigned
           path: |
             ${{ steps.package.outputs.ipa_path }}
             ${{ steps.package.outputs.checksum_path }}
@@ -366,10 +315,15 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout published tag for release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Download validated release assets
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          name: MangaBaka-iOS-v${{ needs.build.outputs.version }}-unsigned
+          name: EirenYu-v${{ needs.build.outputs.version }}-unsigned
           path: release-assets
 
       - name: Verify downloaded checksum
@@ -396,9 +350,17 @@ jobs:
           shopt -s nullglob
           ipa_files=(release-assets/*.ipa)
           checksum_files=(release-assets/*.ipa.sha256)
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          args=(--generate-notes)
+          if [[ -s "$notes" ]]; then
+            args=(--notes-file "$notes")
+          elif [[ "$GITHUB_REF_NAME" == 'v2.0.0' ]]; then
+            echo 'The v2.0.0 release notes and fresh-install notice are missing.' >&2
+            exit 1
+          fi
           gh release create "$GITHUB_REF_NAME" \
             "${ipa_files[0]}" \
             "${checksum_files[0]}" \
             --verify-tag \
-            --generate-notes \
+            "${args[@]}" \
             --title "$GITHUB_REF_NAME"

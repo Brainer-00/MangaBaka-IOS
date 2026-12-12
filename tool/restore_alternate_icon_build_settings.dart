@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
 
 void main() {
   final project = File('ios/Runner.xcodeproj/project.pbxproj');

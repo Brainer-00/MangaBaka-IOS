@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_status_widgets.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/mb_search_bar_suffix.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_shell.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_status_widgets.dart';
+import 'package:eirenyu/features/browse/widgets/search/mb_search_bar_suffix.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_shell.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 Widget _app(MbPalette palette, Widget child) => MaterialApp(
   theme: AppTheme.build(showTooltips: true, palette: palette),

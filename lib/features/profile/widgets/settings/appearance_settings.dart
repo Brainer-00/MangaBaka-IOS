@@ -1,16 +1,16 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/ios_home_icon.dart';
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/theme_miniature_preview.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/ios_home_icon.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/features/profile/widgets/settings/theme_miniature_preview.dart';
 
 /// One settings surface shared by portrait, landscape dialog, and desktop.
 /// The application root remains the sole owner of ThemeController.

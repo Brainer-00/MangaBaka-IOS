@@ -1,16 +1,16 @@
-import 'package:mangabaka_app/features/series/widgets/unblur_warning.dart';
+import 'package:eirenyu/features/series/widgets/unblur_warning.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/features/series/screens/full_screen_image_screen.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/features/series/screens/full_screen_image_screen.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
 
 class SeriesHeroCover extends StatefulWidget {
   final Series series;

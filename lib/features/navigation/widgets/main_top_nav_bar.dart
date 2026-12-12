@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/navigation/widgets/top_nav_search_field.dart';
-import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/navigation/widgets/top_nav_search_field.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
 
 /// The horizontal navigation bar used on wide landscape windows: brand, tabs,
 /// the current tab's search field, and settings.
@@ -49,9 +48,7 @@ class MainTopNavBar extends StatelessWidget implements PreferredSizeWidget {
         ? TopNavSearchField.build(selectedIndex)
         : null;
 
-    final rightPadding = DesktopLayout.isDesktopPlatform
-        ? DesktopTokens.windowControlsClearance
-        : 20.0;
+    final rightPadding = 20.0;
 
     return Container(
       height: _height,

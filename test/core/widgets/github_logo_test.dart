@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/widgets/design/github_logo.dart';
+import 'package:eirenyu/core/widgets/design/github_logo.dart';
 
 void main() {
   group('parseSvgPath', () {

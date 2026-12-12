@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
 
 Widget _host(Widget child, {required bool reduced}) => MaterialApp(
   builder: (context, home) => MediaQuery(

@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/services/mixins/library_crud_mixin.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/features/library/models/library_changes_page.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/services/mixins/library_crud_mixin.dart';
 
 mixin LibrarySyncMixin on LibraryServiceBase, LibraryCrudMixin {
   static const _automaticCooldown = Duration(seconds: 30);
@@ -127,6 +127,8 @@ mixin LibrarySyncMixin on LibraryServiceBase, LibraryCrudMixin {
       reservation!.complete();
     };
   }
+
+  bool get hasPendingLibraryWrites => _pauseCount > 0;
 
   Future<void> syncLibrary() async {
     final lease = currentLease;

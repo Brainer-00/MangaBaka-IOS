@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/navigation/screens/onboarding_screen.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/camera_permission_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/content_preferences_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/language_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/login_page.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/navigation/screens/onboarding_screen.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/camera_permission_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/content_preferences_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/language_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/login_page.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends Fake implements ProfileAuthService {
@@ -56,10 +54,8 @@ void main() {
     getIt.registerSingleton<LoggingService>(LoggingService());
     auth = _Auth();
     getIt.registerSingleton<ProfileAuthService>(auth);
-    DesktopLayout.debugOverride = false;
   });
   tearDown(() async {
-    DesktopLayout.debugOverride = null;
     await resetServiceLocator();
   });
 
@@ -307,55 +303,6 @@ void main() {
 
     tester.view.physicalSize = const Size(700, 320);
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('desktop step colors update with camera step omitted', (
-    tester,
-  ) async {
-    DesktopLayout.debugOverride = true;
-    tester.view.physicalSize = const Size(1040, 720);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final palette = ValueNotifier<MbPalette>(EirenYuPalette.dark);
-    addTearDown(palette.dispose);
-    await tester.pumpWidget(
-      ValueListenableBuilder<MbPalette>(
-        valueListenable: palette,
-        builder: (_, colors, _) => MaterialApp(
-          theme: AppTheme.build(showTooltips: true, palette: colors),
-          themeAnimationDuration: Duration.zero,
-          home: const OnboardingScreen(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(CameraPermissionPage), findsNothing);
-    expect(find.byType(DesktopSidePanel), findsOneWidget);
-    final indicators = find.descendant(
-      of: find.byType(DesktopSidePanel),
-      matching: find.byType(AnimatedContainer),
-    );
-    expect(indicators, findsNWidgets(4));
-    expect(
-      (tester.widget<AnimatedContainer>(indicators.first).decoration!
-              as BoxDecoration)
-          .color,
-      EirenYuPalette.dark.accentOn(EirenYuPalette.dark.background, minimum: 3),
-    );
-    palette.value = EirenYuPalette.light;
-    await tester.pumpAndSettle();
-    expect(
-      (tester.widget<AnimatedContainer>(indicators.first).decoration!
-              as BoxDecoration)
-          .color,
-      EirenYuPalette.light.accentOn(
-        EirenYuPalette.light.background,
-        minimum: 3,
-      ),
-    );
-    expect(find.byType(CameraPermissionPage), findsNothing);
-    expect(auth.loginCalls, 0);
     expect(tester.takeException(), isNull);
   });
 }

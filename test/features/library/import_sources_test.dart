@@ -5,8 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
 
 List<int> _varint(int v) {
   final out = <int>[];

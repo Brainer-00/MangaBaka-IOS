@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
-import 'package:mangabaka_app/features/library/import/library_transfer_screen.dart';
-import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
+import 'package:eirenyu/features/library/import/library_transfer_screen.dart';
+import 'package:eirenyu/shared/widgets/sibling_tab_swipe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/review_capture.dart';

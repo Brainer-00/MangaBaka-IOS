@@ -1,26 +1,26 @@
-import 'package:mangabaka_app/shared/widgets/seamless_pagination.dart';
+import 'package:eirenyu/shared/widgets/seamless_pagination.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/models/sort_options.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
-import 'package:mangabaka_app/features/home/controllers/home_controller.dart';
-import 'package:mangabaka_app/features/home/services/home_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_pill.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/models/sort_options.dart';
+import 'package:eirenyu/features/browse/widgets/filters/filter_chips_row.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/browse/widgets/filters/restricted_content_notice.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_list.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/features/home/controllers/home_controller.dart';
+import 'package:eirenyu/features/home/services/home_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 
 enum HomeDiscovery { topIn, trending, rising, newReleases }
 

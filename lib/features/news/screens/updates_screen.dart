@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/news/services/news_service.dart';
-import 'package:mangabaka_app/features/news/widgets/updates_article_row.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
+import 'package:eirenyu/features/news/widgets/updates_article_row.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/shared/widgets/sibling_tab_swipe.dart';
 
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key});

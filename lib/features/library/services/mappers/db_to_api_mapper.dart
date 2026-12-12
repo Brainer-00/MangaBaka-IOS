@@ -1,8 +1,7 @@
 import 'dart:convert';
-import 'package:mangabaka_app/core/database/database.dart' as db;
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
+import 'package:eirenyu/core/database/database.dart' as db;
+import 'package:eirenyu/features/library/models/library_entry.dart' as api;
+import 'package:eirenyu/features/series/models/series.dart' as api;
 
 class DbToApiMapper {
   static List<int>? _decodeListIds(String? value) {

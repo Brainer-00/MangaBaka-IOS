@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 
 const reviewCaptureKey = ValueKey('stage-63d-review-capture');
 
 String? get _captureOutput =>
+    Platform.environment['EIRENYU_STAGE12_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE11_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE9_SCREENSHOTS'] ??
     Platform.environment['EIRENYU_STAGE8_R4_SCREENSHOTS'] ??

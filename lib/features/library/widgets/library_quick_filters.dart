@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show setEquals;
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/models/sort_options.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/models/sort_options.dart';
+import 'package:eirenyu/features/browse/widgets/filters/filter_chips_row.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/browse/widgets/filters/restricted_content_notice.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 class LibraryQuickFilters extends StatelessWidget {
   const LibraryQuickFilters({

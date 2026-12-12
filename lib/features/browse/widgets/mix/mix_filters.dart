@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/models/mix_result.dart';
-import 'package:mangabaka_app/features/browse/models/sort_options.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/quick_filter_pill.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/controllers/mix_controller.dart';
+import 'package:eirenyu/features/browse/models/mix_result.dart';
+import 'package:eirenyu/features/browse/models/sort_options.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/browse/widgets/filters/restricted_content_notice.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
 
 class MixFilters extends StatelessWidget {
   const MixFilters({super.key, required this.controller});

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/features/series/widgets/mini_badge.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 
 class IdChip extends StatelessWidget {
   final String id;
@@ -21,7 +21,9 @@ class IdChip extends StatelessWidget {
           if (context.mounted) {
             AppSnackBar.show(
               context,
-              LocalizationService().translate('id_copied').replaceAll('{id}', id),
+              LocalizationService()
+                  .translate('id_copied')
+                  .replaceAll('{id}', id),
               duration: const Duration(seconds: 1),
             );
           }

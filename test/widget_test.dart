@@ -1,4 +1,6 @@
 import 'support/library_identity.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'support/review_capture.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -8,41 +10,40 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/stacks/stack_controller.dart';
-import 'package:mangabaka_app/features/stacks/stack_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
-import 'package:mangabaka_app/core/widgets/eirenyu_startup.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/screens/library/desktop_library_screen.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_window_frame.dart';
-import 'package:mangabaka_app/features/home/screens/home_screen.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
-import 'package:mangabaka_app/features/navigation/screens/onboarding_screen.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_dialog.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/features/updates/models/app_release.dart';
-import 'package:mangabaka_app/features/updates/services/update_service.dart';
-import 'package:mangabaka_app/features/updates/widgets/update_dialog.dart';
-import 'package:mangabaka_app/main.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/stacks/stack_controller.dart';
+import 'package:eirenyu/features/stacks/stack_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
+import 'package:eirenyu/core/widgets/design/mb_browse_icon.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/core/widgets/design/mb_icons.dart';
+import 'package:eirenyu/core/widgets/eirenyu_startup.dart';
+import 'package:eirenyu/features/home/screens/home_screen.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/navigation/screens/main_screen.dart';
+import 'package:eirenyu/features/navigation/screens/onboarding_screen.dart';
+import 'package:eirenyu/features/navigation/widgets/main_top_nav_bar.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_dialog.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/updates/models/app_release.dart';
+import 'package:eirenyu/features/updates/services/update_service.dart';
+import 'package:eirenyu/features/updates/widgets/update_dialog.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Control write completion at the installed plugin's storage boundary.
 // ignore: depend_on_referenced_packages
@@ -53,8 +54,6 @@ class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
 
   @override
   bool isLoggedIn = false;
-  @override
-  final ValueNotifier<bool> awaitingBrowser = ValueNotifier(false);
   @override
   MbProfile? get cachedProfile => null;
   @override
@@ -77,27 +76,30 @@ class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
 }
 
 class MockUpdateService extends Fake implements UpdateService {
-  int shouldPromptCalls = 0;
+  int launchChecks = 0;
   int checkForUpdateCalls = 0;
   AppRelease? availableRelease;
 
   @override
-  bool get supportsInAppUpdate => false;
-
-  @override
-  bool shouldPrompt() {
-    shouldPromptCalls++;
-    return true;
+  Future<UpdateResult?> checkOnLaunch() {
+    launchChecks++;
+    return checkForUpdate();
   }
 
   @override
-  Future<AppRelease?> checkForUpdate() async {
+  Future<UpdateResult> checkForUpdate() async {
     checkForUpdateCalls++;
-    return availableRelease;
+    final release = availableRelease;
+    return release == null
+        ? const UpdateResult(UpdateStatus.upToDate)
+        : UpdateResult.available(release);
   }
 }
 
 class _PendingLibrarySync extends Fake implements LibraryService {
+  @override
+  bool get hasPendingLibraryWrites => false;
+
   final sync = Completer<void>();
   int syncCalls = 0;
 
@@ -206,7 +208,7 @@ void main() {
     await getIt.unregister<LibraryService>();
     getIt.registerSingleton<LibraryService>(service);
     addTearDown(service.syncStatus.dispose);
-    await tester.pumpWidget(const MangaBakaApp());
+    await tester.pumpWidget(const EirenYuApp());
     await tester.pump();
     MainScreen.setTabIndex(NavTabs.library);
     await tester.pump();
@@ -230,77 +232,53 @@ void main() {
   });
 
   testWidgets(
-    'Desktop search shortcut opens and closes the same Library field',
-    (tester) async {
-      DesktopLayout.debugOverride = true;
+    'App checks on first launch and defers presentation until after onboarding',
+    (WidgetTester tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1250, 900);
-      addTearDown(() {
-        DesktopLayout.debugOverride = null;
-        tester.view.reset();
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await LocalizationService().init();
+        await loadReviewFonts();
       });
-      auth.isLoggedIn = true;
-      final library = _PendingLibrarySync()..sync.complete();
-      await getIt.unregister<LibraryService>();
-      getIt.registerSingleton<LibraryService>(library);
-      addTearDown(library.syncStatus.dispose);
-      await tester.pumpWidget(const MangaBakaApp());
+      updates.availableRelease = const AppRelease(
+        tagName: 'v2.1.0',
+        name: 'Test release',
+        body: '',
+        htmlUrl: 'https://github.com/Brainer-00/EirenYu/releases/tag/v2.1.0',
+        draft: false,
+        prerelease: false,
+        assets: [],
+      );
+      await tester.pumpWidget(
+        const RepaintBoundary(key: reviewCaptureKey, child: EirenYuApp()),
+      );
       await tester.pump();
-      MainScreen.setTabIndex(NavTabs.library);
-      await tester.pump();
-      expect(find.byType(DesktopLibraryScreen), findsOneWidget);
-      expect(find.byType(EditableText), findsNothing);
-      expect(find.byType(FloatingSearchAction), findsOneWidget);
-      Future<void> searchShortcut() async {
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      }
 
-      await searchShortcut();
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(UpdateDialog), findsNothing);
+      expect(find.byType(EirenYuStartup), findsNothing);
+      expect(updates.launchChecks, 1);
+      expect(updates.checkForUpdateCalls, 1);
+      expect(metadata.refreshCalls, 1);
+      await tester.pump(const Duration(milliseconds: 400));
+      await captureReviewWidget(tester, 'onboarding-eirenyu-brand');
+
+      // Completing onboarding must not trigger a second request.
+      await SettingsManager().setHasCompletedOnboarding(true);
       await tester.pump();
-      final field = find.byType(EditableText);
-      expect(field, findsOneWidget);
-      final focus = tester.widget<EditableText>(field).focusNode;
-      expect(focus.hasFocus, isTrue);
-      focus.unfocus();
-      await tester.pump();
-      expect(focus.hasFocus, isFalse);
-      await searchShortcut();
-      await tester.idle();
-      expect(focus.hasFocus, isTrue);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      expect(focus.hasFocus, isFalse);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(field, findsNothing);
-      expect(find.byType(FloatingSearchAction), findsOneWidget);
-      expect(find.byType(DesktopLibraryScreen), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byType(UpdateDialog), findsOneWidget);
+      await tester.tap(find.text('Later'));
+      await tester.pumpAndSettle();
+      await SettingsManager().setShowTooltips(false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(UpdateDialog), findsNothing);
+      expect(updates.launchChecks, 1);
+      expect(updates.checkForUpdateCalls, 1);
     },
   );
-
-  testWidgets('App smoke test shows onboarding without an update check', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const MangaBakaApp());
-    await tester.pump();
-
-    expect(find.byType(OnboardingScreen), findsOneWidget);
-    expect(find.byType(EirenYuStartup), findsNothing);
-    expect(updates.shouldPromptCalls, 0);
-    expect(updates.checkForUpdateCalls, 0);
-    expect(metadata.refreshCalls, 1);
-
-    // Completing onboarding during this launch must not retroactively schedule
-    // the launch-only update check.
-    await SettingsManager().setHasCompletedOnboarding(true);
-    await tester.pump();
-    expect(updates.shouldPromptCalls, 0);
-    expect(updates.checkForUpdateCalls, 0);
-  });
 
   testWidgets(
     'landscape navigation branding follows Appearance live through navigation and reload',
@@ -310,8 +288,7 @@ void main() {
       await settings.setLandscapeAppBarPosition(LandscapeAppBarPosition.top);
       final landscape =
           settings.landscapeAppBarPosition == LandscapeAppBarPosition.top;
-      DesktopLayout.debugOverride = false;
-      DesktopWindowFrame.debugOverride = false;
+
       tester.view.physicalSize = landscape
           ? const Size(844, 390)
           : const Size(400, 800);
@@ -321,8 +298,6 @@ void main() {
           const FakeAccessibilityFeatures(disableAnimations: true);
       dispatcher.platformBrightnessTestValue = Brightness.light;
       addTearDown(() {
-        DesktopLayout.debugOverride = null;
-        DesktopWindowFrame.debugOverride = null;
         tester.view.reset();
         dispatcher.clearAccessibilityFeaturesTestValue();
         dispatcher.clearPlatformBrightnessTestValue();
@@ -341,7 +316,7 @@ void main() {
       );
       const captureKey = Key('home-logo-capture');
       await tester.pumpWidget(
-        const RepaintBoundary(key: captureKey, child: MangaBakaApp()),
+        const RepaintBoundary(key: captureKey, child: EirenYuApp()),
       );
       await tester.pumpAndSettle();
       final home = find.byType(HomeScreen, skipOffstage: false);
@@ -598,7 +573,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       await settings.init();
-      await tester.pumpWidget(const MangaBakaApp());
+      await tester.pumpWidget(const EirenYuApp());
       await tester.pumpAndSettle();
       expect(layer(mark, 0).color, finalColor);
       expect(layer(mark, 1).color, isNull);
@@ -612,16 +587,13 @@ void main() {
     tester,
   ) async {
     await SettingsManager().setHasCompletedOnboarding(true);
-    DesktopLayout.debugOverride = false;
-    DesktopWindowFrame.debugOverride = false;
+
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
-      DesktopLayout.debugOverride = null;
-      DesktopWindowFrame.debugOverride = null;
       tester.view.reset();
     });
-    await tester.pumpWidget(const MangaBakaApp());
+    await tester.pumpWidget(const EirenYuApp());
     await tester.pumpAndSettle();
     final home = find.byType(HomeScreen);
     expect(home, findsOneWidget);
@@ -660,19 +632,21 @@ void main() {
   testWidgets(
     'mounted app mark follows logo settings and platform brightness',
     (tester) async {
-      DesktopLayout.debugOverride = true;
       tester.view.physicalSize = const Size(1040, 720);
       tester.view.devicePixelRatio = 1;
       final dispatcher = tester.binding.platformDispatcher;
       dispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(() {
-        DesktopLayout.debugOverride = null;
         tester.view.reset();
         dispatcher.clearPlatformBrightnessTestValue();
       });
 
-      await tester.pumpWidget(const MangaBakaApp());
+      await tester.pumpWidget(const EirenYuApp());
       await tester.pump();
+      AppConstants.navigatorKey.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+      );
+      await tester.pumpAndSettle();
       final mark = find.byType(EirenYuMark);
       final mountedMark = tester.element(mark);
       final layers = find.descendant(of: mark, matching: find.byType(Image));
@@ -711,10 +685,10 @@ void main() {
   ) async {
     await SettingsManager().setHasCompletedOnboarding(true);
 
-    await tester.pumpWidget(const MangaBakaApp());
+    await tester.pumpWidget(const EirenYuApp());
     await tester.pump();
 
-    expect(updates.shouldPromptCalls, 1);
+    expect(updates.launchChecks, 1);
     expect(updates.checkForUpdateCalls, 1);
     expect(metadata.refreshCalls, 1);
 
@@ -722,7 +696,7 @@ void main() {
     auth.notifyForTesting();
     await tester.pump();
 
-    expect(updates.shouldPromptCalls, 1);
+    expect(updates.launchChecks, 1);
     expect(updates.checkForUpdateCalls, 1);
     expect(metadata.refreshCalls, 1);
   });
@@ -744,7 +718,7 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(tester.widget<EirenYuLaunchArtwork>(artwork).progress, 0);
     expect(metadata.refreshCalls, 1);
-    expect(updates.checkForUpdateCalls, 0);
+    expect(updates.checkForUpdateCalls, 1);
 
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 540));
@@ -783,7 +757,7 @@ void main() {
     expect(tester.widget<MbBottomNav>(bottomNav).selectedIndex, 2);
     expect(artwork, findsNothing);
     expect(metadata.refreshCalls, 1);
-    expect(updates.checkForUpdateCalls, 0);
+    expect(updates.checkForUpdateCalls, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('cold iOS reveal uses the saved matching custom accent', (
@@ -864,12 +838,12 @@ void main() {
       }
 
       tester.binding.resetFirstFrameSent();
-      await tester.pumpWidget(const MangaBakaApp());
+      await tester.pumpWidget(const EirenYuApp());
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(OnboardingScreen), findsOneWidget);
       expect(tester.binding.sendFramesToEngine, isFalse);
       expect(metadata.refreshCalls, 1);
-      expect(updates.checkForUpdateCalls, 0);
+      expect(updates.checkForUpdateCalls, 1);
 
       final artwork = find.byType(EirenYuLaunchArtwork);
       decoded[0].complete(coldImages[0].$2);
@@ -936,7 +910,7 @@ void main() {
           tagName: 'v99.0.0',
           name: 'Test release',
           body: '',
-          htmlUrl: 'https://github.com/Brainer-00/MangaBaka-IOS/releases',
+          htmlUrl: 'https://github.com/Brainer-00/EirenYu/releases/tag/v99.0.0',
           draft: false,
           prerelease: false,
           assets: [],
@@ -968,7 +942,7 @@ void main() {
         expect(artwork, findsNothing);
         expect(find.byType(UpdateDialog), findsOneWidget);
         expect(library.sync.isCompleted, isFalse);
-        expect(updates.shouldPromptCalls, 1);
+        expect(updates.launchChecks, 1);
         expect(updates.checkForUpdateCalls, 1);
         library.sync.complete();
         await tester.pump();
@@ -978,20 +952,12 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
   }
-
-  testWidgets('desktop app root skips the startup cover', (tester) async {
-    await tester.pumpWidget(const MangaBakaApp());
-    expect(find.byType(EirenYuStartup), findsNothing);
-    expect(metadata.refreshCalls, 1);
-  }, variant: TargetPlatformVariant.desktop());
 }
 
 void _configureIOSRoot(WidgetTester tester) {
-  DesktopLayout.debugOverride = false;
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(() {
-    DesktopLayout.debugOverride = null;
     tester.view.reset();
   });
 }
@@ -1020,6 +986,6 @@ Future<void> _pumpIOSRoot(WidgetTester tester) async {
   );
   await tester.pumpWidget(const SizedBox.shrink());
   tester.binding.resetFirstFrameSent();
-  await tester.pumpWidget(const MangaBakaApp());
+  await tester.pumpWidget(const EirenYuApp());
   await tester.pump();
 }

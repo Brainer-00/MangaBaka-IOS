@@ -4,42 +4,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/widgets/app_bar/glass_control.dart';
-import 'package:mangabaka_app/features/series/widgets/app_bar/series_banner_background.dart';
-import 'package:mangabaka_app/features/series/widgets/series_hero.dart';
-import 'package:mangabaka_app/features/series/widgets/series_action_bar.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_fab.dart';
-import 'package:mangabaka_app/features/series/widgets/series_my_list_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_quick_action_button.dart';
-import 'package:mangabaka_app/features/series/widgets/chip.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
-import 'package:mangabaka_app/features/library/widgets/library_status_dropdown.dart';
-import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/database/database.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/widgets/app_bar/glass_control.dart';
+import 'package:eirenyu/features/series/widgets/app_bar/series_banner_background.dart';
+import 'package:eirenyu/features/series/widgets/series_hero.dart';
+import 'package:eirenyu/features/series/widgets/series_action_bar.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_fab.dart';
+import 'package:eirenyu/features/series/widgets/series_my_list_card.dart';
+import 'package:eirenyu/features/series/widgets/series_quick_action_button.dart';
+import 'package:eirenyu/features/series/widgets/chip.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/widgets/library_entry_editor_sheet.dart';
+import 'package:eirenyu/features/library/widgets/library_status_dropdown.dart';
+import 'package:eirenyu/features/home/widgets/home_rail.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/database/database.dart';
 import 'package:drift/native.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series_link.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series_link.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class MockSeriesService extends Fake implements SeriesService {
   @override
@@ -234,12 +234,6 @@ class MockProfileAuthService extends ChangeNotifier with WidgetLibraryIdentity {
   @override
   LibraryCacheLease? get libraryLease =>
       useSuppliedLease ? suppliedLease : super.libraryLease;
-  @override
-  final ValueNotifier<bool> awaitingBrowser = ValueNotifier(false);
-  @override
-  void cancelLogin() {}
-  @override
-  Future<void> reopenBrowser() async {}
   @override
   bool get isLoggedIn => _isLoggedIn;
   set isLoggedIn(bool value) {
@@ -677,7 +671,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LibraryEntryEditorSheet), findsOneWidget);
-      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
       expect(mockLibraryService.createdDraft, isNull);
       await tester.tap(find.text(LocalizationService().translate('save')));
       await tester.pumpAndSettle();

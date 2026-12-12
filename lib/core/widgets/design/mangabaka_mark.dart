@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 
 /// The service's published icon, served by MangaBaka.
 class MangaBakaMark extends StatelessWidget {

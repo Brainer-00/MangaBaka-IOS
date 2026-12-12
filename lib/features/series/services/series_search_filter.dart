@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// The result filtering the search endpoint cannot do for us.
 ///

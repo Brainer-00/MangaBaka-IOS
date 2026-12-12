@@ -2,10 +2,10 @@ import 'series_title.dart';
 
 export 'series_title.dart';
 
-import 'package:mangabaka_app/core/utils/json_utils.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/json_utils.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 
 class Series {
   final String id;

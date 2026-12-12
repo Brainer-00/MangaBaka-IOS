@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
 
 typedef RateLimitClock = DateTime Function();
 typedef RateLimitDelay = Future<void> Function(Duration duration);

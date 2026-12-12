@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
 
 @immutable
 class MbColors extends ThemeExtension<MbColors> {

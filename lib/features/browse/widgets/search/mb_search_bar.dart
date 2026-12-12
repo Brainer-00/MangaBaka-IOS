@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/autocomplete_ranking.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_shell.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/services/series_autocomplete_service.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/search/autocomplete_ranking.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_shell.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/services/series_autocomplete_service.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
 
-export 'package:mangabaka_app/core/widgets/search/ghost_text_editing_controller.dart';
+export 'package:eirenyu/core/widgets/search/ghost_text_editing_controller.dart';
 
 /// The Browse search field.
 ///

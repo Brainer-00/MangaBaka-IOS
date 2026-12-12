@@ -2,20 +2,19 @@ import '../../support/library_identity.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/library/import/bulk_import_screen.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _LoggedInAuth extends Fake with WidgetLibraryIdentity {
@@ -47,7 +46,6 @@ void main() {
     LocalizationService.resetForTesting();
     await SettingsManager().init();
     await LocalizationService().init();
-    DesktopLayout.debugOverride = false;
 
     database = AppDatabase.forTesting(NativeDatabase.memory());
     auth = _LoggedInAuth();
@@ -60,7 +58,6 @@ void main() {
   });
 
   tearDown(() async {
-    DesktopLayout.debugOverride = null;
     await database?.close();
     await resetServiceLocator();
   });
@@ -297,24 +294,5 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
-
-    DesktopLayout.debugOverride = true;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(
-          showTooltips: true,
-          palette: EirenYuPalette.light,
-        ),
-        home: const BulkImportScreen(),
-      ),
-    );
-    final desktopPage = tester.widget<Scaffold>(
-      find.descendant(
-        of: find.byType(BulkImportScreen),
-        matching: find.byType(Scaffold),
-      ),
-    );
-    expect(desktopPage.backgroundColor, EirenYuPalette.light.background);
-    expect(tester.takeException(), isNull);
   });
 }

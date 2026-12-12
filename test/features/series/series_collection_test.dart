@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
 
 void main() {
   group('SeriesCollection', () {

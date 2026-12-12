@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/design/mb_icons.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
 
 /// One top-level destination: its outline and filled glyphs, and the key its
 /// label is translated from.

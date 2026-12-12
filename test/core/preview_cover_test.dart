@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/constants/mock_series_data.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/constants/mock_series_data.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 
 void main() {
   testWidgets('precached sample cover paints on the very first frame', (

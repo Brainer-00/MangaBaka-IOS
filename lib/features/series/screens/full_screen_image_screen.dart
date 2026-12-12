@@ -1,11 +1,9 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 
 class FullScreenImageScreen extends StatefulWidget {
   final List<String> imageUrls;
@@ -41,8 +39,6 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
 
   bool _isZoomed = false;
   TapDownDetails? _doubleTapDetails;
-
-  bool get _isMacOS => !kIsWeb && Platform.isMacOS;
 
   @override
   void initState() {
@@ -106,8 +102,7 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
         : null;
 
     return PopScope(
-      canPop:
-          !_isMacOS, // Disable system back gesture on macOS to prevent interference with cover swiping
+      canPop: true,
       child: Scaffold(
         backgroundColor: Colors.black,
         extendBodyBehindAppBar: true,
@@ -169,9 +164,7 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                   controller: _pageController,
                   physics: _isZoomed
                       ? const NeverScrollableScrollPhysics()
-                      : (_isMacOS
-                            ? const ClampingScrollPhysics()
-                            : const BouncingScrollPhysics()),
+                      : const BouncingScrollPhysics(),
                   itemCount: widget.imageUrls.length,
                   onPageChanged: (index) {
                     // Remove listener from old page

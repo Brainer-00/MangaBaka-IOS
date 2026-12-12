@@ -28,8 +28,4 @@ dart run flutter_native_splash:create
 dart run tool/generate_splash_asset.dart --style-storyboard
 ```
 
-For the future launch reveal, place both layers in the same centered
-coordinate space. One upward-moving clip must reveal the symbol and then
-the still-white dot as it passes through the dot's own bounds. Keep the
-dot invisible at zero progress so the first Flutter frame can match the
-native launch artwork.
+The Flutter launch reveal uses the aligned symbol and dot layers on a shared canvas. An upward clip reveals the symbol and then the white dot. The dot starts hidden so the first Flutter frame aligns with the native launch artwork.

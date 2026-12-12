@@ -1,5 +1,5 @@
-import 'package:mangabaka_app/features/series/models/tag_chip_data.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/series/models/tag_chip_data.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
 
 /// One resolved tag header, with its tags bucketed by subheader.
 class TagGroup {
@@ -34,10 +34,7 @@ class TagGrouping {
   ///
   /// Headers come back sorted so the card's order is stable between opens
   /// rather than following whatever order the API listed the tags in.
-  static List<TagGroup> resolve(
-    List<String> tags,
-    MetadataService metadata,
-  ) {
+  static List<TagGroup> resolve(List<String> tags, MetadataService metadata) {
     final grouped = <String, Map<String, List<TagChipData>>>{};
 
     for (final tag in tags) {
@@ -51,11 +48,13 @@ class TagGrouping {
       grouped
           .putIfAbsent(header, () => {})
           .putIfAbsent(subheader, () => [])
-          .add(TagChipData(
-            tag: tag,
-            tagId: metadata.getTagId(tag) ?? tag,
-            labelParts: _labelParts(tag, parts),
-          ));
+          .add(
+            TagChipData(
+              tag: tag,
+              tagId: metadata.getTagId(tag) ?? tag,
+              labelParts: _labelParts(tag, parts),
+            ),
+          );
     }
 
     final headers = grouped.keys.toList()..sort();

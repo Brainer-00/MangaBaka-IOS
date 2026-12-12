@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/design/detailed_editor_field.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
 
 class ChapterVolumeFilterDialog extends StatefulWidget {
   const ChapterVolumeFilterDialog({super.key, required this.filters});

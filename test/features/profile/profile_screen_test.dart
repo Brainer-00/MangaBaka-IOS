@@ -1,17 +1,17 @@
 import '../../support/library_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/profile/screens/profile_screen.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/services/snapshot_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
 
 class MockProfileAuthService extends Fake with WidgetLibraryIdentity {
   @override

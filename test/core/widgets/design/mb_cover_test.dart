@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
 
 void main() {
   testWidgets('bounds an unspecified cover decode at physical width', (

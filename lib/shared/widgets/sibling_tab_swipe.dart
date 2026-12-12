@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
 
 /// Gives the vertical content a horizontal sibling gesture. Descendant rails
 /// can win their own horizontal drag and the screen edges stay available to Back.

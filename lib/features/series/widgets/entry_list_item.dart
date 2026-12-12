@@ -1,23 +1,20 @@
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item_layouts.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item_list_layouts.dart';
-import 'package:mangabaka_app/features/series/widgets/series_quick_action_button.dart';
-import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item_layouts.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item_list_layouts.dart';
+import 'package:eirenyu/features/series/widgets/series_quick_action_button.dart';
+import 'package:eirenyu/features/series/widgets/series_cover_actions.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
-import 'package:mangabaka_app/desktop/widgets/series_hover_preview.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class EntryListItem extends StatefulWidget {
   final Series series;
@@ -146,90 +143,51 @@ class _EntryListItemState extends State<EntryListItem> {
     // On desktop the list styles are table rows, not the phone's cards: the
     // row lays out its own progress bar and quick-progress control in columns
     // instead of having them stacked over it.
-    if (!style.isGrid && DesktopLayout.isActive(context)) {
-      return SeriesHoverPreview(
-        series: _series,
-        child: Stack(
-          children: [
-            DesktopSeriesRow(
-              series: _series,
-              style: style,
-              displayTitle: displayTitle,
-              heroTagPrefix: widget.heroTagPrefix,
-              wrapCover: wrapCover,
-              rating: rating,
-              progress:
-                  isInLibrary &&
-                      (settings.showLibraryProgress ||
-                          settings.showRemainingProgress)
-                  ? _buildProgressBar(context, entry)
-                  : null,
-              trailing: settings.showQuickProgress
-                  ? SeriesQuickActionButton(
-                      series: _series,
-                      entry: entry,
-                      isTrackingSessionCurrent: isCurrent,
-                      onOptimisticProgressChanged: (val) {
-                        setState(() {
-                          _optimisticProgress = val;
-                        });
-                      },
-                    )
-                  : null,
-            ),
-            if (widget.ranking != null) _rankingBadge(context),
-          ],
-        ),
-      );
-    }
 
-    return SeriesHoverPreview(
-      series: _series,
-      child: Stack(
-        children: [
-          _buildContent(
-            context,
-            style,
-            l10n,
-            displayTitle,
-            entry,
-            rating,
-            wrapCover,
+    return Stack(
+      children: [
+        _buildContent(
+          context,
+          style,
+          l10n,
+          displayTitle,
+          entry,
+          rating,
+          wrapCover,
+        ),
+
+        if (!style.isGrid &&
+            isInLibrary &&
+            (settings.showLibraryProgress || settings.showRemainingProgress))
+          Positioned(
+            bottom: style == AppListStyle.comfortable ? 6 : 4,
+            left:
+                (style == AppListStyle.minimalList
+                    ? 48.0
+                    : (style == AppListStyle.compact ? 60.0 : 72.0)) +
+                12,
+            right: 12,
+            child: _buildProgressBar(context, entry),
           ),
 
-          if (!style.isGrid &&
-              isInLibrary &&
-              (settings.showLibraryProgress || settings.showRemainingProgress))
-            Positioned(
-              bottom: style == AppListStyle.comfortable ? 6 : 4,
-              left:
-                  (style == AppListStyle.minimalList
-                      ? 48.0
-                      : (style == AppListStyle.compact ? 60.0 : 72.0)) +
-                  12,
-              right: 12,
-              child: _buildProgressBar(context, entry),
+        if (!style.isGrid && settings.showQuickProgress)
+          Positioned(
+            bottom: style == AppListStyle.comfortable ? 12 : 8,
+            right: style == AppListStyle.comfortable ? 12 : 10,
+            child: SeriesQuickActionButton(
+              series: _series,
+              entry: entry,
+              isTrackingSessionCurrent: isCurrent,
+              onOptimisticProgressChanged: (val) {
+                setState(() {
+                  _optimisticProgress = val;
+                });
+              },
             ),
+          ),
 
-          if (!style.isGrid && settings.showQuickProgress)
-            Positioned(
-              bottom: style == AppListStyle.comfortable ? 12 : 8,
-              right: style == AppListStyle.comfortable ? 12 : 10,
-              child: SeriesQuickActionButton(
-                series: _series,
-                entry: entry,
-                isTrackingSessionCurrent: isCurrent,
-                onOptimisticProgressChanged: (val) {
-                  setState(() {
-                    _optimisticProgress = val;
-                  });
-                },
-              ),
-            ),
-
-          if (widget.ranking != null) _rankingBadge(context),
-        ],
-      ),
+        if (widget.ranking != null) _rankingBadge(context),
+      ],
     );
   }
 

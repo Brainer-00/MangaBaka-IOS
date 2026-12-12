@@ -1,28 +1,28 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mangabaka_mark.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
-import 'package:mangabaka_app/features/library/import/anilist_transfer_screen.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/mal_export.dart';
-import 'package:mangabaka_app/features/library/import/universal_import_screen.dart';
-import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/mangabaka_mark.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
+import 'package:eirenyu/features/library/import/bulk_import_screen.dart';
+import 'package:eirenyu/features/library/import/anilist_transfer_screen.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/mal_export.dart';
+import 'package:eirenyu/features/library/import/universal_import_screen.dart';
+import 'package:eirenyu/features/library/import/transfer_origin.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/shared/widgets/sibling_tab_swipe.dart';
 import 'package:share_plus/share_plus.dart';
 
 String _t(String key) => LocalizationService().translate(key);
@@ -137,6 +137,7 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
     final logo = switch (service) {
       'transfer_mal' => 'myanimelist.png',
       'transfer_anilist' => 'anilist.png',
+      'transfer_anime_planet' => 'anime_planet.png',
       'transfer_mihon' || 'transfer_mihon_tracker' => 'mihon.png',
       _ => null,
     };

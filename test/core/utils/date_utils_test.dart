@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/date_utils.dart';
+import 'package:eirenyu/core/utils/date_utils.dart';
 
 void main() {
   group('AppDateUtils', () {

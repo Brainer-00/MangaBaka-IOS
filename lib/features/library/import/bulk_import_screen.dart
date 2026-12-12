@@ -1,39 +1,37 @@
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
-import 'package:mangabaka_app/features/library/import/import_review_details.dart';
-import 'package:mangabaka_app/features/library/import/import_options.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/library/import/import_review_details.dart';
+import 'package:eirenyu/features/library/import/import_options.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/screens/library/desktop_import_view.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
-import 'package:mangabaka_app/features/library/import/import_correction_memory.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
-import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
-import 'package:mangabaka_app/features/library/import/universal_import_document.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/library/import/bulk_import_controller.dart';
+import 'package:eirenyu/features/library/import/import_correction_memory.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
+import 'package:eirenyu/features/library/import/transfer_origin.dart';
+import 'package:eirenyu/features/library/import/universal_import_document.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 
 /// Add many series to the library from a pasted list of titles.
 ///
@@ -108,7 +106,25 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   ({String name, int bytes})? _sourceFile;
   String? get _fileName => _sourceFile?.name;
 
-  static const List<String> _states = DesktopImportView.states;
+  static const List<String> _states = [
+    'plan_to_read',
+    'reading',
+    'completed',
+    'paused',
+    'dropped',
+    'rereading',
+    'considering',
+  ];
+
+  static String _formatKey(ImportFormat format) => switch (format) {
+    ImportFormat.auto => 'import_format_auto',
+    ImportFormat.plain => 'import_format_plain',
+    ImportFormat.csv => 'import_format_csv',
+    ImportFormat.json => 'import_format_json',
+    ImportFormat.myAnimeList => 'import_format_mal',
+    ImportFormat.mangaUpdates => 'import_format_mu',
+    ImportFormat.mangaBaka => 'import_format_mb',
+  };
 
   /// Extensions the file picker offers, one per [ImportFormat] that reads a
   /// file.
@@ -930,23 +946,6 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     );
   }
 
-  void _clearText() {
-    _sourceRevision++;
-    setState(() => _sourceFile = null);
-    _text.clear();
-  }
-
-  /// Back from the review step returns to the paste step; back from the paste
-  /// step leaves the screen.
-  void _back() {
-    _sourceRevision++;
-    if (_controller.hasRows) {
-      _controller.reset();
-    } else {
-      Navigator.of(context).maybePop();
-    }
-  }
-
   Future<void> _add() async {
     final origin = TransferOrigin(_auth, context);
     final controller = _controller;
@@ -1098,38 +1097,6 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
-
-    if (DesktopLayout.isActive(context) &&
-        widget.sourceLabel == null &&
-        !widget.hasPreparedSource) {
-      return Scaffold(
-        backgroundColor: context.colors.background,
-        body: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) => _lease == null
-              ? _message(l10n.translate('import_login_required'))
-              : DesktopImportView(
-                  controller: _controller,
-                  text: _text,
-                  format: _format,
-                  onFormatChanged: (f) => setState(() => _format = f),
-                  useStates: _useStates,
-                  onUseStatesChanged: (v) => setState(() => _useStates = v),
-                  fileName: _fileName,
-                  onBack: _back,
-                  onPaste: _paste,
-                  onOpenFile: _openFile,
-                  onAniList: _fromAniList,
-                  onClear: _clearText,
-                  onMatch: _match,
-                  onAdd: _add,
-                  importOptions: _reviewOptions(l10n),
-                  fieldOptions: _fieldOptions,
-                  destinations: _destinationNames,
-                ),
-        ),
-      );
-    }
 
     return Scaffold(
       backgroundColor: context.colors.background,
@@ -1498,7 +1465,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
             for (final f in ImportFormat.values)
               DropdownMenuItem(
                 value: f,
-                child: Text(l10n.translate(DesktopImportView.formatKey(f))),
+                child: Text(l10n.translate(_formatKey(f))),
               ),
           ],
           onChanged: (v) {

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
-import 'package:mangabaka_app/features/series/widgets/title_card_metadata.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/widgets/search/editor_search_clear.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/widgets/search/editor_search_clear.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import '../../core/widgets/design/mb_pill.dart';
 import '../../core/widgets/design/mb_screen_header.dart';
@@ -49,7 +49,7 @@ import '../series/widgets/entry_list_item_layouts.dart';
 import 'stack_controller.dart';
 import 'stack_models.dart';
 import 'stack_service.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 part 'stack_overview.dart';
 part 'stack_card_presentation.dart';

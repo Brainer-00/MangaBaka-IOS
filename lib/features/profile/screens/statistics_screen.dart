@@ -1,15 +1,15 @@
-import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/statistics_data_mixin.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/standout_pick_card.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/statistic_card.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/statistics_data_mixin.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/standout_pick_card.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/statistic_card.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({super.key});

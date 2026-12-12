@@ -1,8 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/desktop/screens/browse/desktop_browse_screen.dart';
-import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/navigation/screens/main_screen.dart';
 
 /// Hands a search to the Browse tab and takes the user there.
 ///
@@ -33,9 +32,7 @@ class BrowseNavigation {
 
   static void _go(BuildContext context, SearchFilters filters) {
     MainScreen.setTabIndex(browseTabIndex);
-    BrowseScreenState? browse() =>
-        BrowseScreen.browseScreenKey.currentState ??
-        DesktopBrowseScreen.stateKey.currentState?.browse;
+    BrowseScreenState? browse() => BrowseScreen.browseScreenKey.currentState;
     final active = browse();
     if (active != null) {
       active.applyExternalFilters(filters);

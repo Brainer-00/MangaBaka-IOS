@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -11,18 +11,20 @@ void main() {
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (MethodCall methodCall) async {
-        return '.';
-      },
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async {
+            return '.';
+          },
+        );
     SharedPreferences.setMockInitialValues({});
     SettingsManager.resetForTesting();
     await SettingsManager().init();
   });
 
   group('WidgetUtils', () {
-    testWidgets('responsiveConstraint constrains child width', (WidgetTester tester) async {
+    testWidgets('responsiveConstraint constrains child width', (
+      WidgetTester tester,
+    ) async {
       const double maxWidth = 400;
       await tester.pumpWidget(
         MaterialApp(
@@ -37,14 +39,21 @@ void main() {
 
       // Check constraints on the parent ConstrainedBox
       final constrainedBox = tester.widget<ConstrainedBox>(
-        find.ancestor(of: find.byType(Container), matching: find.byType(ConstrainedBox)).first
+        find
+            .ancestor(
+              of: find.byType(Container),
+              matching: find.byType(ConstrainedBox),
+            )
+            .first,
       );
       expect(constrainedBox.constraints.maxWidth, maxWidth);
     });
 
-    testWidgets('AppTooltip shows tooltip when showTooltips is true', (WidgetTester tester) async {
+    testWidgets('AppTooltip shows tooltip when showTooltips is true', (
+      WidgetTester tester,
+    ) async {
       await SettingsManager().setShowTooltips(true);
-      
+
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -57,12 +66,17 @@ void main() {
       );
 
       expect(find.byType(Tooltip), findsOneWidget);
-      expect((tester.widget<Tooltip>(find.byType(Tooltip))).message, 'Test Tooltip');
+      expect(
+        (tester.widget<Tooltip>(find.byType(Tooltip))).message,
+        'Test Tooltip',
+      );
     });
 
-    testWidgets('AppTooltip hides tooltip when showTooltips is false', (WidgetTester tester) async {
+    testWidgets('AppTooltip hides tooltip when showTooltips is false', (
+      WidgetTester tester,
+    ) async {
       await SettingsManager().setShowTooltips(false);
-      
+
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -78,20 +92,20 @@ void main() {
       expect(find.text('Target'), findsOneWidget);
     });
 
-    testWidgets('chipWrap returns shrinked box if items are empty', (WidgetTester tester) async {
+    testWidgets('chipWrap returns shrinked box if items are empty', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WidgetUtils.chipWrap('Label', []),
-          ),
-        ),
+        MaterialApp(home: Scaffold(body: WidgetUtils.chipWrap('Label', []))),
       );
 
       expect(find.byType(SizedBox), findsOneWidget);
       expect(find.text('Label'), findsNothing);
     });
 
-    testWidgets('chipWrap displays label and chips', (WidgetTester tester) async {
+    testWidgets('chipWrap displays label and chips', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

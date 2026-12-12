@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/import/library_transfer_screen.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/features/library/import/library_transfer_screen.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
 
 class LibraryAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool isLandscape;

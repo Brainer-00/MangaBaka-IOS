@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/models/mix_result.dart';
+import 'package:eirenyu/features/browse/models/mix_result.dart';
 
 void main() {
   group('MixDnaTag', () {

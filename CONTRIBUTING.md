@@ -1,12 +1,12 @@
-# Contributing to MangaBaka iOS
+# Contributing to EirenYu
 
-Thanks for your interest in contributing to **MangaBaka iOS**!
+Thanks for your interest in contributing to **EirenYu**!
 
-MangaBaka iOS is an independently maintained open-source iOS client for the MangaBaka tracking platform. It was developed from the open-source [MangaBaka App](https://github.com/Oazzies/MangaBaka-App) and continues to credit upstream work.
+EirenYu is an independent open-source manga tracking app for iPhone and iPad built for the MangaBaka database and tracking platform. [Upstream and third-party credits](ATTRIBUTION.md)
 
-This repository is maintained by [Brainer-00](https://github.com/Brainer-00) and contributors. It focuses on a native-feeling iPhone/iPad experience, iOS compatibility, sideloading, release tooling, privacy-conscious account integration, documentation, and compatibility with upstream where practical.
+This repository is maintained by [Brainer-00](https://github.com/Brainer-00) and contributors. It focuses on a native-feeling iPhone/iPad experience, iOS compatibility, sideloading, release tooling, privacy-conscious account integration, documentation.
 
-MangaBaka iOS is not an official MangaBaka release and is not affiliated with or endorsed by MangaBaka or the original maintainers.
+EirenYu is not an official MangaBaka release and has no official affiliation or endorsement.
 
 ## Project documents
 
@@ -21,7 +21,7 @@ Contributors should review the policies relevant to their change:
 
 If you find a bug or have an idea for the iOS project, please open an issue at:
 
-https://github.com/Brainer-00/MangaBaka-IOS/issues
+https://github.com/Brainer-00/EirenYu/issues
 
 Before opening a new issue, please check whether a similar issue already exists.
 
@@ -29,7 +29,7 @@ When reporting a bug, include as much useful information as possible, such as:
 
 - iOS version
 - iPhone/iPad model
-- MangaBaka iOS version
+- EirenYu version
 - installation method
 - steps to reproduce the problem
 - screenshots or logs when relevant
@@ -50,7 +50,7 @@ Please keep pull requests focused on one change or closely related group of chan
 
 ## Project scope
 
-The primary focus of this repository is the independently maintained MangaBaka iOS client.
+The public app targets iPhone and iPad.
 
 Useful contributions include:
 
@@ -62,9 +62,9 @@ Useful contributions include:
 - iOS UI or platform compatibility fixes
 - documentation
 - testing
-- keeping the project compatible with upstream MangaBaka changes
+- maintaining compatibility with the MangaBaka API
 
-Changes to shared Flutter code are also welcome when they are required for the iOS application or improve compatibility without unnecessarily diverging from upstream.
+Changes to shared Flutter code are also welcome when they are required for the iOS application or preserve compatibility with the services it uses.
 
 ## Prerequisites
 
@@ -82,8 +82,8 @@ You can use any editor that supports Flutter development.
 Clone the repository:
 
 ```sh
-git clone https://github.com/Brainer-00/MangaBaka-IOS.git
-cd MangaBaka-IOS
+git clone https://github.com/Brainer-00/EirenYu.git
+cd EirenYu
 ```
 
 Install Flutter dependencies:
@@ -110,7 +110,7 @@ Copy-Item .env.example .env
 
 An empty client ID is sufficient for builds that do not require MangaBaka account login.
 
-OAuth login requires a valid MangaBaka OAuth client configuration. MangaBaka iOS uses a native/public OAuth client model, and a client secret must not be embedded in the app, repository, IPA, or environment file. Client IDs are configuration values and are not passwords.
+OAuth login requires a valid MangaBaka OAuth client configuration. EirenYu uses a native/public OAuth client model, and a client secret must not be embedded in the app, repository, IPA, or environment file. Client IDs are configuration values and are not passwords.
 
 Never commit:
 
@@ -180,25 +180,9 @@ When opening a pull request:
 - mention how you tested the change
 - avoid including unrelated formatting or generated-file changes
 
-Pull requests may be adjusted before merging to keep the iOS project maintainable and compatible with upstream MangaBaka development.
-
-## Upstream MangaBaka
-
-This project is based on the original:
-
-[Oazzies/MangaBaka-App](https://github.com/Oazzies/MangaBaka-App)
-
-Where practical, changes from upstream MangaBaka will continue to be incorporated into MangaBaka iOS.
-
-If an issue originates in the original MangaBaka application rather than this iOS distribution, it may be more appropriate to report it upstream.
-
 ## Translations
 
-MangaBaka translations are stored in:
-
-```text
-assets/lang/languages.json
-```
+EirenYu’s localized app strings live in `assets/lang/`.
 
 Translation changes should preserve the existing structure and keys.
 
@@ -209,14 +193,6 @@ keys and file structure and avoid unrelated machine-generated rewrites.
 
 ## License
 
-MangaBaka iOS is distributed under the Apache License 2.0 in accordance with the license of the upstream MangaBaka App.
+EirenYu is distributed under the Apache License 2.0 in accordance with the license of the upstream MangaBaka App.
 
 By contributing code to this repository, you agree that your contribution may be distributed under the repository's license.
-
-## Attribution
-
-MangaBaka iOS is an independently maintained open-source project.
-
-The original MangaBaka application and its upstream source code are maintained by Oazzies and the MangaBaka contributors.
-
-This project is not an official MangaBaka release and is not affiliated with or endorsed by MangaBaka or the original project maintainers.

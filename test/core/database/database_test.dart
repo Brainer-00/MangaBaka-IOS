@@ -1,8 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 import 'package:get_it/get_it.dart';
 import 'package:sqlite3/sqlite3.dart';
 

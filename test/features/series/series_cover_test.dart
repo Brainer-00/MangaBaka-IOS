@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series_cover.dart';
+import 'package:eirenyu/features/series/models/series_cover.dart';
 
 void main() {
   group('SeriesCover', () {

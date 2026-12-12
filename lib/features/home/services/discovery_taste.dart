@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// A set of preferences learned from the current Library snapshot. Multiple
 /// groups let an occasional interest contribute without diluting stronger ones.

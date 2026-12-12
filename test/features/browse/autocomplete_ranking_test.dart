@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/autocomplete_ranking.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/browse/widgets/search/autocomplete_ranking.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 AutocompleteSeriesResult _result(String title, {List<String>? allTitles}) =>
     AutocompleteSeriesResult(
@@ -23,28 +23,22 @@ void main() {
     });
 
     test('prefers prefix matches over mere containment', () {
-      final results = [
-        _result('The Great Titan'),
-        _result('Titan Rising'),
-      ];
+      final results = [_result('The Great Titan'), _result('Titan Rising')];
       AutocompleteRanking.sort(results, 'titan');
       expect(results.first.title, 'Titan Rising');
     });
 
     test('falls back to the shorter title', () {
-      final results = [
-        _result('Berserk of Gluttony'),
-        _result('Berserk'),
-      ];
+      final results = [_result('Berserk of Gluttony'), _result('Berserk')];
       AutocompleteRanking.sort(results, 'berserk');
       expect(results.first.title, 'Berserk');
     });
 
     test('preferPrefixMatches:false stops promoting prefix matches', () {
       List<AutocompleteSeriesResult> results() => [
-            _result('The Titan'),
-            _result('Titan Rising Extended'),
-          ];
+        _result('The Titan'),
+        _result('Titan Rising Extended'),
+      ];
 
       final promoted = results();
       AutocompleteRanking.sort(promoted, 'titan');
@@ -94,8 +88,11 @@ void main() {
   group('AutocompleteRanking.matchForGhost', () {
     test('finds the result that produced the suffix', () {
       final results = [_result('Berserk'), _result('Attack on Titan')];
-      final match =
-          AutocompleteRanking.matchForGhost(results, 'Attack', ' on Titan');
+      final match = AutocompleteRanking.matchForGhost(
+        results,
+        'Attack',
+        ' on Titan',
+      );
       expect(match, isNotNull);
       expect(match!.result.title, 'Attack on Titan');
       expect(match.title, 'Attack on Titan');

@@ -1,13 +1,12 @@
 import 'package:drift/native.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart' as ft;
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 import 'package:get_it/get_it.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
+import 'package:eirenyu/features/library/models/library_entry.dart' as api;
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
 
 void main() {
   late AppDatabase db;

@@ -1,10 +1,10 @@
-import 'package:mangabaka_app/features/series/models/series_title.dart';
+import 'package:eirenyu/features/series/models/series_title.dart';
 // ignore_for_file: curly_braces_in_flow_control_structures
 
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
-import 'package:mangabaka_app/features/library/services/state_normalizer.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/constants/library_screen_constants.dart';
+import 'package:eirenyu/features/library/services/state_normalizer.dart';
 
 class LibraryFilterHelper {
   final List<LibraryEntry> allEntries;

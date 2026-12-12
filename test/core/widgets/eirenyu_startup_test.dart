@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/core/widgets/eirenyu_startup.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/core/widgets/eirenyu_startup.dart';
 
 void main() {
   testWidgets('one wave reveals the symbol and the untinted dot', (

@@ -3,28 +3,25 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/generated/app_version.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/generated/app_version.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('display name changes while the User-Agent and release URLs stay', () {
+  test('display name, User-Agent and release URLs use EirenYu', () {
     expect(AppConstants.appName, 'EirenYu');
     expect(
       AppConstants.userAgent,
-      'MangaBaka iOS/${GeneratedAppVersion.version} '
-      '(https://github.com/Brainer-00/MangaBaka-IOS)',
+      'EirenYu/${GeneratedAppVersion.version} '
+      '(https://github.com/Brainer-00/EirenYu)',
     );
     expect(AppConstants.githubOwner, 'Brainer-00');
-    expect(AppConstants.githubRepo, 'MangaBaka-IOS');
-    expect(
-      AppConstants.githubRepoUrl,
-      'https://github.com/Brainer-00/MangaBaka-IOS',
-    );
+    expect(AppConstants.githubRepo, 'EirenYu');
+    expect(AppConstants.githubRepoUrl, 'https://github.com/Brainer-00/EirenYu');
     expect(
       AppConstants.githubReleasesApi,
-      'https://api.github.com/repos/Brainer-00/MangaBaka-IOS/releases',
+      'https://api.github.com/repos/Brainer-00/EirenYu/releases',
     );
   });
 
@@ -35,8 +32,8 @@ void main() {
     });
   }
 
-  test('iOS app name changes while the install and OAuth IDs stay', () {
-    const bundleId = 'io.github.brainer00.mangabaka-ios';
+  test('iOS app name, bundle ID and OAuth callback use EirenYu', () {
+    const bundleId = 'io.github.brainer00.eirenyu';
     expect(AppConstants.oauthRedirectUri, '$bundleId://oauthredirect');
 
     final plist = File('ios/Runner/Info.plist').readAsStringSync();

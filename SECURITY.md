@@ -2,18 +2,19 @@
 
 ## Supported versions
 
-Security fixes are provided for the currently maintained v1.0 patch line. Support moves forward with maintained patch releases and is not a promise of indefinite support for every future 1.x version.
+The EirenYu 2.0.x release line receives security fixes after its first public release. MangaBaka iOS v1 remains available as a historical release.
 
 | Version | Supported |
 | --- | --- |
-| 1.0.x | Yes |
-| Pre-1.0 builds | No |
+| EirenYu 2.0.x | Supported once publicly released |
+| MangaBaka iOS 1.0.x | Historical, unsupported |
+| Earlier builds | Unsupported |
 
 ## Reporting a security vulnerability
 
 Please do not report security vulnerabilities through public GitHub Issues.
 
-If you discover a security issue affecting MangaBaka iOS, especially one involving authentication, OAuth, access tokens, refresh tokens, deep links, local credential storage, release artifacts, or code signing, use GitHub's Private Vulnerability Reporting feature.
+If you discover a security issue affecting EirenYu, especially one involving authentication, OAuth, access tokens, refresh tokens, deep links, local credential storage, release artifacts, or code signing, use GitHub's Private Vulnerability Reporting feature.
 
 Open the repository's **Security** tab and select **Report a vulnerability** to submit the report privately.
 
@@ -27,7 +28,7 @@ Authentication design and privacy behavior are documented in [docs/OAUTH.md](doc
 
 Security reports relevant to this repository include issues involving:
 
-- MangaBaka iOS application code;
+- EirenYu application code;
 - OAuth and authentication flows;
 - token or credential storage;
 - custom URL schemes and deep links;

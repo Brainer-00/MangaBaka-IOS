@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/content_preferences_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/list_style_dialogs.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/logout_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/selection_bottom_sheet.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_scope_tab_selector.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_item.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_thumbnails.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_stepper_row.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_scope.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/content_preferences_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/list_style_dialogs.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/logout_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/selection_bottom_sheet.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_scope_tab_selector.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_item.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_thumbnails.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_stepper_row.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

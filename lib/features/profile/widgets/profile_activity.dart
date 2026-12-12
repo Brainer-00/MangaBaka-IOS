@@ -1,10 +1,10 @@
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/features/profile/services/owner_profile_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/features/profile/services/owner_profile_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 

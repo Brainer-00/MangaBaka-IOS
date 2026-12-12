@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
 
 void main() {
   group('SeriesWork', () {
@@ -25,25 +25,40 @@ void main() {
     test('fromJson prefers x250 image, falls back to x150 then raw', () {
       final x250 = SeriesWork.fromJson({
         'id': '1',
-        'images': [{
-          'image': {
-            'x150': {'x1': '150.png'},
-            'x250': {'x1': '250.png'},
-            'raw': {'url': 'raw.png'},
+        'images': [
+          {
+            'image': {
+              'x150': {'x1': '150.png'},
+              'x250': {'x1': '250.png'},
+              'raw': {'url': 'raw.png'},
+            },
           },
-        }],
+        ],
       });
       expect(x250.imageUrl, '250.png');
 
       final x150 = SeriesWork.fromJson({
         'id': '1',
-        'images': [{'image': {'x150': {'x1': '150.png'}, 'raw': {'url': 'raw.png'}}}],
+        'images': [
+          {
+            'image': {
+              'x150': {'x1': '150.png'},
+              'raw': {'url': 'raw.png'},
+            },
+          },
+        ],
       });
       expect(x150.imageUrl, '150.png');
 
       final raw = SeriesWork.fromJson({
         'id': '1',
-        'images': [{'image': {'raw': {'url': 'raw.png'}}}],
+        'images': [
+          {
+            'image': {
+              'raw': {'url': 'raw.png'},
+            },
+          },
+        ],
       });
       expect(raw.imageUrl, 'raw.png');
     });
@@ -51,7 +66,9 @@ void main() {
     test('fromJson formats first price entry uppercased', () {
       final w = SeriesWork.fromJson({
         'id': '1',
-        'price': [{'value': '9.99', 'iso_code': 'usd'}],
+        'price': [
+          {'value': '9.99', 'iso_code': 'usd'},
+        ],
       });
       expect(w.priceString, '9.99 USD');
     });

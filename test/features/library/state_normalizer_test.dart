@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/library/services/state_normalizer.dart';
+import 'package:eirenyu/features/library/services/state_normalizer.dart';
 
 void main() {
   group('StateNormalizer', () {

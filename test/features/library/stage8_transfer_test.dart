@@ -4,12 +4,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
-import 'package:mangabaka_app/features/library/import/mal_export.dart';
-import 'package:mangabaka_app/features/library/import/universal_import_document.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/bulk_import_controller.dart';
+import 'package:eirenyu/features/library/import/mal_export.dart';
+import 'package:eirenyu/features/library/import/universal_import_document.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 void main() {
   Series series(int id, String rating) => Series.fromJson({

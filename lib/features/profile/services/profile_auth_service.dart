@@ -8,15 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_network_client.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_storage.dart';
-import 'package:mangabaka_app/features/profile/services/auth/windows_auth_handler.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_network_client.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_storage.dart';
 
 class ProfileAuthService extends ChangeNotifier {
   ProfileAuthService({
@@ -131,24 +130,14 @@ class ProfileAuthService extends ChangeNotifier {
     _verifiedAccountId = id;
   }
 
-  /// True while a desktop sign-in is waiting on the user in their browser.
-  ///
-  /// Drives the "check your browser" prompt. Only the Windows flow can be
-  /// stranded this way; on mobile the system's auth sheet reports its own
-  /// dismissal.
-  final ValueNotifier<bool> awaitingBrowser = ValueNotifier(false);
-
-  void cancelLogin() => WindowsAuthHandler.cancelPending();
-
-  Future<void> reopenBrowser() => WindowsAuthHandler.reopenBrowser();
-
   bool get isLoggedIn => _hasSessionCache;
+  bool get isAuthorizing => _loginInFlight || _permissionUpgrade != null;
 
   MbProfile? get cachedProfile => _cachedProfile;
 
-  String get _clientId => dotenv.env['MANGABAKA_APP_CLIENT_ID'] ?? '';
+  String get _clientId => dotenv.env['EIRENYU_APP_CLIENT_ID'] ?? '';
 
-  String get _redirectUri => dotenv.env['MANGABAKA_APP_REDIRECT_URI'] ?? '';
+  String get _redirectUri => dotenv.env['EIRENYU_APP_REDIRECT_URI'] ?? '';
 
   AuthorizationServiceConfiguration get _serviceConfig =>
       const AuthorizationServiceConfiguration(
@@ -317,36 +306,14 @@ class ProfileAuthService extends ChangeNotifier {
       throw AuthException(message: 'Login failed', code: 'LOGIN_FAILED');
     } finally {
       _loginInFlight = false;
-      awaitingBrowser.value = false;
     }
   }
 
   Future<TokenResponse?> _authorize([
     List<String> scopes = AppConstants.oauthScopes,
   ]) async {
-    if (_clientId.isEmpty || _redirectUri.isEmpty) {
-      throw AuthException(
-        message: 'Missing OAuth client configuration',
-        code: 'MISSING_CONFIG',
-      );
-    }
-    if (_redirectUri != AppConstants.oauthRedirectUri) {
-      throw AuthException(
-        message: 'Invalid OAuth redirect URI',
-        code: 'INVALID_OAUTH_REDIRECT_URI',
-      );
-    }
+    _validateOAuthConfiguration();
     if (_loginTokens != null) return _loginTokens();
-    if (Platform.isWindows) {
-      return WindowsAuthHandler.authorizeAndExchangeCode(
-        clientId: _clientId,
-        redirectUri: _redirectUri,
-        authorizationEndpoint: _authorizationEndpoint,
-        tokenEndpoint: _tokenEndpoint,
-        scopes: scopes,
-        onBrowserOpened: () => awaitingBrowser.value = true,
-      );
-    }
     return _appAuth.authorizeAndExchangeCode(
       AuthorizationTokenRequest(
         _clientId,
@@ -356,6 +323,27 @@ class ProfileAuthService extends ChangeNotifier {
         promptValues: const ['consent'],
       ),
     );
+  }
+
+  void _validateOAuthConfiguration() {
+    if (_clientId.isEmpty || _redirectUri.isEmpty) {
+      throw AuthException(
+        message: 'Missing OAuth client configuration',
+        code: 'MISSING_CONFIG',
+      );
+    }
+    if (_clientId != AppConstants.oauthClientId) {
+      throw AuthException(
+        message: 'Invalid EirenYu OAuth application configuration',
+        code: 'INVALID_OAUTH_CLIENT_ID',
+      );
+    }
+    if (_redirectUri != AppConstants.oauthRedirectUri) {
+      throw AuthException(
+        message: 'Invalid OAuth redirect URI',
+        code: 'INVALID_OAUTH_REDIRECT_URI',
+      );
+    }
   }
 
   Future<void> upgradeStackPermissions() => _upgradePermissions(
@@ -393,7 +381,6 @@ class ProfileAuthService extends ChangeNotifier {
       throw AuthCancelledException();
     } finally {
       _permissionUpgrade = null;
-      awaitingBrowser.value = false;
     }
   }
 
@@ -641,14 +628,8 @@ class ProfileAuthService extends ChangeNotifier {
     try {
       if (_refreshTokens != null) {
         response = await _refreshTokens(refreshToken);
-      } else if (Platform.isWindows) {
-        response = await WindowsAuthHandler.refresh(
-          clientId: _clientId,
-          redirectUri: _redirectUri,
-          tokenEndpoint: _tokenEndpoint,
-          refreshToken: refreshToken,
-        );
       } else {
+        _validateOAuthConfiguration();
         response = await _appAuth.token(
           TokenRequest(
             _clientId,

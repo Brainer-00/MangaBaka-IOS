@@ -6,15 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/features/library/import/anilist_connection.dart';
-import 'package:mangabaka_app/features/library/import/anilist_transfer_screen.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/features/library/import/anilist_connection.dart';
+import 'package:eirenyu/features/library/import/anilist_transfer_screen.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/library_identity.dart';
@@ -129,7 +129,7 @@ void main() {
               importer: source,
               authorize: state == 'authorization-error'
                   ? (nonce) async =>
-                        'io.github.brainer00.mangabaka-ios://anilistredirect'
+                        'io.github.brainer00.eirenyu://anilistredirect'
                         '#error=unsupported_grant_type&state=$nonce'
                   : null,
               read: (_) async => seed,

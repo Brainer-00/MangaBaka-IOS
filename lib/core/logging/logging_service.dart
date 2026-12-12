@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 class LoggingService {
-  static final Logger _logger = Logger('MangaBakaApp');
+  static final Logger _logger = Logger('EirenYuApp');
   static final List<String> _logBuffer = [];
   static const int _maxLogs = 1000;
   static const int _maxLogFileBytes = 10 * 1024 * 1024;

@@ -61,7 +61,7 @@ representative at an online or offline event.
 Ordinary, non-sensitive conduct concerns may be reported through the project's
 GitHub Issues page if the reporter is comfortable discussing the matter there:
 
-https://github.com/Brainer-00/MangaBaka-IOS/issues
+https://github.com/Brainer-00/EirenYu/issues
 
 Do **not** post private or sensitive personal information in a public issue.
 When a concern cannot be reported safely in public, do not disclose it through

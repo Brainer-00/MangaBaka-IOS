@@ -39,6 +39,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -51,8 +52,8 @@ jobs:
 
       - name: Create test environment file
         run: |
-          printf 'MANGABAKA_APP_CLIENT_ID=\n' > .env
-          printf 'MANGABAKA_APP_REDIRECT_URI=io.github.brainer00.mangabaka-ios://oauthredirect\n' >> .env
+          printf 'EIRENYU_APP_CLIENT_ID=\n' > .env
+          printf 'EIRENYU_APP_REDIRECT_URI=io.github.brainer00.eirenyu://oauthredirect\n' >> .env
 
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile

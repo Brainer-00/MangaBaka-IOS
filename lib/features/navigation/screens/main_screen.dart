@@ -1,27 +1,23 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/app_keyboard.dart';
-import 'package:mangabaka_app/core/constants/mock_series_data.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_banner.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/shell/desktop_shell.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/features/home/screens/home_screen.dart';
-import 'package:mangabaka_app/features/library/screens/library_screen.dart';
-import 'package:mangabaka_app/features/library/widgets/sync_progress_overlay.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
-import 'package:mangabaka_app/features/navigation/screens/forum_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
-import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/core/widgets/app_keyboard.dart';
+import 'package:eirenyu/core/constants/mock_series_data.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/backend_health_banner.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/home/screens/home_screen.dart';
+import 'package:eirenyu/features/library/screens/library_screen.dart';
+import 'package:eirenyu/features/library/widgets/sync_progress_overlay.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/navigation/widgets/main_nav_rail.dart';
+import 'package:eirenyu/features/navigation/widgets/main_top_nav_bar.dart';
+import 'package:eirenyu/features/navigation/screens/forum_screen.dart';
+import 'package:eirenyu/features/profile/screens/profile_screen.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 /// The app shell: the five top-level tabs and whichever navigation chrome the
 /// window shape and the user's preference call for.
@@ -36,12 +32,11 @@ class MainScreen extends StatefulWidget {
 
   /// Switches tabs from anywhere — used when a chip on one screen starts a
   /// search that belongs on another.
+  static void popContentRoute() {
+    mainScreenKey.currentState?._contentNavigatorKey.currentState?.maybePop();
+  }
+
   static void setTabIndex(int index) {
-    final desktop = DesktopShell.current;
-    if (desktop != null) {
-      desktop.select(index);
-      return;
-    }
     mainScreenKey.currentState?._onItemTapped(index);
   }
 
@@ -85,6 +80,8 @@ class MainScreenState extends State<MainScreen> {
   final _contentRoutes = _ContentRouteObserver();
   final GlobalKey<NavigatorState> _contentNavigatorKey =
       GlobalKey<NavigatorState>();
+  bool get hasOpenContentRoute =>
+      _contentNavigatorKey.currentState?.canPop() ?? false;
   bool _returningToLibrary = false;
 
   /// Drives the nested navigator's [IndexedStack] without rebuilding the route
@@ -130,11 +127,7 @@ class MainScreenState extends State<MainScreen> {
 
   /// BrowseScreen needs ExcludeSemantics on Windows to suppress a platform
   /// accessibility warning triggered by the web-view component.
-  Widget _browsePage() {
-    final browse = BrowseScreen(key: BrowseScreen.browseScreenKey);
-    if (!Platform.isWindows) return browse;
-    return ExcludeSemantics(child: browse);
-  }
+  Widget _browsePage() => BrowseScreen(key: BrowseScreen.browseScreenKey);
 
   /// Rebuilds the chrome so the top nav bar can pick up a search field from a
   /// screen that has only just mounted.
@@ -222,15 +215,6 @@ class MainScreenState extends State<MainScreen> {
 
         // A wide desktop window gets the desktop presentation layer; the
         // phone and tablet layouts below are for everything else.
-        if (DesktopLayout.isActive(context)) {
-          return DesktopShell(
-            initialIndex: _selectedIndex,
-            onIndexChanged: (index) {
-              _selectedIndex = index;
-              _selectedIndexNotifier.value = index;
-            },
-          );
-        }
 
         final isTablet = MediaQuery.sizeOf(context).width >= _tabletWidth;
 

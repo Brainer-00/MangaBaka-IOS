@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 typedef TransferIdentity = ({LibraryCacheLease? lease, int session, int grant});
 

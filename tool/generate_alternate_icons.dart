@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:image/image.dart' as image;
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
 
 void main(List<String> args) {
   if (args.isNotEmpty && (args.length != 1 || args.single != '--verify')) {

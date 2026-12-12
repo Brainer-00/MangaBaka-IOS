@@ -1,6 +1,6 @@
-import 'package:mangabaka_app/features/series/models/series_title.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/series_title.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 /// Instant, local-DB backed autocomplete for the Library screen.
 /// No network calls, no debounce — results are immediate.

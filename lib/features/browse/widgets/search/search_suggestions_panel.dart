@@ -1,12 +1,12 @@
-import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/features/series/widgets/catalogue_series_view.dart';
+import 'package:eirenyu/features/browse/utils/browse_helpers.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
 
 class SearchSuggestionsPanel extends StatefulWidget {
   final List<AutocompleteSeriesResult> results;

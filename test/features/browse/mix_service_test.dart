@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/browse/services/mix_service.dart';
-import 'package:mangabaka_app/features/browse/models/mix_result.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/browse/services/mix_service.dart';
+import 'package:eirenyu/features/browse/models/mix_result.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
 
 class _MockHttpClient extends Fake implements http.Client {
   http.Response? response;

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_badge.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_button.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_progress_bar.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/widgets/design/mb_badge.dart';
+import 'package:eirenyu/core/widgets/design/mb_button.dart';
+import 'package:eirenyu/core/widgets/design/mb_pill.dart';
+import 'package:eirenyu/core/widgets/design/mb_progress_bar.dart';
 
 class _Counter extends StatefulWidget {
   const _Counter();

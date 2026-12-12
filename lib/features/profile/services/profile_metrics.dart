@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
 
 typedef Journey = ({LibraryEntry entry, int days});
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
 
 void main() {
   group('LibrarySyncStatus', () {
@@ -33,7 +33,11 @@ void main() {
     });
 
     test('toString includes core fields', () {
-      const s = LibrarySyncStatus(isSyncing: true, currentEntries: 4, error: 'x');
+      const s = LibrarySyncStatus(
+        isSyncing: true,
+        currentEntries: 4,
+        error: 'x',
+      );
       expect(s.toString(), contains('isSyncing: true'));
       expect(s.toString(), contains('current: 4'));
       expect(s.toString(), contains('error: x'));

@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an improvement or new feature for MangaBaka iOS
+about: Suggest an improvement or new feature for EirenYu
 title: "[Feature] "
 labels: enhancement
 assignees: ''
@@ -12,7 +12,7 @@ Describe the feature or improvement you would like to see.
 
 ## Problem or use case
 
-What problem would this solve, or what would this make easier for MangaBaka iOS users?
+What problem would this solve, or what would this make easier for EirenYu users?
 
 ## Proposed solution
 

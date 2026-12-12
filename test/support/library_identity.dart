@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 /// For presentation tests that supply tracking streams without a database.
 late LibraryCacheLease testLibraryLease;
@@ -18,6 +18,9 @@ Future<void> prepareWidgetLibraryIdentity() async {
 }
 
 mixin WidgetLibraryIdentity implements ProfileAuthService {
+  @override
+  bool get isAuthorizing => false;
+
   @override
   bool get canReadProfile => false;
 

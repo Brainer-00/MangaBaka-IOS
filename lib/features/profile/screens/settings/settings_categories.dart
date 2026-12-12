@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/navigation/screens/onboarding_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/logs_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/privacy_legal_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_navigation.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/content_preferences_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/general_settings_dialogs.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/logout_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_settings.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/appearance_settings.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/features/navigation/screens/onboarding_screen.dart';
+import 'package:eirenyu/features/profile/screens/logs_screen.dart';
+import 'package:eirenyu/features/profile/screens/privacy_legal_screen.dart';
+import 'package:eirenyu/features/updates/widgets/app_update_content.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_navigation.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/content_preferences_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/general_settings_dialogs.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/logout_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_settings.dart';
+import 'package:eirenyu/features/profile/widgets/settings/appearance_settings.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_components.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
 
 /// The contents of each settings category.
 ///
@@ -108,7 +108,7 @@ class SettingsCategories {
               ),
               // The desktop shell has its own sidebar; where the phone and
               // tablet bar sits does not apply to it.
-              if (!DesktopLayout.isActive(ctx)) ...[
+              ...[
                 const SettingsDivider(),
                 SettingsItem(
                   icon: Icons.stay_primary_landscape_outlined,
@@ -298,9 +298,6 @@ class SettingsCategories {
     }
 
     if (!context.mounted) return;
-    // Shown inline (desktop), there is no category or root to close: the
-    // page drops the account category itself once signed out.
-    if (InlineSettingsHost.maybeOf(context) != null) return;
     Navigator.pop(context); // Close the account category.
     Navigator.pop(context); // Close the settings root.
   }
@@ -348,6 +345,14 @@ class SettingsCategories {
       context,
       title: l10n.translate('privacy_and_legal'),
       buildChildren: (_) => [PrivacyLegalContent(l10n: l10n)],
+    );
+  }
+
+  static void appUpdate(BuildContext context, LocalizationService l10n) {
+    showOrNavigate(
+      context,
+      title: l10n.translate('app_update'),
+      buildChildren: (_) => [const AppUpdateContent()],
     );
   }
 }

@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/stacks/stack_ui.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/list_style_dialogs.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_scope.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_toggles.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_scope_tab_selector.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_live_preview.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_item.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_group.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_section_header.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_stepper_row.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_switch_item.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/stacks/stack_ui.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/list_style_dialogs.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_scope.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_toggles.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_scope_tab_selector.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_live_preview.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_item.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_group.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_section_header.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_stepper_row.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_switch_item.dart';
 
-export 'package:mangabaka_app/features/profile/widgets/settings/list_style_live_preview.dart';
+export 'package:eirenyu/features/profile/widgets/settings/list_style_live_preview.dart';
 
 /// The "List customization" settings category.
 ///

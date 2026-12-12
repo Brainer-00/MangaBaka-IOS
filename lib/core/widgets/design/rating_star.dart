@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
 /// A standalone rating glyph with the same pigment on every surface.
 class RatingStar extends StatelessWidget {

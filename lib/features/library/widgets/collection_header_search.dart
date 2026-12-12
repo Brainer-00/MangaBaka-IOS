@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
 
 /// Keeps independent queries and field visibility for the two retained tabs.
 class CollectionHeaderSearch extends ChangeNotifier {

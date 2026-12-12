@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
 
 class SearchFilters {
   final List<String> type;

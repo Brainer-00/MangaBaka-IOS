@@ -3,14 +3,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_sign_in_prompt.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/core/widgets/design/mb_browse_icon.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/navigation/widgets/main_nav_rail.dart';
+import 'package:eirenyu/features/navigation/widgets/main_top_nav_bar.dart';
 
 void main() {
   testWidgets('mark renders the requested accent and keeps the dot white', (
@@ -129,26 +128,5 @@ void main() {
     expect(tester.getSize(find.byType(EirenYuMark)), const Size.square(28));
     await tester.tap(find.byIcon(Icons.search_outlined));
     expect(selected, NavTabs.browse);
-  });
-
-  testWidgets('desktop sign-in prompt displays the mark and forwards login', (
-    tester,
-  ) async {
-    var loggedIn = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DesktopSignInPrompt(
-            title: 'Profile',
-            message: 'Sign in with MangaBaka',
-            onLogin: () => loggedIn = true,
-          ),
-        ),
-      ),
-    );
-
-    expect(tester.getSize(find.byType(EirenYuMark)), const Size.square(56));
-    await tester.tap(find.byIcon(Icons.login_rounded));
-    expect(loggedIn, isTrue);
   });
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 
 abstract final class AppHaptics {
   static Future<void> selection() async {

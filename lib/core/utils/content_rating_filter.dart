@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 
 /// Turns the user's content-rating preference into request parameters.
 ///

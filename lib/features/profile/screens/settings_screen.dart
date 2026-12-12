@@ -1,19 +1,18 @@
-import 'package:mangabaka_app/features/profile/screens/settings/settings_search.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_search.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/widgets/app_keyboard.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
-import 'package:mangabaka_app/desktop/shell/desktop_shell.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_dialog.dart';
-import 'package:mangabaka_app/features/profile/screens/settings/settings_root_groups.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/widgets/app_keyboard.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_dialog.dart';
+import 'package:eirenyu/features/profile/screens/settings/settings_root_groups.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 /// Settings, full-screen.
 ///
@@ -26,13 +25,6 @@ class SettingsScreen extends StatelessWidget {
 
   static void show(BuildContext context) {
     AppKeyboard.dismiss();
-    // Desktop has settings as a page in its sidebar, not a pushed screen.
-    final desktop = DesktopShell.current;
-    if (desktop != null) {
-      desktop.openSettings();
-      return;
-    }
-
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     if (isLandscape) {

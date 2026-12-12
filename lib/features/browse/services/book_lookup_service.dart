@@ -1,8 +1,8 @@
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
 
 /// Resolves a scanned barcode to a series title via `/works/identifiers`.
 ///
@@ -17,16 +17,15 @@ class BookLookupService {
   final ApiClient _api;
 
   BookLookupService({http.Client? client, ApiClient? api})
-      : _api = api ?? ApiClient(healthContext: 'book-lookup', client: client);
+    : _api = api ?? ApiClient(healthContext: 'book-lookup', client: client);
 
   Future<String?> lookupTitleByIsbn(String isbn) async {
     _logger.info('Looking up title for scanned barcode');
 
     final title = await _api.getJson<String?>(
-      ApiClient.uri(
-        '${AppConstants.baseApiUrl}$_identifiersPath',
-        {'identifier': isbn},
-      ),
+      ApiClient.uri('${AppConstants.baseApiUrl}$_identifiersPath', {
+        'identifier': isbn,
+      }),
       operation: 'lookup book by ISBN',
       parse: (json) {
         final items = dataList(json);

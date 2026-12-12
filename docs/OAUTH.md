@@ -1,77 +1,21 @@
-# MangaBaka iOS OAuth Architecture
+# EirenYu OAuth
 
-This document describes the OAuth architecture implemented by MangaBaka iOS v1.0.0.
+EirenYu uses MangaBaka's native public registration with Authorization Code and PKCE S256. Sign-in takes place in an iOS authorization session. The public client ID identifies the EirenYu registration. The app uses no client secret.
 
-## Native/public client
+## Build configuration
 
-MangaBaka iOS is a native/public OAuth client. A distributed application cannot keep an embedded client secret confidential, so no client secret is included in source code, build configuration, the application bundle, or the IPA.
+Set `EIRENYU_APP_CLIENT_ID` and `EIRENYU_APP_REDIRECT_URI` in the repository's Actions secrets before requesting an IPA. Set the redirect exactly to `io.github.brainer00.eirenyu://oauthredirect`. The iOS build checks the ID, the redirect, and the native scheme before it writes the bundled configuration. For local work, copy `.env.example` to the ignored `.env` and use the matching registration values.
 
-The client ID identifies the public application. It is configured for the build but is not treated as a password.
+The login session uses the registered redirect, OAuth state, and PKCE. Sign-in and refresh use the same provider configuration. The app asks for `openid`, `profile`, `library.read`, `library.write`, `stack.read`, `stack.write`, and `offline_access`. Features that require an additional permission request it when needed.
 
-## Authorization flow
+## Storage and installation
 
-Authentication uses:
+EirenYu uses its own iOS bundle ID and Keychain services. A dedicated installation preference gates restoration. If it is missing, EirenYu clears its retained MangaBaka sign-in and AniList import credentials before recording the new installation. If cleanup fails, startup blocks session restoration and retries the cleanup on a later launch.
 
-- OAuth 2.0 Authorization Code flow;
-- PKCE with the `S256` code-challenge method;
-- the system browser/authorization session rather than an in-app username/password form; and
-- the exact redirect URI `io.github.brainer00.mangabaka-ios://oauthredirect`.
+MangaBaka iOS v1 keeps its own OAuth registration, tokens, app container, and data. EirenYu requires a separate sign-in and loads the library for the verified account. Sign-in and installation do not write to the remote library. Normal logout clears the local MangaBaka session. Use the provider's website for server-side account or authorization controls. [Privacy policy](../PRIVACY.md)
 
-The custom-scheme redirect is validated before an authorization code is accepted. OAuth state and PKCE verification bind the callback to the authorization request.
+## AniList imports
 
-## Scopes
+EirenYu supports importing a public manga list by username. The separate account connection uses AniList's implicit authorization flow and the exact registered callback `io.github.brainer00.eirenyu://anilistredirect`. Register that URI for EirenYu in the AniList developer settings before testing authenticated imports. The request uses the registered URI without sending a separate `redirect_uri` parameter.
 
-The current requested MangaBaka scopes are:
-
-- `openid`
-- `profile`
-- `library.read`
-- `library.write`
-- `offline_access`
-
-Their user-facing purposes and privacy implications are described in [PRIVACY.md](../PRIVACY.md).
-
-## Token storage
-
-`AuthStorage` stores access, refresh, and ID tokens, access-token expiration data, and cached MangaBaka profile state through `flutter_secure_storage`. On iOS, this is backed by Keychain.
-
-Production authentication storage does not fall back to ordinary preferences. Storage failures are surfaced and fail closed where session or token restoration depends on them. An insecure preference fallback exists only behind an explicit testing option and is not enabled for normal application use.
-
-## Installation-session guard
-
-iOS may retain Keychain entries when an app is uninstalled while removing ordinary application preferences. MangaBaka iOS therefore stores a dedicated installation sentinel outside Keychain.
-
-At startup:
-
-1. If the sentinel exists, normal session restoration proceeds.
-2. If the sentinel is absent and narrowly validated legacy-install evidence exists, the app records the sentinel and preserves the existing session during migration.
-3. If neither exists, the app treats the launch as a fresh iOS installation, clears retained MangaBaka authentication credentials and cached profile state, then records the new sentinel before session restoration can proceed.
-4. If cleanup or sentinel persistence fails, session restoration is blocked and the guard retries on a later launch.
-
-Normal relaunches and application updates preserve the sentinel and authenticated session.
-
-## Expiration and refresh
-
-The application stores access-token expiration information and refreshes access tokens when they are near expiry or expired and a refresh token is available. A successful refresh updates rotated tokens, preserves optional tokens that the provider does not replace, and updates or removes stored expiration data to match the response.
-
-Concurrent callers share one in-flight refresh operation. This single-flight protection avoids duplicate refresh requests and races when a provider rotates refresh tokens.
-
-Authenticated GET requests use controlled unauthorized recovery. After an HTTP 401, the client can force one shared refresh and retry the request once with the replacement access token. A second 401 is not replayed indefinitely, and mutation requests are not automatically replayed by this recovery path.
-
-Explicit structured OAuth errors `invalid_grant` and `invalid_token`, or a missing required refresh token, expire the local session. Generic or transient refresh failures do not use error-message substring matching and do not automatically destroy an otherwise recoverable session.
-
-## Logging boundaries
-
-Application logs must not persist access tokens, refresh tokens, ID tokens, authorization codes, client secrets, PKCE verifier/challenge values, OAuth state, sensitive URL query values, email addresses, local user-home paths, raw exceptions, or raw stack traces.
-
-Diagnostics retain only sanitized operational context such as the operation, HTTP status, page/count, or runtime error type where useful.
-
-## Logout
-
-Local logout clears MangaBaka authentication credentials and cached profile state from secure storage and clears the locally cached MangaBaka library.
-
-Current limitation: logout does **not** claim to revoke MangaBaka server-side OAuth tokens or perform a guaranteed server-side end-session action. Server-side revocation/end-session support may be evaluated separately after v1 without changing the local logout guarantee documented here.
-
-## Verification status
-
-The implemented flow has automated coverage for local logout and authentication-storage behavior, exact OAuth error classification, expiration and refresh behavior, single-flight concurrency, controlled 401 recovery, and the reinstall guard. Physical-device QA covered sign-in, relaunch session preservation, and a true uninstall/reinstall starting logged out.
+The app associates the callback with its initiating request, checks expiration, and uses AniList's Viewer API to verify the account. The token is stored in Keychain for the current MangaBaka owner and used to retrieve the AniList list the user asks to import.

@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/collections/models/edition.dart';
-import 'package:mangabaka_app/features/collections/screens/collections_browse_screen.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/features/collections/widgets/collection_card.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/collections/models/edition.dart';
+import 'package:eirenyu/features/collections/screens/collections_browse_screen.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/features/collections/widgets/collection_card.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serves [pages] pages of [perPage] collections each and records which pages
@@ -125,11 +124,9 @@ void main() {
     SettingsManager.resetForTesting();
     await SettingsManager().init();
     await resetServiceLocator();
-    DesktopLayout.debugOverride = false;
   });
 
   tearDown(() async {
-    DesktopLayout.debugOverride = null;
     await resetServiceLocator();
   });
 
@@ -316,50 +313,6 @@ void main() {
     testWidgets('builds only the visible cards of a long list', (tester) async {
       await pumpScreen(tester, pages: 1, perPage: 60);
       expect(find.byType(CollectionCard).evaluate().length, lessThan(30));
-    });
-  });
-
-  group('desktop tabs', () {
-    setUp(() => DesktopLayout.debugOverride = true);
-
-    testWidgets('switching crossfades and keeps both tabs mounted', (
-      tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        pages: 1,
-        perPage: 2,
-        size: const Size(1300, 800),
-      );
-
-      // No sideways page view on desktop.
-      expect(find.byType(TabBarView), findsNothing);
-      expect(find.text('Collection 1-0'), findsOneWidget);
-      // The Editions tab exists but is invisible and inert.
-      final editions = find.text('STANDARD EDITION');
-      expect(editions, findsOneWidget);
-      final hiddenOpacity = tester
-          .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-          .map((o) => o.opacity);
-      expect(hiddenOpacity, contains(0));
-
-      // Click the Editions segment (last one in the header).
-      await tester.tap(find.text('EDITIONS'));
-      await tester.pump(const Duration(milliseconds: 100));
-      // Mid-fade the tabs are not yet in their final state.
-      final midOpacity = tester
-          .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-          .map((o) => o.opacity)
-          .toList();
-      expect(midOpacity, containsAll([0, 1]));
-
-      await tester.pumpAndSettle();
-      // The Collections tab no longer takes clicks; Editions does.
-      final blocked = tester
-          .widgetList<IgnorePointer>(find.byType(IgnorePointer))
-          .where((p) => p.ignoring)
-          .length;
-      expect(blocked, greaterThan(0));
     });
   });
 }

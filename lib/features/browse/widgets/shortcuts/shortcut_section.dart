@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/features/browse/widgets/shortcuts/shortcut_button.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/features/browse/widgets/shortcuts/shortcut_button.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 /// Describes a custom button entry for [ShortcutSection.customButtons].
 class ShortcutButtonEntry {

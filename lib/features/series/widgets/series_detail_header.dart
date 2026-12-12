@@ -1,20 +1,20 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/type_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/status_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/licensed_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/volume_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/chapters_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/date_range_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/has_anime_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/rating_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/content_rating_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/id_chip.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/chips/type_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/status_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/licensed_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/volume_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/chapters_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/date_range_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/has_anime_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/rating_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/content_rating_chip.dart';
+import 'package:eirenyu/features/series/widgets/id_chip.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class SeriesDetailHeader extends StatelessWidget {
   final Series series;

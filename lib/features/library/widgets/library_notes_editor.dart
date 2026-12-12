@@ -2,14 +2,14 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 import 'package:markdown/markdown.dart' as md;
 
-import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+import 'package:eirenyu/core/widgets/design/detailed_editor_field.dart';
 
 class LibraryNotesEditor extends StatefulWidget {
   const LibraryNotesEditor({

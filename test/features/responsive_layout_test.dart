@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/widgets/browse_type_tabs.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_shell.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_suggestions_panel.dart';
-import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
-import 'package:mangabaka_app/features/home/widgets/home_trending_section.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_switch_item.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/design/rating_star.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/widgets/browse_type_tabs.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_shell.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_suggestions_panel.dart';
+import 'package:eirenyu/features/home/widgets/home_rail.dart';
+import 'package:eirenyu/features/home/widgets/home_trending_section.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_switch_item.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _app(Widget child, {double scale = 2, MbPalette? palette}) {

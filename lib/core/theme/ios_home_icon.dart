@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
-import 'package:mangabaka_app/core/theme/theme_controller.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/theme_controller.dart';
 
 class IosHomeIconScope extends InheritedWidget {
   const IosHomeIconScope({super.key, required this.icon, required super.child});

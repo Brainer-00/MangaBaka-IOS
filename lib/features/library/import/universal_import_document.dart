@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 /// Flat fields are the common case for exports. JSON objects are selected by
 /// key and CSV columns by their header. Unknown fields stay out of the import.

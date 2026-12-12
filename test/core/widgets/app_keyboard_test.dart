@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/app_keyboard.dart';
-import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/app_keyboard.dart';
+import 'package:eirenyu/core/widgets/guarded_draggable_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

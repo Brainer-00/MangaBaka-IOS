@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/browse/models/mix_result.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/models/mix_result.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_dna_section.dart';
 
 void main() {
   testWidgets('the DNA contribution bar is flat, with no glow behind them', (

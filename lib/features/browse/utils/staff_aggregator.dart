@@ -1,5 +1,5 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
 
 /// Builds the Staff results, which the API does not serve directly.
 ///

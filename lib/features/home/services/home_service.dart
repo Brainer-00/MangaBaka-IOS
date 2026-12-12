@@ -1,23 +1,23 @@
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/home/models/for_you_readiness.dart';
-import 'package:mangabaka_app/features/home/models/recommendation_reason.dart';
-import 'package:mangabaka_app/features/home/models/top_genre_rail.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/home/models/for_you_readiness.dart';
+import 'package:eirenyu/features/home/models/recommendation_reason.dart';
+import 'package:eirenyu/features/home/models/top_genre_rail.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
 
-export 'package:mangabaka_app/features/home/models/for_you_readiness.dart';
-export 'package:mangabaka_app/features/home/models/top_genre_rail.dart';
+export 'package:eirenyu/features/home/models/for_you_readiness.dart';
+export 'package:eirenyu/features/home/models/top_genre_rail.dart';
 
 /// Backs the Home feed's discovery rails.
 ///

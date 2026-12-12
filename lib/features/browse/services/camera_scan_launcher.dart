@@ -1,10 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
-import 'package:mangabaka_app/features/browse/screens/barcode_scanner_screen.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/features/browse/screens/barcode_scanner_screen.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Opens the barcode scanner, dealing with the camera permission first.
@@ -44,13 +42,7 @@ class CameraScanLauncher {
   }
 
   /// Requests the camera permission, explaining a refusal in a snack bar.
-  ///
-  /// permission_handler is not supported on macOS, and desktop platforms show
-  /// their own system dialog on first camera access — so only mobile asks
-  /// here.
   static Future<bool> _ensurePermission(BuildContext context) async {
-    if (!Platform.isAndroid && !Platform.isIOS) return true;
-
     final status = await Permission.camera.request();
     if (status.isGranted) return true;
     if (!context.mounted) return false;

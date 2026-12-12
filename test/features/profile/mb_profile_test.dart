@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
 
 void main() {
   group('MbProfile', () {

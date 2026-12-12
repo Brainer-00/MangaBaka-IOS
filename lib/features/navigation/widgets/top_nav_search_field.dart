@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
 
 /// The Browse field hosted in the wide top nav bar.
 class TopNavSearchField {
