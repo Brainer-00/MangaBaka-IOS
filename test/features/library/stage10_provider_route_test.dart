@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, gzip;
+import 'dart:io' show Directory, File, gzip;
 
 import 'package:drift/native.dart';
 import 'package:file_picker/file_picker.dart';
@@ -18,8 +18,11 @@ import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/features/library/import/library_transfer_screen.dart';
 import 'package:mangabaka_app/features/library/import/import_review_details.dart';
+import 'package:mangabaka_app/features/library/models/library_changes_page.dart';
+import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/review_capture.dart';
@@ -87,8 +90,30 @@ class _Picker extends FilePickerPlatform {
   }
 }
 
+class _ExportPicker extends FilePickerPlatform {
+  final files = <({String name, String mime, Uint8List bytes})>[];
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    files.add((name: fileName, mime: mimeType, bytes: bytes));
+    return files.length == 1 ? null : Uri.file(fileName);
+  }
+}
+
 Future<void> _waitFor(WidgetTester tester, Finder target) async {
-  for (var iteration = 0; iteration < 70; iteration++) {
+  // Database I/O and the export encoder run outside the fake frame clock.
+  final elapsed = Stopwatch()..start();
+  while (elapsed.elapsed < const Duration(seconds: 15)) {
     await tester.pump(const Duration(milliseconds: 25));
     if (target.evaluate().isNotEmpty) return;
     await tester.runAsync(
@@ -100,8 +125,14 @@ Future<void> _waitFor(WidgetTester tester, Finder target) async {
 
 Future<void> _reveal(WidgetTester tester, Finder target) async {
   final visible = target.hitTestable();
+  final vertical = find
+      .byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      )
+      .hitTestable();
   for (var attempt = 0; attempt < 9 && visible.evaluate().isEmpty; attempt++) {
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -240));
+    await tester.drag(vertical.first, const Offset(0, -240));
     await tester.pumpAndSettle();
   }
   expect(visible, findsOneWidget);
@@ -116,6 +147,247 @@ void main() {
     await LocalizationService().init();
     await loadReviewFonts();
   });
+
+  for (final portable in [false, true]) {
+    testWidgets(
+      'Export verifies scope, privacy, Save and Share for ${portable ? 'JSON' : 'XML'}',
+      (tester) async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        final lease = (await tester.runAsync(() async {
+          final owner = VerifiedLibraryOwner.fromVerifiedAccountId(
+            'export-fixture',
+          );
+          final dao = database.ownedLibraryDao;
+          final lease = await dao.activate(owner);
+          final checkpoint = (await dao.readState(owner))!;
+          await dao.applyFeedPage(
+            lease,
+            checkpoint,
+            LibraryChangesPage.decode(
+              '{"status":200,"pagination":{"cursor":"test-complete","more":false,"limit":100},"data":[]}',
+              ownerId: owner.id,
+            ),
+            beforeCommit: () {},
+          );
+          await dao.upsertEntries(lease, [
+            for (var i = 1; i <= 3; i++)
+              LibraryEntry(
+                id: '${100 + i}',
+                state: i == 3 ? 'completed' : 'reading',
+                isPrivate: i == 2,
+                listIds: [i == 3 ? 12 : 11],
+                progressChapter: 3.5,
+                progressVolume: 2,
+                numberOfRereads: 2,
+                rating: 86,
+                priority: 30,
+                startDate: '2024-04-10',
+                note: 'Test & fixture',
+                readLink: 'https://example.test/read/$i',
+                series: Series.fromJson({
+                  'id': i,
+                  'title': 'Export fixture $i & more',
+                  'state': 'active',
+                  'content_rating': 'safe',
+                  'source': {
+                    'my_anime_list': {'id': 1000 + i},
+                  },
+                }),
+              ),
+          ]);
+          return lease;
+        }))!;
+        final auth = _FixtureAuth(lease);
+        final service = LibraryService(
+          auth: auth,
+          database: database,
+          rateLimitCoordinator: RateLimitCoordinator(),
+          httpClient: MockClient((request) async {
+            expect(request.method, 'GET');
+            expect(request.url.path, '/v2/my/library/lists');
+            return http.Response(
+              jsonEncode({
+                'status': 200,
+                'pagination': {'count': 2, 'next': null},
+                'data': [
+                  {
+                    'id': 11,
+                    'name': 'Reading list fixture',
+                    'is_private': false,
+                    'series_count': 2,
+                    'created_at': null,
+                  },
+                  {
+                    'id': 12,
+                    'name': 'Private list fixture',
+                    'is_private': true,
+                    'series_count': 1,
+                    'created_at': null,
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        final picker = _ExportPicker();
+        final previous = FilePickerPlatform.instance;
+        FilePickerPlatform.instance = picker;
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          directories,
+          (_) async => Directory.systemTemp.path,
+        );
+        const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+        final shares = <MethodCall>[];
+        messenger.setMockMethodCallHandler(shareChannel, (call) async {
+          shares.add(call);
+          return '';
+        });
+        getIt.registerSingleton<ProfileAuthService>(auth);
+        getIt.registerSingleton<LibraryService>(service);
+        addTearDown(() async {
+          FilePickerPlatform.instance = previous;
+          messenger.setMockMethodCallHandler(directories, null);
+          messenger.setMockMethodCallHandler(shareChannel, null);
+          await resetServiceLocator();
+          auth.dispose();
+          await database.close();
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.build(
+              showTooltips: true,
+              palette: EirenYuPalette.light,
+            ),
+            builder: (_, child) =>
+                RepaintBoundary(key: reviewCaptureKey, child: child),
+            home: const LibraryTransferScreen(),
+          ),
+        );
+        Future<void> tap(Finder finder) async {
+          await _reveal(tester, finder);
+          await tester.tap(finder.hitTestable());
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Export'));
+        await tap(
+          find.text(portable ? 'Portable JSON' : 'Export MyAnimeList XML'),
+        );
+        final t = LocalizationService().translate;
+        final save = find.text(t('transfer_save_file'));
+        Future<void> review() async {
+          expect(await tester.runAsync(service.isLibraryIncomplete), isFalse);
+          final prepare = find.widgetWithText(
+            FilledButton,
+            t('transfer_prepare'),
+          );
+          await _reveal(tester, prepare);
+          final action =
+              tester.widget<FilledButton>(prepare.hitTestable()).onPressed
+                  as Future<void> Function();
+          // Run the visible button's production callback outside the fake
+          // clock and await its Drift transaction and encoding isolate.
+          await tester.runAsync(
+            () => action().timeout(const Duration(seconds: 15)),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(t('transfer_export_unavailable')), findsNothing);
+          await _reveal(tester, save);
+        }
+
+        await review();
+        await tap(save);
+        expect(find.text('Export canceled.'), findsOneWidget);
+        final defaultExport = utf8.decode(picker.files.first.bytes);
+        expect(defaultExport, contains('Export fixture 1'));
+        expect(defaultExport, isNot(contains('Export fixture 2')));
+        expect(defaultExport, contains('Export fixture 3'));
+        expect(defaultExport, isNot(contains('https://example.test/read/')));
+
+        final scope = find.widgetWithText(ListTile, t('transfer_export_list'));
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(0);
+        await tester.pumpAndSettle();
+        await tap(scope);
+        final destination = find.widgetWithText(
+          SimpleDialogOption,
+          'Reading list fixture',
+        );
+        await _waitFor(tester, destination);
+        await tap(destination);
+        await tap(find.widgetWithText(FilterChip, t('reading')));
+        await tap(
+          find.widgetWithText(SwitchListTile, t('transfer_include_private')),
+        );
+        if (portable) {
+          await tap(
+            find.widgetWithText(
+              SwitchListTile,
+              t('transfer_include_memberships'),
+            ),
+          );
+          await tap(
+            find.widgetWithText(
+              SwitchListTile,
+              t('transfer_include_read_links'),
+            ),
+          );
+        }
+        await review();
+        await captureReviewWidget(
+          tester,
+          'stage11-export-reviewed-${portable ? 'json' : 'xml'}',
+        );
+        await tap(save);
+        final file = picker.files.last;
+        expect(
+          file.name,
+          portable ? 'EirenYu-Library.json' : 'EirenYu-MyAnimeList.xml',
+        );
+        expect(file.mime, portable ? 'application/json' : 'application/xml');
+        final output = utf8.decode(file.bytes);
+        expect(output, contains('Export fixture 2'));
+        expect(output, isNot(contains('Export fixture 3')));
+        if (portable) {
+          final rows = (jsonDecode(output) as List).cast<Map>();
+          expect(
+            rows.map((row) => row['mangabaka_id']),
+            unorderedEquals([1, 2]),
+          );
+          final private = rows.singleWhere((row) => row['mangabaka_id'] == 2);
+          expect(private['is_private'], isTrue);
+          expect(private['source_lists'], ['Reading list fixture']);
+          expect(private['read_link'], 'https://example.test/read/2');
+          expect(private['progress_chapter'], 3.5);
+        } else {
+          expect(output, contains('<manga_mangadb_id>1002</manga_mangadb_id>'));
+          expect(output, contains('<my_read_chapters>3</my_read_chapters>'));
+          expect(output, contains('&amp; more'));
+          expect(output, isNot(contains('Test &amp; fixture')));
+        }
+        expect(find.text('Export delivered'), findsOneWidget);
+        await tap(find.text(t('transfer_share_file')));
+        await _waitFor(tester, find.text('Export canceled.'));
+        final share = shares.single;
+        expect(share.method, 'share');
+        final arguments = share.arguments as Map;
+        expect(arguments['mimeTypes'], [file.mime]);
+        expect(arguments['originWidth'], greaterThan(0));
+        final path = (arguments['paths'] as List).single as String;
+        expect(path, endsWith(file.name));
+        final shared = File(path);
+        expect(await tester.runAsync(shared.readAsBytes), file.bytes);
+        await tester.runAsync(shared.delete);
+        // Settle the hosted-mark cache's scheduled cleanup in fake time.
+        await tester.pump(const Duration(seconds: 11));
+      },
+    );
+  }
 
   const mangaXml = '''
 <myanimelist><manga><manga_mangadb_id>42</manga_mangadb_id>

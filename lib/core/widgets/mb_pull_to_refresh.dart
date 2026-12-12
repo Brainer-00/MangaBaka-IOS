@@ -15,12 +15,14 @@ class MbPullToRefresh extends StatefulWidget {
     required this.child,
     this.notificationPredicate = defaultScrollNotificationPredicate,
     this.visible = true,
+    this.reserveArtworkSpace = false,
   });
 
   final RefreshCallback onRefresh;
   final Widget child;
   final ScrollNotificationPredicate notificationPredicate;
   final bool visible;
+  final bool reserveArtworkSpace;
 
   @override
   State<MbPullToRefresh> createState() => MbPullToRefreshState();
@@ -130,6 +132,37 @@ class MbPullToRefreshState extends State<MbPullToRefresh>
     return false;
   }
 
+  Widget _layoutWithArtwork(Widget child) => LayoutBuilder(
+    builder: (context, limits) {
+      final height = math.min(
+        math.min(96.0, limits.maxHeight / 3),
+        limits.maxWidth / ErenSprite.aspectRatio,
+      );
+      return Column(
+        children: [
+          if (_artworkVisible && height > 0)
+            AnimatedBuilder(
+              animation: _reveal,
+              builder: (context, _) {
+                final progress = _reveal.value;
+                if (progress == 0) return const SizedBox.shrink();
+                // The viewport moves with the clipping edge, so newly
+                // available results can render during the exit safely.
+                return ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: progress,
+                    child: Opacity(opacity: progress, child: _artwork(height)),
+                  ),
+                );
+              },
+            ),
+          Expanded(child: child),
+        ],
+      );
+    },
+  );
+
   void _hide() {
     if (!_artworkVisible || _reduceMotion) {
       _reveal.value = 0;
@@ -174,10 +207,12 @@ class MbPullToRefreshState extends State<MbPullToRefresh>
           notificationPredicate: widget.notificationPredicate,
           child: NotificationListener<ScrollNotification>(
             onNotification: _observePull,
-            child: widget.child,
+            child: widget.reserveArtworkSpace
+                ? _layoutWithArtwork(widget.child)
+                : widget.child,
           ),
         ),
-        if (_artworkVisible)
+        if (_artworkVisible && !widget.reserveArtworkSpace)
           Positioned.fill(
             child: IgnorePointer(
               child: SafeArea(
@@ -203,22 +238,7 @@ class MbPullToRefreshState extends State<MbPullToRefresh>
                             ),
                             child: Opacity(
                               opacity: progress,
-                              child: Semantics(
-                                container: true,
-                                liveRegion: _refreshing,
-                                label: _refreshing
-                                    ? MaterialLocalizations.of(
-                                        context,
-                                      ).refreshIndicatorSemanticLabel
-                                    : null,
-                                child: SizedBox(
-                                  width: height * ErenSprite.aspectRatio,
-                                  height: height,
-                                  child: ErenSprite(
-                                    animate: _refreshing && !_reduceMotion,
-                                  ),
-                                ),
-                              ),
+                              child: _artwork(height),
                             ),
                           ),
                         );
@@ -232,6 +252,19 @@ class MbPullToRefreshState extends State<MbPullToRefresh>
       ],
     );
   }
+
+  Widget _artwork(double height) => Semantics(
+    container: true,
+    liveRegion: _refreshing,
+    label: _refreshing
+        ? MaterialLocalizations.of(context).refreshIndicatorSemanticLabel
+        : null,
+    child: SizedBox(
+      width: height * ErenSprite.aspectRatio,
+      height: height,
+      child: ErenSprite(animate: _refreshing && !_reduceMotion),
+    ),
+  );
 }
 
 /// Shares the exact refresh artwork and image-cache key with initial loaders.

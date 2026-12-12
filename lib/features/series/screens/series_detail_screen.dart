@@ -64,6 +64,7 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
 
   Stream<LibraryEntry?>? _entryStream;
   String _selectedTab = 'Info';
+  final sectionPosition = ValueNotifier<double>(0);
   Future<void>? _refreshing;
   LibraryCacheLease? _refreshLease;
 
@@ -164,6 +165,7 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
 
   @override
   void dispose() {
+    sectionPosition.dispose();
     _seriesService.catalogueChanges.removeListener(_catalogueChanged);
     // Unblock any fetch still awaiting the transition gate so its async
     // continuation isn't left suspended forever.

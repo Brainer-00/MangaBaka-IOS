@@ -3,11 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/design/mangabaka_mark.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
 import 'package:mangabaka_app/features/library/import/anilist_transfer_screen.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
@@ -20,6 +22,7 @@ import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
 import 'package:share_plus/share_plus.dart';
 
 String _t(String key) => LocalizationService().translate(key);
@@ -36,7 +39,18 @@ class LibraryTransferScreen extends StatefulWidget {
 }
 
 class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
-  bool _export = false;
+  int _page = 0;
+  final _position = ValueNotifier<double>(0);
+
+  void _select(int page) {
+    if (_page != page) setState(() => _page = page);
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
 
   static const _website = 'https://mangabaka.org/my/library/import';
   static const _conversion = 'https://malscraper.azurewebsites.net/';
@@ -203,207 +217,210 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
         ),
       ),
       body: WidgetUtils.responsiveConstraint(
-        ListView(
-          key: PageStorageKey(('transfer-catalogue', _export)),
-          padding: const EdgeInsets.all(16),
+        Column(
           children: [
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: false,
-                  icon: const Icon(Icons.download_outlined),
-                  label: Text(_t('transfer_import_tab')),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: const Icon(Icons.upload_outlined),
-                  label: Text(_t('transfer_export_tab')),
-                ),
-              ],
-              selected: {_export},
-              onSelectionChanged: (values) =>
-                  setState(() => _export = values.single),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: MbSegmentedSelector(
+                labels: [_t('transfer_import_tab'), _t('transfer_export_tab')],
+                icons: const [Icons.download_outlined, Icons.upload_outlined],
+                track: true,
+                fill: true,
+                selected: _page,
+                position: _position,
+                onChanged: _select,
+              ),
             ),
-            const SizedBox(height: 18),
-            if (!_export) ...[
-              _section(context, 'transfer_import_from', [
-                _row(
-                  'transfer_mangabaka',
-                  'transfer_backup_import',
-                  Icons.data_object,
-                  () => _web(
-                    context,
-                    'transfer_mangabaka',
-                    'transfer_backup_restore_explanation',
-                  ),
-                  external: true,
+            Expanded(
+              child: SiblingTabSwipe.pages(
+                index: _page,
+                length: 2,
+                position: _position,
+                onChanged: _select,
+                pageBuilder: (context, page) => ExcludeFocus(
+                  excluding: page != _page,
+                  child: _catalogue(context, export: page == 1),
                 ),
-                _row(
-                  'transfer_mal',
-                  'transfer_mal_import',
-                  Icons.code,
-                  () => _native(
-                    context,
-                    'transfer_mal',
-                    ImportFormat.myAnimeList,
-                    extensions: const ['xml', 'gz'],
-                    instructions: 'transfer_mal_guide',
-                    acquisitionUrl:
-                        'https://myanimelist.net/panel.php?go=export',
-                  ),
-                ),
-                _row(
-                  'transfer_anilist',
-                  'transfer_anilist_import',
-                  Icons.cloud_download_outlined,
-                  () => Navigator.of(context).push(
-                    AppTransitions.hierarchy(
-                      context,
-                      const AniListTransferScreen(),
-                    ),
-                  ),
-                ),
-                _row(
-                  'transfer_mangaupdates',
-                  'transfer_mu_import',
-                  Icons.list_alt_outlined,
-                  () => _native(
-                    context,
-                    'transfer_mangaupdates',
-                    ImportFormat.mangaUpdates,
-                    extensions: const ['json', 'gz'],
-                    instructions: 'transfer_mu_guide',
-                    acquisitionUrl: 'https://www.mangaupdates.com/my/lists',
-                  ),
-                ),
-                _row(
-                  'transfer_comick',
-                  'transfer_csv_import',
-                  Icons.table_chart_outlined,
-                  () => _native(
-                    context,
-                    'transfer_comick',
-                    ImportFormat.csv,
-                    extensions: const ['csv', 'gz'],
-                    instructions: 'transfer_comick_guide',
-                    offerTitleFallback: true,
-                    acquisitionUrl: 'https://comick.dev/export',
-                  ),
-                ),
-              ]),
-              _section(context, 'transfer_files_and_text', [
-                _row(
-                  'transfer_universal',
-                  'transfer_universal_import',
-                  Icons.table_rows_outlined,
-                  () => Navigator.of(context).push(
-                    AppTransitions.hierarchy(
-                      context,
-                      const UniversalImportScreen(),
-                    ),
-                  ),
-                ),
-                _row(
-                  'transfer_titles',
-                  'transfer_text_import',
-                  Icons.format_align_left_outlined,
-                  () => _native(context, 'transfer_titles', ImportFormat.plain),
-                ),
-              ]),
-              _section(context, 'transfer_through_mal', [
-                _row(
-                  'transfer_kitsu',
-                  'transfer_malscraper',
-                  Icons.transform,
-                  () => _native(
-                    context,
-                    'transfer_kitsu',
-                    ImportFormat.myAnimeList,
-                    allowExternalIds: false,
-                    extensions: const ['xml', 'gz'],
-                    instructions: 'transfer_kitsu_guide',
-                    acquisitionUrl: _conversion,
-                  ),
-                ),
-                _row(
-                  'transfer_anime_planet',
-                  'transfer_malscraper',
-                  Icons.transform,
-                  () => _native(
-                    context,
-                    'transfer_anime_planet',
-                    ImportFormat.myAnimeList,
-                    allowExternalIds: false,
-                    extensions: const ['xml', 'gz'],
-                    instructions: 'transfer_anime_planet_guide',
-                    acquisitionUrl: _conversion,
-                  ),
-                ),
-              ]),
-            ] else
-              _section(context, 'transfer_export_to', [
-                _row(
-                  'transfer_mangabaka',
-                  'transfer_backup_export',
-                  Icons.data_object,
-                  () => _web(
-                    context,
-                    'transfer_mangabaka',
-                    'transfer_backup_export_explanation',
-                  ),
-                  external: true,
-                ),
-                _row(
-                  'transfer_mal',
-                  'transfer_mal_export',
-                  Icons.code,
-                  () => Navigator.of(context).push(
-                    AppTransitions.hierarchy(context, const _MalExportScreen()),
-                  ),
-                ),
-                _row(
-                  'transfer_portable_json',
-                  'transfer_portable_export_title',
-                  Icons.data_object,
-                  () => Navigator.of(context).push(
-                    AppTransitions.hierarchy(
-                      context,
-                      const _MalExportScreen(portable: true),
-                    ),
-                  ),
-                ),
-              ]),
-            if (!_export)
-              _section(context, 'transfer_reading_apps', [
-                _row(
-                  'transfer_mihon',
-                  'transfer_mihon_titles',
-                  Icons.auto_stories_outlined,
-                  () => _native(
-                    context,
-                    'transfer_mihon',
-                    ImportFormat.plain,
-                    extensions: const ['tachibk', 'proto', 'gz'],
-                    instructions: 'transfer_mihon_titles',
-                  ),
-                ),
-                _row(
-                  'transfer_mihon_tracker',
-                  'transfer_tracker_website',
-                  Icons.sync_alt,
-                  () => _web(
-                    context,
-                    'transfer_mihon_tracker',
-                    'transfer_relink_explanation',
-                  ),
-                  external: true,
-                ),
-              ]),
+              ),
+            ),
           ],
         ),
       ),
     ),
+  );
+
+  Widget _catalogue(BuildContext context, {required bool export}) => ListView(
+    key: PageStorageKey(('transfer-catalogue', export)),
+    padding: const EdgeInsets.all(16),
+    children: [
+      if (!export) ...[
+        _section(context, 'transfer_import_from', [
+          _row(
+            'transfer_mangabaka',
+            'transfer_backup_import',
+            Icons.data_object,
+            () => _web(
+              context,
+              'transfer_mangabaka',
+              'transfer_backup_restore_explanation',
+            ),
+            external: true,
+          ),
+          _row(
+            'transfer_mal',
+            'transfer_mal_import',
+            Icons.code,
+            () => _native(
+              context,
+              'transfer_mal',
+              ImportFormat.myAnimeList,
+              extensions: const ['xml', 'gz'],
+              instructions: 'transfer_mal_guide',
+              acquisitionUrl: 'https://myanimelist.net/panel.php?go=export',
+            ),
+          ),
+          _row(
+            'transfer_anilist',
+            'transfer_anilist_import',
+            Icons.cloud_download_outlined,
+            () => Navigator.of(context).push(
+              AppTransitions.hierarchy(context, const AniListTransferScreen()),
+            ),
+          ),
+          _row(
+            'transfer_mangaupdates',
+            'transfer_mu_import',
+            Icons.list_alt_outlined,
+            () => _native(
+              context,
+              'transfer_mangaupdates',
+              ImportFormat.mangaUpdates,
+              extensions: const ['json', 'gz'],
+              instructions: 'transfer_mu_guide',
+              acquisitionUrl: 'https://www.mangaupdates.com/my/lists',
+            ),
+          ),
+          _row(
+            'transfer_comick',
+            'transfer_csv_import',
+            Icons.table_chart_outlined,
+            () => _native(
+              context,
+              'transfer_comick',
+              ImportFormat.csv,
+              extensions: const ['csv', 'gz'],
+              instructions: 'transfer_comick_guide',
+              offerTitleFallback: true,
+              acquisitionUrl: 'https://comick.dev/export',
+            ),
+          ),
+        ]),
+        _section(context, 'transfer_files_and_text', [
+          _row(
+            'transfer_universal',
+            'transfer_universal_import',
+            Icons.table_rows_outlined,
+            () => Navigator.of(context).push(
+              AppTransitions.hierarchy(context, const UniversalImportScreen()),
+            ),
+          ),
+          _row(
+            'transfer_titles',
+            'transfer_text_import',
+            Icons.format_align_left_outlined,
+            () => _native(context, 'transfer_titles', ImportFormat.plain),
+          ),
+        ]),
+        _section(context, 'transfer_through_mal', [
+          _row(
+            'transfer_kitsu',
+            'transfer_malscraper',
+            Icons.transform,
+            () => _native(
+              context,
+              'transfer_kitsu',
+              ImportFormat.myAnimeList,
+              allowExternalIds: false,
+              extensions: const ['xml', 'gz'],
+              instructions: 'transfer_kitsu_guide',
+              acquisitionUrl: _conversion,
+            ),
+          ),
+          _row(
+            'transfer_anime_planet',
+            'transfer_malscraper',
+            Icons.transform,
+            () => _native(
+              context,
+              'transfer_anime_planet',
+              ImportFormat.myAnimeList,
+              allowExternalIds: false,
+              extensions: const ['xml', 'gz'],
+              instructions: 'transfer_anime_planet_guide',
+              acquisitionUrl: _conversion,
+            ),
+          ),
+        ]),
+      ] else
+        _section(context, 'transfer_export_to', [
+          _row(
+            'transfer_mangabaka',
+            'transfer_backup_export',
+            Icons.data_object,
+            () => _web(
+              context,
+              'transfer_mangabaka',
+              'transfer_backup_export_explanation',
+            ),
+            external: true,
+          ),
+          _row(
+            'transfer_mal',
+            'transfer_mal_export',
+            Icons.code,
+            () => Navigator.of(
+              context,
+            ).push(AppTransitions.hierarchy(context, const _MalExportScreen())),
+          ),
+          _row(
+            'transfer_portable_json',
+            'transfer_portable_export_title',
+            Icons.data_object,
+            () => Navigator.of(context).push(
+              AppTransitions.hierarchy(
+                context,
+                const _MalExportScreen(portable: true),
+              ),
+            ),
+          ),
+        ]),
+      if (!export)
+        _section(context, 'transfer_reading_apps', [
+          _row(
+            'transfer_mihon',
+            'transfer_mihon_titles',
+            Icons.auto_stories_outlined,
+            () => _native(
+              context,
+              'transfer_mihon',
+              ImportFormat.plain,
+              extensions: const ['tachibk', 'proto', 'gz'],
+              instructions: 'transfer_mihon_titles',
+            ),
+          ),
+          _row(
+            'transfer_mihon_tracker',
+            'transfer_tracker_website',
+            Icons.sync_alt,
+            () => _web(
+              context,
+              'transfer_mihon_tracker',
+              'transfer_relink_explanation',
+            ),
+            external: true,
+          ),
+        ]),
+    ],
   );
 }
 
@@ -588,8 +605,13 @@ class _MalExportScreenState extends State<_MalExportScreen> {
         },
       ));
       if (current()) setState(() => _export = data);
-    } catch (_) {
-      if (current()) setState(() => _failed = true);
+    } catch (error) {
+      if (current()) {
+        LoggingService.logger.warning(
+          'Library file preparation failed (${error.runtimeType})',
+        );
+        setState(() => _failed = true);
+      }
     } finally {
       if (origin.authorized && _revision == revision) {
         setState(() => _busy = false);
@@ -698,6 +720,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
   @override
   Widget build(BuildContext context) {
     final result = _export;
+    final colors = context.colors;
+    final chipLabel = ChipTheme.of(context).labelStyle;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -754,6 +778,12 @@ class _MalExportScreenState extends State<_MalExportScreen> {
                   FilterChip(
                     label: Text(_t(status)),
                     selected: _states.contains(status),
+                    labelStyle: chipLabel?.copyWith(
+                      color: _states.contains(status)
+                          ? colors.onAccent
+                          : colors.text,
+                    ),
+                    checkmarkColor: colors.onAccent,
                     onSelected: _busy
                         ? null
                         : (selected) {

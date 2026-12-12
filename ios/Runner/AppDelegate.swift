@@ -25,14 +25,10 @@ import AuthenticationServices
     }
 
     let scheme = "io.github.brainer00.mangabaka-ios"
-    var authorization = URLComponents(string: "https://anilist.co/api/v2/oauth/authorize")!
-    authorization.queryItems = [
-      URLQueryItem(name: "client_id", value: "59718"),
-      URLQueryItem(name: "response_type", value: "token"),
-      URLQueryItem(name: "redirect_uri", value: "\(scheme)://anilistredirect"),
-      URLQueryItem(name: "state", value: state),
-    ]
-    let browser = ASWebAuthenticationSession(url: authorization.url!, callbackURLScheme: scheme) {
+    let browser = ASWebAuthenticationSession(
+      url: Self.aniListAuthorizationURL(state: state),
+      callbackURLScheme: scheme
+    ) {
       [weak self] callback, error in
       DispatchQueue.main.async {
         self?.aniListBrowser = nil
@@ -52,6 +48,17 @@ import AuthenticationServices
       }
     }
     onAniListBrowserStart(browser, anchor: anchor, result: result)
+  }
+
+  static func aniListAuthorizationURL(state: String) -> URL {
+    var authorization = URLComponents(string: "https://anilist.co/api/v2/oauth/authorize")!
+    // AniList's implicit grant uses the callback registered for this client.
+    authorization.queryItems = [
+      URLQueryItem(name: "client_id", value: "59718"),
+      URLQueryItem(name: "response_type", value: "token"),
+      URLQueryItem(name: "state", value: state),
+    ]
+    return authorization.url!
   }
 
   private func onAniListBrowserStart(_ browser: ASWebAuthenticationSession, anchor: UIWindow, result: @escaping FlutterResult) {

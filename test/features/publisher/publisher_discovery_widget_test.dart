@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mangabaka_app/core/database/database.dart'
@@ -286,8 +287,11 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(Tab), findsNWidgets(2));
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+      final selector = tester.widget<MbSegmentedSelector>(
+        find.byType(MbSegmentedSelector),
+      );
+      expect(selector.labels, hasLength(2));
+      expect(selector.selected, 0);
       expect(pending, hasLength(3));
       expect(requests.where((uri) => uri.path.endsWith('/stats')), isEmpty);
       expect(stackRequests.single.url.queryParameters['publisher_id'], '32');
@@ -382,7 +386,7 @@ void main() {
         requests.where((uri) => uri.path.endsWith('/stats')),
         hasLength(1),
       );
-      await tester.tap(find.widgetWithText(Tab, 'Series'));
+      await tester.tap(find.widgetWithText(TextButton, 'Series'));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Info'));
       await tester.pump(const Duration(milliseconds: 350));
@@ -569,7 +573,7 @@ void main() {
           palette: palette,
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(Tab, 'Info'));
+        await tester.tap(find.widgetWithText(TextButton, 'Info'));
         await tester.pumpAndSettle();
         expect(find.text('1975–2025'), findsOneWidget);
         expect(find.text('Unavailable'), findsNWidgets(2));
@@ -688,7 +692,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 1.8;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(Tab, 'Info'));
+        await tester.tap(find.widgetWithText(TextButton, 'Info'));
         await tester.pumpAndSettle();
         final relatedInfo = find.byKey(const ValueKey(('publisher-info', 105)));
         final relatedScroll = find

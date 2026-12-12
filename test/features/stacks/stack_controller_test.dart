@@ -276,6 +276,86 @@ void main() {
     await LocalizationService().init();
   }
 
+  for (final count in [0, 1, 4, 24, 600]) {
+    testWidgets('Add to Stack sizes a catalogue of $count entries', (
+      tester,
+    ) async {
+      await tester.runAsync(loadStrings);
+      tester.view.physicalSize = const Size(350, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      getIt.registerSingleton<StackController>(controller);
+      addTearDown(() => getIt.unregister<StackController>());
+      final catalogue = Completer<http.Response>();
+      intercept = (request) async => switch (request.url.path) {
+        '/v2/my/series/9/stacks' => catalogue.future,
+        '/v2/my/stacks' => _page([]),
+        _ => null,
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: count.isEven ? EirenYuPalette.dark : EirenYuPalette.light,
+          ),
+          builder: (_, child) =>
+              RepaintBoundary(key: reviewCaptureKey, child: child),
+          home: Scaffold(
+            body: AddToStackAction(
+              series: Series.fromJson({
+                'id': 9,
+                'title': 'Preview fixture',
+                'state': 'active',
+                'content_rating': 'safe',
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Add to Stack'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 360));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      catalogue.complete(
+        _response([
+          for (var i = 0; i < count; i++)
+            {
+              'id': i + 1,
+              'title': i == 0
+                  ? 'Une longue collection de romans graphiques'
+                  : 'Fixture Stack ${i + 1}',
+              'can_add': true,
+              if (i == 2) 'rank': 1,
+            },
+        ]),
+      );
+      await tester.pumpAndSettle();
+      final sheet = find.byType(GuardedDraggableSheet);
+      final viewport = find.descendant(
+        of: sheet,
+        matching: find.byType(CustomScrollView),
+      );
+      expect(tester.getSize(sheet).height, lessThan(620));
+      expect(
+        find.widgetWithText(TextButton, 'Close').hitTestable(),
+        findsOneWidget,
+      );
+      if (count <= 4) {
+        expect(tester.getSize(sheet).height, lessThan(415));
+        expect(find.byType(ListTile), findsNWidgets(count));
+      } else {
+        expect(find.byType(ListTile).evaluate().length, lessThan(24));
+        await tester.drag(viewport, const Offset(0, -360));
+        await tester.pumpAndSettle();
+        expect(find.text('Fixture Stack 10').hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+      if (count == 1 || count == 4 || count == 600) {
+        await captureReviewWidget(tester, 'stage11-stack-picker-$count');
+      }
+    });
+  }
+
   Widget directory({int? publisherId, MbPalette? palette}) => MaterialApp(
     theme: palette == null
         ? null

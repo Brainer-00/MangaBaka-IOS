@@ -532,8 +532,12 @@ void main() {
     await tester.pumpAndSettle();
     await ready();
     await captureReviewWidget(tester, 'stage8-09-transfer-catalogue-dark');
+    final vertical = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
     final catalogueScroll = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+        .state<ScrollableState>(vertical.first)
         .position;
     catalogueScroll.jumpTo(catalogueScroll.maxScrollExtent);
     await tester.pumpAndSettle();
@@ -555,7 +559,7 @@ void main() {
       ('Add MangaBaka tracking to a backup', 'mihon-relink'),
     ]) {
       final choice = find.widgetWithText(ListTile, label).first;
-      await tester.scrollUntilVisible(choice, 190);
+      await tester.scrollUntilVisible(choice, 190, scrollable: vertical.first);
       await tester.tap(choice);
       await tester.pumpAndSettle();
       expect(navigator.canPop(), isTrue);
@@ -567,10 +571,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('IMPORT / EXPORT'), findsOneWidget);
     }
-    tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position
-        .jumpTo(0);
+    tester.state<ScrollableState>(vertical.first).position.jumpTo(0);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 
+import '../../support/review_capture.dart';
+
 const _asset = 'assets/branding/eirenyu/runtime/eren_refresh.webp';
 final _artwork = find.byKey(const ValueKey('mb-refresh-artwork'));
 final _control = find.byType(MbPullToRefresh);
@@ -33,19 +35,21 @@ Widget _app({
   Widget? child,
   ValueNotifier<bool>? visible,
   bool reducedMotion = false,
+  bool reserveArtworkSpace = false,
   TargetPlatform platform = TargetPlatform.android,
   AssetBundle? bundle,
 }) => MaterialApp(
-  theme: ThemeData(platform: platform),
+  theme: ThemeData(platform: platform, fontFamily: 'Outfit'),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
-    child: child!,
+    child: RepaintBoundary(key: reviewCaptureKey, child: child),
   ),
   home: Scaffold(
     body: Builder(
       builder: (context) {
         final control = MbPullToRefresh(
           onRefresh: onRefresh,
+          reserveArtworkSpace: reserveArtworkSpace,
           child:
               child ??
               ListView(
@@ -103,6 +107,64 @@ Rect _frame(WidgetTester tester) {
 }
 
 void main() {
+  setUpAll(loadReviewFonts);
+  for (final reduceMotion in [false, true]) {
+    testWidgets(
+      'artwork retracts outside the results viewport (reduce motion: $reduceMotion)',
+      (tester) async {
+        final pending = Completer<void>();
+        final visible = ValueNotifier(true);
+        addTearDown(visible.dispose);
+        var calls = 0;
+        await tester.pumpWidget(
+          _app(
+            reducedMotion: reduceMotion,
+            reserveArtworkSpace: true,
+            visible: visible,
+            onRefresh: () => ++calls == 1 ? pending.future : Future.value(),
+          ),
+        );
+        await _precache(tester);
+        final viewport = find.byKey(_scroll);
+        final before = tester.getTopLeft(viewport).dy;
+        final original = tester.element(viewport);
+        await _pull(tester);
+        expect(calls, 1);
+        expect(tester.getTopLeft(viewport).dy, greaterThan(before));
+        expect(
+          tester.getBottomLeft(_artwork).dy,
+          lessThanOrEqualTo(tester.getTopLeft(viewport).dy),
+        );
+        pending.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        if (!reduceMotion) {
+          expect(_artwork, findsOneWidget);
+          expect(
+            tester.getBottomLeft(_artwork).dy,
+            lessThanOrEqualTo(tester.getTopLeft(viewport).dy),
+          );
+          await captureReviewWidget(tester, 'stage11-refresh-exit-frame');
+        }
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(_artwork, findsNothing);
+        expect(tester.getTopLeft(viewport).dy, before);
+        expect(tester.element(viewport), same(original));
+
+        await _pull(tester);
+        expect(calls, 2);
+        visible.value = false;
+        await tester.pump();
+        expect(_artwork, findsNothing);
+        expect(tester.getTopLeft(viewport).dy, before);
+        visible.value = true;
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(_artwork, findsNothing);
+        expect(tester.element(viewport), same(original));
+      },
+    );
+  }
+
   testWidgets('subthreshold pull reveals the character then cancels', (
     tester,
   ) async {

@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 
 class SeriesSegmentedControl extends StatefulWidget {
   final String selectedTab;
   final ValueChanged<String> onTabChanged;
   final double horizontalPadding;
+  final ValueNotifier<double>? position;
 
   const SeriesSegmentedControl({
     super.key,
     required this.selectedTab,
     required this.onTabChanged,
     this.horizontalPadding = 16.0,
+    this.position,
   });
 
   static const tabs = [
@@ -73,6 +76,22 @@ class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.position case final position?) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
+        child: MbSegmentedSelector(
+          alignment: AlignmentDirectional.centerStart,
+          labels: [
+            for (final tab in SeriesSegmentedControl.tabs) tab.toUpperCase(),
+          ],
+          style: AppTypography.display(fontSize: 13),
+          selected: _indexFor(widget.selectedTab),
+          position: position,
+          onChanged: (index) =>
+              widget.onTabChanged(SeriesSegmentedControl.tabs[index]),
+        ),
+      );
+    }
     final colors = context.colors;
     // Same pill strip as the library tabs, so a "one of many" choice looks
     // identical wherever it appears.

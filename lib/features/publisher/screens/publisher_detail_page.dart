@@ -18,12 +18,12 @@ class PublisherDetailPage extends StatefulWidget {
   State<PublisherDetailPage> createState() => _PublisherDetailPageState();
 }
 
-class _PublisherDetailPageState extends State<PublisherDetailPage>
-    with SingleTickerProviderStateMixin {
+class _PublisherDetailPageState extends State<PublisherDetailPage> {
   final _settings = SettingsManager();
   final _seriesScroll = ScrollController();
   final _infoScroll = ScrollController();
-  late final _tabs = MbTabController(length: 2, vsync: this);
+  final _position = ValueNotifier<double>(0);
+  int _page = 0;
   late final PublicStackReader? _reader;
   final _shelves = <PublisherShelf, List<Series>>{};
   final _failedShelves = <PublisherShelf>{};
@@ -34,12 +34,6 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
   bool _stackFailed = false;
   bool _stackLoading = false;
   int _seriesGeneration = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tabs.reduceMotion = MediaQuery.disableAnimationsOf(context);
-  }
 
   int _stackGeneration = 0;
   int _activePreviews = 0;
@@ -67,15 +61,16 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
             : null);
     _ratings = ContentRatingFilter.allowed(_settings.contentPreferences);
     _stackRatings = stackPreviewRatings();
-    _tabs.addListener(_tabChanged);
     _settings.addListener(_preferencesChanged);
     unawaited(_loadDetail());
     _startSeries();
     _startStacks();
   }
 
-  void _tabChanged() {
-    if (_tabs.index == 1) _loadInfo();
+  void _select(int page) {
+    if (page == _page) return;
+    setState(() => _page = page);
+    if (page == 1) _loadInfo();
   }
 
   Future<void> _loadDetail() async {
@@ -118,7 +113,7 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
     } finally {
       if (mounted) {
         setState(() => _detailLoading = false);
-        if (_tabs.index == 1) _loadInfo();
+        if (_page == 1) _loadInfo();
       }
     }
   }
@@ -282,7 +277,7 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
   void dispose() {
     _previewQueue.clear();
     _settings.removeListener(_preferencesChanged);
-    _tabs.dispose();
+    _position.dispose();
     _seriesScroll.dispose();
     _infoScroll.dispose();
     super.dispose();
@@ -365,42 +360,21 @@ class _PublisherDetailPageState extends State<PublisherDetailPage>
                     ],
                   ),
                 ),
-                TabBar(
-                  controller: _tabs,
-                  indicatorSize: TabBarIndicatorSize.label,
-                  indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
-                  indicator: ShapeDecoration(
-                    color: context.colors.accent,
-                    shape: const StadiumBorder(),
-                  ),
-                  labelColor: context.colors.onAccent,
-                  unselectedLabelColor: context.colors.text,
-                  dividerColor: Colors.transparent,
-                  tabs: [
-                    for (final key in ['series', 'publisher_info'])
-                      Tab(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            _t(key),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                  ],
+                MbSegmentedSelector(
+                  labels: [_t('series'), _t('publisher_info')],
+                  selected: _page,
+                  position: _position,
+                  onChanged: _select,
                 ),
                 const SizedBox(height: 8),
                 Expanded(
-                  child: ListenableBuilder(
-                    listenable: _tabs,
-                    builder: (context, _) => SiblingTabSwipe.pages(
-                      index: _tabs.index,
-                      length: _tabs.length,
-                      onChanged: _tabs.animateTo,
-                      pageBuilder: (context, index) =>
-                          index == 0 ? _buildSeries() : _buildInfo(),
-                    ),
+                  child: SiblingTabSwipe.pages(
+                    index: _page,
+                    length: 2,
+                    position: _position,
+                    onChanged: _select,
+                    pageBuilder: (context, index) =>
+                        index == 0 ? _buildSeries() : _buildInfo(),
                   ),
                 ),
               ],

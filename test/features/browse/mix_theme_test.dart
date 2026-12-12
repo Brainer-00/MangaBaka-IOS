@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoContextMenuAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/database/database.dart'
-    show LibraryCacheLease;
+    show AppDatabase, LibraryCacheLease, VerifiedLibraryOwner;
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
@@ -23,6 +24,7 @@ import 'package:mangabaka_app/features/browse/widgets/mix/mix_results_sliver.dar
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_state_views.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
@@ -72,6 +74,24 @@ class _LoggedOutAuth extends Fake implements ProfileAuthService {
   void addListener(VoidCallback listener) {}
   @override
   void removeListener(VoidCallback listener) {}
+}
+
+class _LoggedInAuth extends _LoggedOutAuth {
+  _LoggedInAuth(this.libraryLease);
+
+  @override
+  final LibraryCacheLease libraryLease;
+  @override
+  bool get isLoggedIn => true;
+  @override
+  bool get canReadLibrary => true;
+  @override
+  int get sessionGeneration => 1;
+  @override
+  int get libraryAuthorizationGeneration => 1;
+  @override
+  MbProfile get cachedProfile =>
+      MbProfile(id: libraryLease.owner.id, role: 'user', scopes: []);
 }
 
 class _SeedCatalogue extends Fake implements SeriesSearchService {
@@ -149,6 +169,55 @@ void main() {
     ThemePresets.byId('catppuccin')!.light!,
     EirenYuPalette.dark.withAccent(const Color(0xFF808080)),
   ];
+
+  testWidgets(
+    'both Mix switches paint intermediate frames without remounting',
+    (tester) async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final lease = await tester.runAsync(
+        () => database.ownedLibraryDao.activate(
+          VerifiedLibraryOwner.fromVerifiedAccountId(
+            'deafb123-1111-4444-8888-aaaaaaaaaaaa',
+          ),
+        ),
+      );
+      await getIt.unregister<ProfileAuthService>();
+      getIt.registerSingleton<ProfileAuthService>(_LoggedInAuth(lease!));
+      await tester.pumpWidget(_app(EirenYuPalette.dark, const MixScreen()));
+      final switches = find.byType(Switch);
+      for (var i = 0; i < 2; i++) {
+        final control = switches.at(i);
+        final state = tester.element(control);
+        double paintedPosition() =>
+            (tester
+                        .widget<CustomPaint>(
+                          find.descendant(
+                            of: control,
+                            matching: find.byWidgetPredicate(
+                              (widget) =>
+                                  widget is CustomPaint &&
+                                  widget.painter is ToggleablePainter,
+                            ),
+                          ),
+                        )
+                        .painter!
+                    as ToggleablePainter)
+                .position
+                .value;
+        for (final enabled in [true, false]) {
+          await tester.tap(control);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 70));
+          expect(tester.element(control), same(state));
+          expect(tester.widget<Switch>(control).value, enabled);
+          expect(paintedPosition(), inExclusiveRange(0.0, 1.0));
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(paintedPosition(), enabled ? 1 : 0);
+        }
+      }
+    },
+  );
 
   testWidgets('Mix cover long press opens actions without navigating', (
     tester,
@@ -533,8 +602,10 @@ void main() {
         expect(switches[1].onChanged, isNull);
         expect(switches[0].onChanged, isNull);
         expect(
-          switches.first.activeTrackColor,
-          colors.accentOn(colors.surface, minimum: 3),
+          SwitchTheme.of(
+            tester.element(find.byType(Switch).first),
+          ).trackColor!.resolve({WidgetState.selected}),
+          colors.accent,
         );
         expect(tester.takeException(), isNull);
       }

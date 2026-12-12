@@ -272,23 +272,18 @@ class _StackBulkLibraryEditorState extends State<_StackBulkLibraryEditor>
                       const SizedBox(height: 12),
                       DetailedEditorField(
                         label: _t('library_editor_priority'),
-                        child: DropdownButtonFormField<int>(
-                          initialValue: _priority,
-                          isExpanded: true,
-                          decoration: detailedEditorDecoration(context),
-                          items: [
-                            for (final (value, key) in [
-                              (10, 'stack_bulk_priority_low'),
-                              (20, 'stack_bulk_priority_medium'),
-                              (30, 'stack_bulk_priority_high'),
-                            ])
-                              DropdownMenuItem(
-                                value: value,
-                                child: Text(_t(key)),
-                              ),
+                        child: MbSegmentedSelector(
+                          labels: [
+                            _t('stack_bulk_priority_high'),
+                            _t('stack_bulk_priority_medium'),
+                            _t('stack_bulk_priority_low'),
                           ],
+                          selected: (30 - _priority) ~/ 10,
+                          track: true,
+                          alignment: AlignmentDirectional.centerStart,
                           onChanged: enabled
-                              ? (value) => setState(() => _priority = value!)
+                              ? (index) =>
+                                    setState(() => _priority = 30 - index * 10)
                               : null,
                         ),
                       ),

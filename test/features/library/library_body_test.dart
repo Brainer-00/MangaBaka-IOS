@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/cupertino.dart' show CupertinoContextMenuAction;
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/widgets/app_keyboard.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,7 +177,7 @@ LibraryEntry _entry(
     'id': id,
     'state': 'active',
     if (id == '3')
-      'cover': {'raw': 'assets/branding/eirenyu/runtime/symbol_512.png'},
+      'cover': {'x350': 'assets/branding/eirenyu/runtime/symbol_512.png'},
     'title': title ?? 'Owned series $id',
     'content_rating': 'safe',
     'type': 'manga',
@@ -630,7 +631,7 @@ void main() {
   }
 
   testWidgets(
-    'holding a tracked Library cover opens a menu over the visible list',
+    'holding a tracked Library cover shows its preview and all actions',
     (tester) async {
       auth.changeAccount(firstLease);
       final entry = _entry('3', 'reading');
@@ -641,6 +642,12 @@ void main() {
         platform: TargetPlatform.iOS,
         capture: true,
       );
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/branding/eirenyu/runtime/symbol_512.png'),
+          tester.element(find.byType(LibraryScreen)),
+        ),
+      );
       library.entries.add([entry, _entry('4', 'reading')]);
       await tester.pumpAndSettle();
       final title = find.widgetWithText(EntryListItem, 'Owned series 3');
@@ -648,14 +655,41 @@ void main() {
         of: title,
         matching: find.byType(SeriesCoverActions),
       );
-      await tester.longPress(cover);
+      final touch = await tester.startGesture(tester.getCenter(cover));
+      await tester.pump(const Duration(milliseconds: 550));
       await tester.pumpAndSettle();
-      final view = find.widgetWithText(PopupMenuItem<int>, 'View details');
+      await touch.up();
+      await tester.pumpAndSettle();
+      final view = find.widgetWithText(
+        CupertinoContextMenuAction,
+        'View details',
+      );
       expect(view, findsOneWidget);
       expect(find.text('Update Progress'), findsOneWidget);
       expect(find.text('Owned series 4'), findsOneWidget);
-      expect(find.byType(BackdropFilter), findsNothing);
-      await captureReviewWidget(tester, 'stage10-library-cover-quick-actions');
+      expect(find.byType(SeriesDetailScreen), findsNothing);
+      final viewport =
+          Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
+      final preview = find.byElementPredicate(
+        (element) =>
+            element.widget.key == const ValueKey('series-context-preview') &&
+            ModalRoute.of(element)?.isCurrent == true,
+      );
+      expect(preview, findsOneWidget);
+      for (final element in [
+        preview,
+        find.byType(CupertinoContextMenuAction),
+      ]) {
+        for (final match in element.evaluate()) {
+          final box = match.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.isEmpty, isFalse);
+          final visible = viewport.intersect(rect);
+          expect(visible.width, closeTo(rect.width, 1));
+          expect(visible.height, closeTo(rect.height, 1));
+        }
+      }
+      await captureReviewWidget(tester, 'stage11-library-cover-quick-actions');
       await tester.tap(view);
       await tester.pumpAndSettle();
       expect(find.byType(SeriesDetailScreen), findsOneWidget);

@@ -10,6 +10,7 @@ import 'package:mangabaka_app/core/motion/app_haptics.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/services/library_service.dart';
 import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
@@ -31,14 +32,12 @@ class SeriesCoverActions extends StatelessWidget {
     required this.entry,
     required this.openDetails,
     required this.cover,
-    this.compactMenu = false,
   });
 
   final Series series;
   final LibraryEntry? entry;
   final VoidCallback openDetails;
   final Widget cover;
-  final bool compactMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -253,9 +252,9 @@ class SeriesCoverActions extends StatelessWidget {
     }
 
     final native =
-        !compactMenu &&
         Theme.of(context).platform == TargetPlatform.iOS &&
-        !MediaQuery.disableAnimationsOf(context);
+        !MediaQuery.disableAnimationsOf(context) &&
+        eligibleSeries() != null;
     return Semantics(
       onLongPress: () => showActions(),
       child: CallbackShortcuts(
@@ -273,7 +272,7 @@ class SeriesCoverActions extends StatelessWidget {
                     unawaited(showActions());
                   },
             child: native
-                ? CupertinoContextMenu(
+                ? CupertinoContextMenu.builder(
                     enableHapticFeedback: settings.haptics,
                     actions: [
                       for (final action in actions)
@@ -298,22 +297,56 @@ class SeriesCoverActions extends StatelessWidget {
                           },
                         ),
                     ],
-                    // The native menu recognizes short taps too. Register the
-                    // cover's tap inside it, where it wins a short gesture.
-                    child: tappableCover(
-                      CatalogueSeriesView(
-                        series: series,
-                        builder: (_, latest) => ListenableBuilder(
-                          listenable: auth,
-                          builder: (_, _) =>
-                              eligibleSeries() == null ||
-                                  latest.coverUrl != series.coverUrl ||
-                                  latest.contentRating != series.contentRating
-                              ? const SizedBox.shrink()
-                              : cover,
+                    builder: (context, animation) {
+                      // Gesture and Hero stay on the tile. The root menu
+                      // cannot lay out a tile that depends on grid constraints
+                      // or an offscreen sliver, so it owns a bounded cover.
+                      if (animation.value <
+                          CupertinoContextMenu.animationOpensAt) {
+                        return tappableCover(
+                          CatalogueSeriesView(
+                            series: series,
+                            builder: (_, latest) => ListenableBuilder(
+                              listenable: Listenable.merge([auth, settings]),
+                              builder: (_, _) =>
+                                  eligibleSeries() == null ||
+                                      latest.contentRating !=
+                                          series.contentRating ||
+                                      latest.coverUrl != series.coverUrl
+                                  ? const SizedBox.shrink()
+                                  : cover,
+                            ),
+                          ),
+                        );
+                      }
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 152,
+                          maxHeight: 228,
                         ),
-                      ),
-                    ),
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: CatalogueSeriesView(
+                            series: series,
+                            builder: (_, _) => ListenableBuilder(
+                              listenable: Listenable.merge([auth, settings]),
+                              builder: (_, _) {
+                                final latest = eligibleSeries();
+                                if (latest == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return MbCover(
+                                  key: const ValueKey('series-context-preview'),
+                                  url: latest.coverUrl,
+                                  width: 152,
+                                  contentRating: latest.contentRating,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   )
                 : tappableCover(cover),
           ),

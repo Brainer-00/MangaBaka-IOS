@@ -1,4 +1,5 @@
 import 'package:mangabaka_app/core/widgets/design/detailed_editor_field.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -929,33 +930,30 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
   Widget _priorityInput() {
     final controller = _controllers[_Field.priority]!;
     final value = num.tryParse(controller.text);
-    const priorities = {30, 20, 10};
+    const priorities = [30, 20, 10];
+    final selected = value == null && _original == null
+        ? 1
+        : priorities.indexWhere((priority) => priority == value);
     return DetailedEditorField(
       label: _t(_Field.priority.label),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
         children: [
-          SegmentedButton<int>(
-            segments: [
-              for (final (value, label) in [
-                (30, 'stack_bulk_priority_high'),
-                (20, 'stack_bulk_priority_medium'),
-                (10, 'stack_bulk_priority_low'),
-              ])
-                ButtonSegment(value: value, label: Text(_t(label))),
+          MbSegmentedSelector(
+            labels: [
+              _t('stack_bulk_priority_high'),
+              _t('stack_bulk_priority_medium'),
+              _t('stack_bulk_priority_low'),
             ],
-            showSelectedIcon: false,
-            emptySelectionAllowed: true,
-            selected: {
-              if (value != null && priorities.contains(value)) value.toInt(),
-              if (value == null && _original == null) 20,
-            },
-            onSelectionChanged: !_editable
+            track: true,
+            alignment: AlignmentDirectional.centerStart,
+            selected: selected < 0 ? null : selected,
+            onChanged: !_editable
                 ? null
-                : (selection) {
-                    if (selection.isNotEmpty) {
-                      setState(() => controller.text = '${selection.single}');
+                : (index) {
+                    if (index != selected) {
+                      setState(() => controller.text = '${priorities[index]}');
                     }
                   },
           ),

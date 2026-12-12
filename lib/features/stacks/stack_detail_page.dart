@@ -2182,6 +2182,7 @@ class _StackSortMenuState extends State<_StackSortMenu> {
                 style: SegmentedButton.styleFrom(
                   selectedBackgroundColor: colors.accent,
                   selectedForegroundColor: colors.onAccent,
+                  side: BorderSide.none,
                   minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 7,

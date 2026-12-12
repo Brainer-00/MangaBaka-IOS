@@ -6,6 +6,7 @@ import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 import 'package:mangabaka_app/features/news/models/news.dart';
 import 'package:mangabaka_app/features/news/services/news_service.dart';
@@ -32,6 +33,13 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     ('releases', 'updates_releases'),
   ];
   int _index = 0;
+  final _position = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
 
   void _select(int index) {
     if (_index != index) setState(() => _index = index);
@@ -52,30 +60,32 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Text(t('updates_caption')),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      for (final (index, (_, label)) in _types.indexed)
-                        ChoiceChip(
-                          label: Text(t(label)),
-                          selected: _index == index,
-                          onSelected: (_) => _select(index),
-                        ),
-                    ],
+                  child: MbSegmentedSelector(
+                    labels: [for (final (_, label) in _types) t(label)],
+                    alignment: AlignmentDirectional.centerStart,
+                    selected: _index,
+                    position: _position,
+                    onChanged: _select,
                   ),
                 ),
                 Expanded(
                   child: SiblingTabSwipe.pages(
                     index: _index,
                     length: _types.length,
+                    position: _position,
                     onChanged: _select,
-                    pageBuilder: (context, index) => _UpdatesCategory(
-                      type: _types[index].$1,
-                      active: _index == index,
-                    ),
+                    pageBuilder: (context, index) {
+                      final active = _index == index;
+                      return TickerMode(
+                        enabled: active,
+                        child: _UpdatesCategory(
+                          type: _types[index].$1,
+                          active: active,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],

@@ -171,9 +171,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CupertinoContextMenuAction), findsWidgets);
       expect(detailOpens, 1);
-      expect(marker, findsWidgets);
+      final preview = find.byKey(const ValueKey('series-context-preview'));
+      expect(preview, findsWidgets);
       auth.replaceGrant();
       await tester.pump();
+      expect(preview, findsNothing);
       expect(marker, findsNothing);
     },
   );

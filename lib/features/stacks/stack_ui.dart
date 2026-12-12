@@ -32,6 +32,7 @@ import '../../core/widgets/app_snack_bar.dart';
 import '../../core/widgets/design/detailed_editor_field.dart';
 import '../../core/widgets/design/mb_cover.dart';
 import '../../core/widgets/design/mb_selection_mark.dart';
+import '../../core/widgets/design/mb_segmented_selector.dart';
 import '../../core/widgets/guarded_draggable_sheet.dart';
 import '../library/constants/library_screen_constants.dart';
 import '../library/models/library_entry.dart';

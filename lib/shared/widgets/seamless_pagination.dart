@@ -11,6 +11,7 @@ class SeamlessPagination extends StatefulWidget {
     required this.itemCount,
     required this.onNext,
     required this.child,
+    this.generation,
   });
 
   final ScrollController controller;
@@ -19,6 +20,7 @@ class SeamlessPagination extends StatefulWidget {
   final int itemCount;
   final VoidCallback onNext;
   final Widget child;
+  final int? generation;
 
   @override
   State<SeamlessPagination> createState() => _SeamlessPaginationState();
@@ -54,8 +56,20 @@ class _SeamlessPaginationState extends State<SeamlessPagination> {
           ? widget.controller.offset
           : 0;
     }
+    final newGeneration = widget.generation != oldWidget.generation;
+    if (newGeneration) {
+      _layoutRequests = 0;
+      _filteredRequests = 0;
+      _requestedPage = null;
+      _requestedItemCount = null;
+      _allowContinuation = false;
+      _forwardScroll = false;
+      _usedBottomGesture = false;
+    }
     if (widget.ready &&
-        (!oldWidget.ready || widget.nextPage != oldWidget.nextPage)) {
+        (newGeneration ||
+            !oldWidget.ready ||
+            widget.nextPage != oldWidget.nextPage)) {
       _schedule();
     }
   }

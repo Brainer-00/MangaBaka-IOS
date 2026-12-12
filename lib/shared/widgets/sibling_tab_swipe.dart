@@ -12,7 +12,8 @@ class SiblingTabSwipe extends StatefulWidget {
     required this.onChanged,
     required this.child,
     this.enabled = true,
-  }) : pageBuilder = null;
+  }) : pageBuilder = null,
+       position = null;
 
   const SiblingTabSwipe.pages({
     super.key,
@@ -20,6 +21,7 @@ class SiblingTabSwipe extends StatefulWidget {
     required this.length,
     required this.onChanged,
     required this.pageBuilder,
+    this.position,
     this.enabled = true,
   }) : child = null;
 
@@ -29,6 +31,7 @@ class SiblingTabSwipe extends StatefulWidget {
   final Widget? child;
   final IndexedWidgetBuilder? pageBuilder;
   final bool enabled;
+  final ValueNotifier<double>? position;
 
   @override
   State<SiblingTabSwipe> createState() => _SiblingTabSwipeState();
@@ -40,6 +43,20 @@ class _SiblingTabSwipeState extends State<SiblingTabSwipe> {
   bool _dragging = false;
   Drag? _pageDrag;
   bool _settlingGesture = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages.addListener(_publishPosition);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishPosition();
+    });
+  }
+
+  void _publishPosition() {
+    if (!_pages.hasClients || !_pages.position.hasContentDimensions) return;
+    if (_pages.page case final page?) widget.position?.value = page;
+  }
 
   @override
   void didUpdateWidget(covariant SiblingTabSwipe oldWidget) {

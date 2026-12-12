@@ -238,75 +238,99 @@ class _StackPickerState extends State<_StackPicker>
           compact: true,
           canDrag: () => !exitLocked,
           dismiss: requestEditorDismissal,
-          body: (scroll) => SafeArea(
-            top: false,
-            child: CustomScrollView(
-              controller: scroll,
-              physics: const ClampingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverPadding(
-                  padding: _stackEditorInsets.copyWith(bottom: 0),
-                  sliver: SliverList.list(
-                    children: [
-                      Text(
-                        _t('stack_add_to'),
-                        style: Theme.of(context).textTheme.titleLarge,
+          body: (scroll) => ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .72,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: CustomScrollView(
+                      controller: scroll,
+                      // Small pickers fit their rows. Larger catalogues use a bounded,
+                      // lazy viewport even when rows wrap at large text sizes.
+                      shrinkWrap: stacks.length <= 6,
+                      physics: const ClampingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
                       ),
-                      if (!_live)
-                        _StackNotice(_t('stack_session_changed'))
-                      else if (!_controller.canRead)
-                        _StackPermission(_controller, _owner)
-                      else ...[
-                        if (!_controller.canWrite)
-                          _StackPermission(_controller, _owner, write: true),
-                        if (_loading || _saving)
-                          const LinearProgressIndicator(),
-                        if (_failure case final failure?)
-                          _StackNotice(failure, retry: _saving ? null : _load),
-                        if (!_loading && _stacks?.isEmpty == true)
-                          _StackNotice(_t('stack_no_eligible')),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverPadding(
+                          padding: _stackEditorInsets.copyWith(bottom: 0),
+                          sliver: SliverList.list(
+                            children: [
+                              Text(
+                                _t('stack_add_to'),
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              if (!_live)
+                                _StackNotice(_t('stack_session_changed'))
+                              else if (!_controller.canRead)
+                                _StackPermission(_controller, _owner)
+                              else ...[
+                                if (!_controller.canWrite)
+                                  _StackPermission(
+                                    _controller,
+                                    _owner,
+                                    write: true,
+                                  ),
+                                if (_loading || _saving)
+                                  const LinearProgressIndicator(),
+                                if (_failure case final failure?)
+                                  _StackNotice(
+                                    failure,
+                                    retry: _saving ? null : _load,
+                                  ),
+                                if (!_loading && _stacks?.isEmpty == true)
+                                  _StackNotice(_t('stack_no_eligible')),
+                              ],
+                            ],
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: _stackEditorInsets.copyWith(
+                            top: 0,
+                            bottom: 0,
+                          ),
+                          sliver: SliverList.builder(
+                            itemCount: stacks.length,
+                            itemBuilder: (context, index) {
+                              final stack = stacks[index];
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: ListenableBuilder(
+                                  listenable: SettingsManager(),
+                                  builder: (context, _) =>
+                                      _stackPickerThumbnail(stack.id),
+                                ),
+                                title: Text(stack.title),
+                                subtitle: stack.contains
+                                    ? Text(_t('stack_already_added'))
+                                    : null,
+                                trailing: Icon(
+                                  stack.contains ? Icons.check : Icons.add,
+                                ),
+                                enabled:
+                                    stack.canAdd &&
+                                    !stack.contains &&
+                                    !_loading &&
+                                    !_saving &&
+                                    !_uncertain &&
+                                    _controller.canWrite,
+                                onTap: _addAction(stack),
+                              );
+                            },
+                          ),
+                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                SliverPadding(
-                  padding: _stackEditorInsets.copyWith(top: 0, bottom: 0),
-                  sliver: SliverList.builder(
-                    itemCount: stacks.length,
-                    itemBuilder: (context, index) {
-                      final stack = stacks[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: ListenableBuilder(
-                          listenable: SettingsManager(),
-                          builder: (context, _) =>
-                              _stackPickerThumbnail(stack.id),
-                        ),
-                        title: Text(stack.title),
-                        subtitle: stack.contains
-                            ? Text(_t('stack_already_added'))
-                            : null,
-                        trailing: Icon(
-                          stack.contains ? Icons.check : Icons.add,
-                        ),
-                        enabled:
-                            stack.canAdd &&
-                            !stack.contains &&
-                            !_loading &&
-                            !_saving &&
-                            !_uncertain &&
-                            _controller.canWrite,
-                        onTap: _addAction(stack),
-                      );
-                    },
-                  ),
-                ),
-                SliverPadding(
-                  padding: _stackEditorInsets.copyWith(top: 0),
-                  sliver: SliverToBoxAdapter(
+                  Padding(
+                    padding: _stackEditorInsets.copyWith(top: 0),
                     child: Align(
                       alignment: AlignmentDirectional.centerEnd,
                       child: TextButton(
@@ -315,8 +339,8 @@ class _StackPickerState extends State<_StackPicker>
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

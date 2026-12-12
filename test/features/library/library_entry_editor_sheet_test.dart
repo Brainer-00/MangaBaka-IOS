@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'package:mangabaka_app/core/database/database.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
@@ -656,9 +657,9 @@ void main() {
       );
       expect(
         tester
-            .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
+            .widget<MbSegmentedSelector>(find.byType(MbSegmentedSelector))
             .selected,
-        isEmpty,
+        isNull,
       );
       await enter(tester, 'rating', '0');
       await enter(tester, 'library_editor_notes', 'Edited note');

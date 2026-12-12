@@ -350,8 +350,10 @@ class BrowseScreenState extends State<BrowseScreen> {
             child: MbPullToRefresh(
               onRefresh: refresh,
               visible: _section == 0,
+              reserveArtworkSpace: true,
               child: SeamlessPagination(
-                key: ValueKey(controller.resultsGeneration),
+                key: ValueKey(controller.catalogueViewGeneration),
+                generation: controller.resultsGeneration,
                 controller: scroll,
                 ready:
                     _visible &&

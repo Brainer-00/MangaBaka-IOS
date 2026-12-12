@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
+import 'package:mangabaka_app/core/widgets/design/mb_segmented_selector.dart';
 import 'package:mangabaka_app/shared/widgets/floating_search_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
@@ -238,6 +239,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
   late final _Catalog? _catalog;
   final _storage = PageStorageBucket();
   final _stacksKey = GlobalKey<StackOverviewState>();
+  final _privacyPosition = ValueNotifier<double>(0);
   var _stacks = false;
 
   void openSearch() {
@@ -274,6 +276,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
 
   @override
   void dispose() {
+    _privacyPosition.dispose();
     _catalog?.dispose();
     super.dispose();
   }
@@ -386,15 +389,19 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
       final controls = Row(
         children: [
           Expanded(
-            child: LibrarySectionSelector(
-              alignment: AlignmentDirectional.centerStart,
-              labels: [
-                _t('all'),
-                _t('collection_public'),
-                _t('collection_private'),
-              ],
-              selected: selected,
-              onChanged: select,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12),
+              child: MbSegmentedSelector(
+                alignment: AlignmentDirectional.centerStart,
+                labels: [
+                  _t('all'),
+                  _t('collection_public'),
+                  _t('collection_private'),
+                ],
+                selected: selected,
+                position: _privacyPosition,
+                onChanged: select,
+              ),
             ),
           ),
           Padding(
@@ -428,6 +435,7 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                   child: SiblingTabSwipe.pages(
                     index: selected,
                     length: 3,
+                    position: _privacyPosition,
                     enabled:
                         widget.active &&
                         !_stacks &&

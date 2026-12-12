@@ -169,6 +169,7 @@ class SeriesDetailBody extends StatelessWidget {
                                     child: SeriesSegmentedControl(
                                       selectedTab: state.selectedTab,
                                       onTabChanged: onTabChanged,
+                                      position: state.sectionPosition,
                                       horizontalPadding: 16,
                                     ),
                                   ),
@@ -187,6 +188,7 @@ class SeriesDetailBody extends StatelessWidget {
                               .indexOf(state.selectedTab)
                               .clamp(0, tabs.length - 1),
                           length: tabs.length,
+                          position: state.sectionPosition,
                           enabled: !state.libraryEditorOpen,
                           onChanged: (index) => onTabChanged(tabs[index]),
                           pageBuilder: (context, index) => CustomScrollView(

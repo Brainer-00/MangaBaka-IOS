@@ -48,6 +48,7 @@ class BrowseController extends ChangeNotifier {
   int? _nextPage;
   int? get nextPage => _nextPage;
   int get resultsGeneration => _requestGeneration;
+  int get catalogueViewGeneration => _catalogueViewGeneration;
   (int, int, String?) get bindingGeneration =>
       (_session, _authorization, _verifiedExclusionId);
   int? _matchingCount;
@@ -153,6 +154,7 @@ class BrowseController extends ChangeNotifier {
     _debounce?.cancel();
     _initialRequest = null;
     _requestGeneration++;
+    _catalogueViewGeneration++;
     _needsLoad = true;
     _nextPage = null;
     _matchingCount = null;
@@ -204,6 +206,9 @@ class BrowseController extends ChangeNotifier {
   /// this before touching state, so a slow page from an old search can never
   /// be appended to the results of a newer one.
   int _requestGeneration = 0;
+  // A changed query or account needs a fresh viewport. Refreshing the same
+  // catalogue only invalidates requests and pagination.
+  int _catalogueViewGeneration = 0;
 
   bool get isSearchMode =>
       _currentSearchQuery.trim().isNotEmpty ||

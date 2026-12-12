@@ -107,7 +107,7 @@ class _MixScreenState extends State<MixScreen> {
     return ScrollToTopViewport(
       controller: scroll,
       child: SeamlessPagination(
-        key: ValueKey(_controller.resultGeneration),
+        generation: _controller.resultGeneration,
         controller: scroll,
         ready: !_controller.loadingPage && _controller.error == null,
         nextPage: _controller.nextPage,
