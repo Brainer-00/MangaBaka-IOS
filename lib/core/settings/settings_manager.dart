@@ -4,7 +4,7 @@ import 'package:mangabaka_app/core/settings/setting_value.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_keys.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
+import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Every user preference, and the only place they are persisted.
@@ -127,10 +127,6 @@ class SettingsManager extends ChangeNotifier {
   );
   final _pushNotifications = BoolSetting(SettingsKeys.pushNotifications, false);
   final _autoSuggestBrowse = BoolSetting(SettingsKeys.autoSuggestBrowse, true);
-  final _autoSuggestLibrary = BoolSetting(
-    SettingsKeys.autoSuggestLibrary,
-    false,
-  );
   final _showTooltips = BoolSetting(SettingsKeys.showTooltips, true);
   final _reduceMotion = BoolSetting(SettingsKeys.reduceMotion, false);
   final _haptics = BoolSetting(SettingsKeys.haptics, true);
@@ -211,7 +207,6 @@ class SettingsManager extends ChangeNotifier {
     _hasCompletedOnboarding,
     _pushNotifications,
     _autoSuggestBrowse,
-    _autoSuggestLibrary,
     _showTooltips,
     _reduceMotion,
     _haptics,
@@ -332,7 +327,7 @@ class SettingsManager extends ChangeNotifier {
       _apply(_manualLogoColor, _validatedLogoColor(argb));
 
   int _validatedLogoColor(int argb) =>
-      ThemePresets.accentSwatches.any((color) => color.toARGB32() == argb)
+      iosIconVariants.any((variant) => variant.$1 == argb)
       ? argb
       : _manualLogoColor.defaultValue;
 
@@ -511,10 +506,6 @@ class SettingsManager extends ChangeNotifier {
   bool get autoSuggestBrowse => _autoSuggestBrowse.value;
   Future<void> setAutoSuggestBrowse(bool value) =>
       _apply(_autoSuggestBrowse, value);
-
-  bool get autoSuggestLibrary => _autoSuggestLibrary.value;
-  Future<void> setAutoSuggestLibrary(bool value) =>
-      _apply(_autoSuggestLibrary, value);
 
   bool get showTooltips => _showTooltips.value;
   Future<void> setShowTooltips(bool value) => _apply(_showTooltips, value);

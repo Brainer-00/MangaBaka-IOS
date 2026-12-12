@@ -37,73 +37,74 @@ class MixFilters extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton.icon(
-                onPressed: () => SearchFilterSheetLauncher.show(
-                  context,
-                  initialFilters: filters,
-                  onApply: controller.setFilters,
-                  filterContext: SearchFilterContext.mix,
-                  scope: (
-                    changes: controller,
-                    isCurrent: () => account == controller.accountRevision,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: () => SearchFilterSheetLauncher.show(
+                    context,
+                    initialFilters: filters,
+                    onApply: controller.setFilters,
+                    filterContext: SearchFilterContext.mix,
+                    scope: (
+                      changes: controller,
+                      isCurrent: () => account == controller.accountRevision,
+                    ),
+                  ),
+                  icon: const Icon(Icons.tune_rounded),
+                  label: Text(text('filters')),
+                ),
+                QuickFilterMenu<String>(
+                  label: format == ''
+                      ? text('browse_format')
+                      : options[format] ?? text('browse_custom_filter'),
+                  options: options,
+                  value: format,
+                  defaultValue: '',
+                  onSelected: (value) => controller.setFilters(
+                    filters.copyWith(
+                      type: [if (value.isNotEmpty) value],
+                      typeNot: [],
+                    ),
                   ),
                 ),
-                icon: const Icon(Icons.tune_rounded),
-                label: Text(text('filters')),
-              ),
-              QuickFilterMenu<String>(
-                label: format == ''
-                    ? text('browse_format')
-                    : options[format] ?? text('browse_custom_filter'),
-                options: options,
-                value: format,
-                defaultValue: '',
-                onSelected: (value) => controller.setFilters(
-                  filters.copyWith(
-                    type: [if (value.isNotEmpty) value],
-                    typeNot: [],
-                  ),
+                QuickFilterMenu<MixSort>(
+                  label: sorts[controller.sort]!,
+                  options: sorts,
+                  value: controller.sort,
+                  defaultValue: MixSort.bestMatch,
+                  onSelected: controller.setSort,
                 ),
-              ),
-              QuickFilterMenu<MixSort>(
-                label: sorts[controller.sort]!,
-                options: sorts,
-                value: controller.sort,
-                defaultValue: MixSort.bestMatch,
-                onSelected: controller.setSort,
-              ),
-              ContentRatingQuickMenu(
-                filters: filters,
-                onSelected: (next) async {
-                  bool isCurrent() =>
-                      context.mounted &&
-                      !controller.isDisposed &&
-                      ModalRoute.isCurrentOf(context) != false &&
-                      account == controller.accountRevision &&
-                      identical(controller.filters, filters);
+                ContentRatingQuickMenu(
+                  filters: filters,
+                  onSelected: (next) async {
+                    bool isCurrent() =>
+                        context.mounted &&
+                        !controller.isDisposed &&
+                        ModalRoute.isCurrentOf(context) != false &&
+                        account == controller.accountRevision &&
+                        identical(controller.filters, filters);
 
-                  if (isCurrent() &&
-                      await confirmRestrictedContent(
-                        context,
-                        next,
-                        isCurrent: isCurrent,
-                      ) &&
-                      isCurrent()) {
-                    controller.setFilters(next);
-                  }
-                },
-              ),
-              if (controller.hasFilters)
-                ClearFiltersAction(
-                  active: true,
-                  onPressed: controller.clearFilters,
+                    if (isCurrent() &&
+                        await confirmRestrictedContent(
+                          context,
+                          next,
+                          isCurrent: isCurrent,
+                        ) &&
+                        isCurrent()) {
+                      controller.setFilters(next);
+                    }
+                  },
                 ),
-            ],
+                if (controller.hasFilters)
+                  ClearFiltersAction(
+                    active: true,
+                    onPressed: controller.clearFilters,
+                  ),
+              ],
+            ),
           ),
           RestrictedContentNotice(filters: filters),
         ],

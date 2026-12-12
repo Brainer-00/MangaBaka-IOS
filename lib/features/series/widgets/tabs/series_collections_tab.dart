@@ -97,7 +97,8 @@ class SeriesCollectionsTab extends StatelessWidget {
                             child: CollectionCard(
                               collection: col,
                               onTap: () => Navigator.of(context).push(
-                                AppTransitions.slideRight(
+                                AppTransitions.hierarchy(
+                                  context,
                                   CollectionDetailScreen(collection: col),
                                 ),
                               ),

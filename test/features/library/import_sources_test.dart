@@ -266,9 +266,10 @@ void main() {
         sent = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(body, 200);
       });
-      final json = await AniListImporter(client: client).fetch('  someone ');
+      final result = await AniListImporter(client: client).fetch('  someone ');
       expect((sent['variables'] as Map)['user'], 'someone');
-      expect(ImportParser.parse(json), hasLength(3));
+      expect(result.username, 'someone');
+      expect(result.entries, hasLength(3));
     });
 
     test('a missing user and a dead server are told apart', () async {
@@ -331,7 +332,7 @@ void main() {
         });
         final importer = AniListImporter(client: client);
         addTearDown(importer.dispose);
-        final result = ImportParser.parse(await importer.fetch('reader'));
+        final result = (await importer.fetch('reader')).entries;
         expect(sent, 2);
         expect(result.map((entry) => entry.reference?.id), ['17', '18']);
         expect(result.first.sourceLists, {'Weekends', 'Favorites'});

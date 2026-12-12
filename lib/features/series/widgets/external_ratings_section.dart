@@ -1,6 +1,7 @@
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
+import 'package:mangabaka_app/core/widgets/design/mangabaka_mark.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
@@ -76,10 +77,7 @@ class ExternalRatingsSection extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  Text(
-                    'MangaBaka',
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
+                  const MangaBakaMark(size: 18),
                   Text(aggregate.toStringAsFixed(1)),
                   if (uri != null) const Icon(Icons.open_in_new, size: 14),
                 ],

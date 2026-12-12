@@ -4,7 +4,6 @@ import 'package:mangabaka_app/features/library/import/library_transfer_screen.da
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
 import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
@@ -16,7 +15,6 @@ import 'package:mangabaka_app/desktop/widgets/desktop_list_controls.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_sign_in_prompt.dart';
 import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
 import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
 import 'package:mangabaka_app/features/library/controllers/library_session.dart';
 import 'package:mangabaka_app/features/library/helpers/library_filter_helper.dart';
@@ -29,7 +27,6 @@ import 'package:mangabaka_app/features/library/widgets/library_search_bar.dart';
 import 'package:mangabaka_app/features/library/widgets/library_quick_filters.dart';
 import 'package:mangabaka_app/features/library/widgets/library_status_banners.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
@@ -60,8 +57,6 @@ class DesktopLibraryScreen extends StatefulWidget {
 
 class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
     implements DesktopRefreshable {
-  static final _logger = LoggingService.logger;
-
   /// The status key for the unfiltered "everything" view.
   static const allKey = LibraryScreenConstants.allKey;
 
@@ -164,11 +159,6 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
     Navigator.of(
       context,
     ).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
-  }
-
-  void _onResultSelected(AutocompleteSeriesResult result) {
-    _logger.info('Library autocomplete result selected');
-    _openDetail(BrowseHelpers.convertAutocompleteToSeries(result));
   }
 
   // ─── Filtering ───────────────────────────────────────────────────────────
@@ -435,9 +425,7 @@ class DesktopLibraryScreenState extends State<DesktopLibraryScreen>
                     child: LibrarySearchBar(
                       controller: _searchText,
                       focusNode: _search.focus,
-                      entriesStream: _session.entriesStream,
                       onChanged: _setQuery,
-                      onResultSelected: _onResultSelected,
                       showFilterButton: false,
                     ),
                   ),

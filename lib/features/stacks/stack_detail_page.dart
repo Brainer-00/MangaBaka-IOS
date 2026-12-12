@@ -964,17 +964,6 @@ class _StackDetailPageState extends State<_StackDetailPage> {
           !_reading &&
           eligible.any((entry) => _status(entry.id) == _untracked);
       final librarySelection = _addingLibrary && _libraryWritable;
-      final visibleStatuses = eligible
-          .map((entry) => _status(entry.id))
-          .toSet();
-      final scopes = <String?>[
-        null,
-        for (final state in [
-          ...LibraryScreenConstants.statusTabs.map((tab) => tab.key),
-          _untracked,
-        ])
-          if (visibleStatuses.contains(state)) state,
-      ];
       final canSearch = showSummary && canShow && detail != null;
       final searching = canSearch && _search.visible;
       return PopScope(
@@ -1050,13 +1039,9 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                       enabled: canSearch,
                       onChanged: (_) => _selected.clear(),
                       onClose: _selected.clear,
-                      child: SiblingTabSwipe.pages(
-                        index: math.max(0, scopes.indexOf(_filter)),
-                        length: scopes.length,
-                        onChanged: (index) => _setFilter(scopes[index]),
-                        enabled: !_inSelection && !searching,
-                        pageBuilder: (context, page) {
-                          final filter = scopes[page];
+                      child: Builder(
+                        builder: (context) {
+                          final filter = _filter;
                           final entries = [
                             if (canShow)
                               for (final entry
@@ -1090,7 +1075,7 @@ class _StackDetailPageState extends State<_StackDetailPage> {
                             child: MbPullToRefresh(
                               onRefresh: _refresh,
                               child: CustomScrollView(
-                                key: PageStorageKey(('stack-detail', filter)),
+                                key: PageStorageKey(('stack-detail', stack.id)),
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 keyboardDismissBehavior:
                                     ScrollViewKeyboardDismissBehavior.onDrag,

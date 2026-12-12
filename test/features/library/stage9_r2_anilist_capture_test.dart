@@ -34,8 +34,11 @@ void main() {
     'connected',
     'loading',
     'expired',
+    'authorization-error',
     'private',
     'rate-limit',
+    'public-ready',
+    'public-empty',
   ]) {
     testWidgets('AniList renders $state on the iOS platform', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -69,6 +72,34 @@ void main() {
               429,
               headers: {'retry-after': '45'},
             ),
+            'public-ready' || 'public-empty' => http.Response(
+              jsonEncode({
+                'data': {
+                  'MediaListCollection': {
+                    'user': {'id': 8, 'name': 'EveningReader'},
+                    'hasNextChunk': false,
+                    'lists': [
+                      if (state == 'public-ready')
+                        {
+                          'name': 'Weekend reads',
+                          'isCustomList': true,
+                          'entries': [
+                            {
+                              'status': 'CURRENT',
+                              'progress': 3,
+                              'media': {
+                                'id': 7,
+                                'title': {'english': 'Fixture manga'},
+                              },
+                            },
+                          ],
+                        },
+                    ],
+                  },
+                },
+              }),
+              200,
+            ),
             _ => throw StateError('Unexpected library request'),
           };
         }),
@@ -96,6 +127,11 @@ void main() {
             createConnection: (owner, source) => AniListConnection(
               ownerId: owner,
               importer: source,
+              authorize: state == 'authorization-error'
+                  ? (nonce) async =>
+                        'io.github.brainer00.mangabaka-ios://anilistredirect'
+                        '#error=unsupported_grant_type&state=$nonce'
+                  : null,
               read: (_) async => seed,
               now: () => now,
             ),
@@ -116,6 +152,37 @@ void main() {
             ? 'This AniList library is private'
             : 'Try again in 45s';
         expect(find.textContaining(expected), findsOneWidget);
+      } else if (state == 'public-ready' || state == 'public-empty') {
+        await tester.enterText(find.byType(TextField), 'eveningreader');
+        await tester.tap(find.text('Load public library'));
+        await tester.pumpAndSettle();
+        expect(find.text('EveningReader'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.textContaining('one per line'), findsNothing);
+        if (state == 'public-ready') {
+          expect(find.text('1 title ready for review'), findsOneWidget);
+          expect(find.text('Map source lists'), findsOneWidget);
+          expect(find.text('Use AniList reading statuses'), findsOneWidget);
+        } else {
+          expect(
+            find.text('No manga entries found in this collection.'),
+            findsOneWidget,
+          );
+          final match = find.widgetWithText(ElevatedButton, 'MATCH TITLES');
+          expect(tester.widget<ElevatedButton>(match).onPressed, isNull);
+        }
+      } else if (state == 'authorization-error') {
+        final connect = find.widgetWithText(OutlinedButton, 'Connect AniList');
+        await tester.tap(connect);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'AniList rejected the sign-in method. You can still load a public library by username.',
+          ),
+          findsOneWidget,
+        );
+        expect(connect.hitTestable(), findsOneWidget);
+        expect(find.text('Load public library'), findsOneWidget);
       } else if (state == 'connected') {
         expect(find.text('EveningReader'), findsOneWidget);
         expect(find.text('Disconnect'), findsOneWidget);

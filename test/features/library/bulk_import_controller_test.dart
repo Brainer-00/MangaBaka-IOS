@@ -1,11 +1,103 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
+import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 
 Series _series(String id, String title) =>
     Series.fromJson({'id': id, 'title': title, 'state': 'active'});
 
 void main() {
+  for (final size in [200, 500, 1050]) {
+    test(
+      'reviews $size rows without scheduling the entire source at once',
+      () async {
+        var requests = 0;
+        var active = 0;
+        var peak = 0;
+        final membershipBatches = <int>[];
+        final writes = <int>[];
+        final c = BulkImportController(
+          rejectOversized: true,
+          match: (title) async {
+            requests++;
+            active++;
+            peak = math.max(peak, active);
+            await Future<void>.value();
+            active--;
+            return [_series(title.split(' ').last, title)];
+          },
+          isInLibrary: (_) async => false,
+          checkMembership: (batch, _) async {
+            membershipBatches.add(batch.length);
+            return {};
+          },
+          addBatch: (_, _) async =>
+              throw StateError('Expected reviewed writes'),
+          submitRows: (batch) async {
+            writes.add(batch.length);
+            return (created: batch.length, skipped: 0, failed: 0, uncertain: 0);
+          },
+        );
+        addTearDown(c.dispose);
+        await c.start(
+          '''${List.generate(size, (i) => 'Title ${i + 1}').join('\n')}
+TITLE 1''',
+        );
+        expect(c.rows, hasLength(size));
+        if (size > 200) {
+          expect(requests, 50);
+          expect(c.remainingToMatch, size - 50);
+          expect(await c.addSelected(), 0);
+          expect(writes, isEmpty);
+        }
+        while (c.remainingToMatch > 0) {
+          await c.continueMatching();
+        }
+        expect(c.selectedCount, size);
+        expect(requests, size);
+        expect(peak, 4);
+        expect(membershipBatches.reduce(math.max), size > 200 ? 50 : 200);
+        expect(await c.addSelected(), size);
+        expect(writes.reduce(math.max), 100);
+        expect(c.report?.created, size);
+      },
+    );
+  }
+
+  test(
+    'a throttled match leaves unread rows queued for explicit retry',
+    () async {
+      var requests = 0;
+      var limited = true;
+      final c = BulkImportController(
+        match: (title) async {
+          requests++;
+          if (limited) {
+            throw ApiException(message: 'Fixture rate limit', statusCode: 429);
+          }
+          return [];
+        },
+        isInLibrary: (_) async => false,
+        addBatch: (_, _) async => 0,
+      );
+      addTearDown(c.dispose);
+      await c.start(List.generate(12, (i) => 'Title $i').join('\n'));
+      expect(requests, 4);
+      expect(c.remainingToMatch, 12);
+      expect(
+        c.rows.every((row) => row.status == ImportRowStatus.pending),
+        isTrue,
+      );
+      limited = false;
+      await c.continueMatching();
+      expect(requests, 16);
+      expect(c.remainingToMatch, 0);
+      expect(c.notFoundCount, 12);
+    },
+  );
+
   group('parseTitles', () {
     test('strips list markers, blanks and repeats', () {
       final titles = BulkImportController.parseTitles(

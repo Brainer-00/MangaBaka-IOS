@@ -2,6 +2,7 @@ import 'package:mangabaka_app/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
@@ -98,63 +99,139 @@ class SeriesDetailBody extends StatelessWidget {
       child: StreamBuilder<LibraryEntry?>(
         stream: entryStream,
         builder: (context, snapshot) {
+          final header = <Widget>[
+            SeriesDetailAppBar(
+              series: series,
+              title: series.getDisplayTitle(settings.defaultTitleLanguage),
+              entry: snapshot.data,
+              isWide: isWide || isTablet,
+              horizontalPadding: isWide ? 40 : 16,
+              onBack: () => Navigator.pop(context),
+              onShare: state.shareLink,
+              onDelete: () {
+                if (isTrackingSessionCurrent()) {
+                  state.showDeleteConfirmationDialog();
+                }
+              },
+              onCopy: state.copyToClipboard,
+              heroTagPrefix: state.widget.heroTagPrefix,
+            ),
+            if (state.fetchError) SeriesDetailErrorBanner(onRetry: onRetry),
+            SliverToBoxAdapter(child: AddToStackAction(series: series)),
+          ];
+          final canAdd =
+              isTrackingSessionCurrent() &&
+              snapshot.connectionState == ConnectionState.active &&
+              !snapshot.hasError;
+          const physics = BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          );
+          final sectionPages = !isWide && isLoaded;
+          final tabs = SeriesSegmentedControl.tabs;
+          Widget content({String? section}) => _layout(
+            series: series,
+            entry: snapshot.data,
+            isLoaded: isLoaded,
+            isWide: isWide,
+            canAdd: canAdd,
+            section: section,
+          );
           return RepaintBoundary(
             child: ScrollToTopViewport(
               bottom: isWide ? 12 : 76,
               child: MbPullToRefresh(
                 onRefresh: onRetry,
-                child: CustomScrollView(
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SeriesDetailAppBar(
-                      series: series,
-                      title: series.getDisplayTitle(
-                        settings.defaultTitleLanguage,
-                      ),
-                      entry: snapshot.data,
-                      isWide: isWide || isTablet,
-                      horizontalPadding: isWide ? 40.0 : 16.0,
-                      onBack: () => Navigator.pop(context),
-                      onShare: state.shareLink,
-                      onDelete: () {
-                        if (isTrackingSessionCurrent()) {
-                          state.showDeleteConfirmationDialog();
-                        }
-                      },
-                      onCopy: state.copyToClipboard,
-                      heroTagPrefix: state.widget.heroTagPrefix,
-                    ),
-                    if (state.fetchError)
-                      SeriesDetailErrorBanner(onRetry: onRetry),
-                    SliverToBoxAdapter(child: AddToStackAction(series: series)),
-                    SliverToBoxAdapter(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: _maxContentWidth,
+                notificationPredicate: (notification) =>
+                    notification.metrics.axis == Axis.vertical &&
+                    (sectionPages
+                        ? notification.depth <= 2
+                        : notification.depth == 0),
+                child: sectionPages
+                    ? NestedScrollView(
+                        physics: physics,
+                        headerSliverBuilder: (context, _) => [
+                          SliverOverlapAbsorber(
+                            handle:
+                                NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                  context,
+                                ),
+                            sliver: header.first,
                           ),
-                          child: _layout(
-                            series: series,
-                            entry: snapshot.data,
-                            isLoaded: isLoaded,
-                            isWide: isWide,
-                            canAdd:
-                                isTrackingSessionCurrent() &&
-                                snapshot.connectionState ==
-                                    ConnectionState.active &&
-                                !snapshot.hasError,
+                          ...header.skip(1),
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _SeriesSectionsHeader(
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ColoredBox(
+                                    color: context.colors.background,
+                                    child: SeriesSegmentedControl(
+                                      selectedTab: state.selectedTab,
+                                      onTabChanged: onTabChanged,
+                                      horizontalPadding: 16,
+                                    ),
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: context.colors.border,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        body: SiblingTabSwipe.pages(
+                          index: tabs
+                              .indexOf(state.selectedTab)
+                              .clamp(0, tabs.length - 1),
+                          length: tabs.length,
+                          enabled: !state.libraryEditorOpen,
+                          onChanged: (index) => onTabChanged(tabs[index]),
+                          pageBuilder: (context, index) => CustomScrollView(
+                            key: PageStorageKey((
+                              'series-section',
+                              series.id,
+                              tabs[index],
+                            )),
+                            physics: physics,
+                            slivers: [
+                              SliverOverlapInjector(
+                                handle:
+                                    NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                      context,
+                                    ),
+                              ),
+                              SliverToBoxAdapter(
+                                child: content(section: tabs[index]),
+                              ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 132),
+                              ),
+                            ],
                           ),
                         ),
+                      )
+                    : CustomScrollView(
+                        physics: physics,
+                        slivers: [
+                          ...header,
+                          SliverToBoxAdapter(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: _maxContentWidth,
+                                ),
+                                child: content(),
+                              ),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: isWide ? 80 : 132),
+                          ),
+                        ],
                       ),
-                    ),
-                    // Both floating controls clear the final content.
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: isWide ? 80 : 132),
-                    ),
-                  ],
-                ),
               ),
             ),
           );
@@ -169,7 +246,9 @@ class SeriesDetailBody extends StatelessWidget {
     required bool isLoaded,
     required bool isWide,
     required bool canAdd,
+    String? section,
   }) {
+    final tab = section ?? state.selectedTab;
     final title = series.getDisplayTitle(settings.defaultTitleLanguage);
     void setState(String value) {
       if (entry != null && isTrackingSessionCurrent()) {
@@ -211,7 +290,7 @@ class SeriesDetailBody extends StatelessWidget {
       series: series,
       entry: entry,
       l10n: l10n,
-      selectedTab: state.selectedTab,
+      selectedTab: tab,
       covers: state.covers,
       related: state.related,
       similar: state.similar,
@@ -267,24 +346,46 @@ class SeriesDetailBody extends StatelessWidget {
       );
     }
 
-    return swipe(
-      SeriesDetailMobileLayout(
-        series: series,
-        title: title,
-        entry: entry,
-        l10n: l10n,
-        isDataLoaded: isLoaded,
-        selectedTab: state.selectedTab,
-        onTabChanged: onTabChanged,
-        onStateChanged: setState,
-        onUpdateChapter: updateChapter,
-        onUpdateVolume: updateVolume,
-        onUpdateRating: updateRating,
-        onEditEntry: editEntry,
-        onAuthorTap: onAuthorTap,
-        onPublisherTap: onPublisherTap,
-        buildTabContent: (hPadding) => tabContent(hPadding: hPadding),
-      ),
+    return SeriesDetailMobileLayout(
+      series: series,
+      title: title,
+      entry: entry,
+      l10n: l10n,
+      isDataLoaded: isLoaded,
+      selectedTab: tab,
+      showTabs: section == null,
+      onTabChanged: onTabChanged,
+      onStateChanged: setState,
+      onUpdateChapter: updateChapter,
+      onUpdateVolume: updateVolume,
+      onUpdateRating: updateRating,
+      onEditEntry: editEntry,
+      onAuthorTap: onAuthorTap,
+      onPublisherTap: onPublisherTap,
+      buildTabContent: (hPadding) => tabContent(hPadding: hPadding),
     );
   }
+}
+
+class _SeriesSectionsHeader extends SliverPersistentHeaderDelegate {
+  const _SeriesSectionsHeader(this.child);
+
+  final Widget child;
+
+  @override
+  double get minExtent => 51;
+
+  @override
+  double get maxExtent => minExtent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => child;
+
+  @override
+  bool shouldRebuild(_SeriesSectionsHeader oldDelegate) =>
+      child != oldDelegate.child;
 }

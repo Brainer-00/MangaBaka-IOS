@@ -11,7 +11,6 @@ import 'package:mangabaka_app/core/utils/widget_utils.dart';
 import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
 import 'package:mangabaka_app/core/widgets/mb_pull_to_refresh.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
 import 'package:mangabaka_app/features/browse/widgets/filters/restricted_content_notice.dart';
 import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
 import 'package:mangabaka_app/features/library/controllers/library_session.dart';
@@ -31,7 +30,6 @@ import 'package:mangabaka_app/features/library/widgets/library_status_banners.da
 import 'package:mangabaka_app/features/library/widgets/library_tab_bar.dart';
 import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart' as api;
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
@@ -128,11 +126,6 @@ class LibraryScreenState extends State<LibraryScreen>
     setState(() => _filters = filters);
     _tabs.setFilters(filters);
     _tabs.autoSwitch();
-  }
-
-  void handleResultSelected(AutocompleteSeriesResult result) {
-    _logger.info('Library autocomplete result selected');
-    _navigateToSeriesDetail(BrowseHelpers.convertAutocompleteToSeries(result));
   }
 
   // ─── Lifecycle ───────────────────────────────────────────────────────────
@@ -412,8 +405,6 @@ class LibraryScreenState extends State<LibraryScreen>
             field: LibrarySearchBar(
               controller: _searchText,
               focusNode: _search.focus,
-              entriesStream: _session.entriesStream,
-              onResultSelected: handleResultSelected,
               onChanged: updateQuery,
               showFilterButton: false,
             ),

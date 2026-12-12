@@ -13,6 +13,7 @@ import 'package:mangabaka_app/features/library/import/import_sources.dart';
 import 'package:mangabaka_app/features/library/import/universal_import_document.dart';
 import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 
@@ -27,6 +28,7 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
   final _auth = getIt<ProfileAuthService>();
   final _mapping = <String, String>{};
   UniversalImportDocument? _source;
+  String? _label;
   int _revision = 0;
   late TransferIdentity _identity;
   bool _loading = false;
@@ -42,10 +44,13 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
     'start_date': 'transfer_map_start',
     'finish_date': 'transfer_map_finish',
     'note': 'transfer_map_note',
+    'read_link': 'transfer_read_link',
     'priority': 'transfer_map_priority',
     'is_private': 'profile_private_entry',
     'source': 'transfer_map_source',
     'source_id': 'transfer_map_source_id',
+    'mangabaka_id': 'transfer_map_mangabaka_id',
+    'source_lists': 'transfer_source_lists_detail',
   };
 
   @override
@@ -62,6 +67,7 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
     setState(() {
       _revision++;
       _source = null;
+      _label = null;
       _mapping.clear();
       _loading = false;
       _failed = false;
@@ -76,7 +82,7 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
 
   Future<void> _load({required bool clipboard}) async {
     final origin = TransferOrigin(_auth, context);
-    if (!origin.current) return;
+    if (!origin.current || _loading) return;
     final revision = ++_revision;
     setState(() {
       _loading = true;
@@ -85,14 +91,17 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
     bool current() => origin.current && _revision == revision;
     try {
       final String? text;
+      final String label;
       if (clipboard) {
         text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        label = _t('transfer_paste');
       } else {
         final file = await FilePicker.pickFile(
           type: FileType.custom,
           allowedExtensions: ['csv', 'json', 'gz'],
         );
         if (file == null || !current()) return;
+        label = file.name;
         final length = file.lengthSync() ?? await file.length();
         if (!current()) return;
         if (length == null) throw const FormatException();
@@ -109,6 +118,7 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
       if (!current()) return;
       setState(() {
         _source = source;
+        _label = label;
         _mapping
           ..clear()
           ..addEntries(
@@ -126,25 +136,36 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
     }
   }
 
-  void _review() {
+  Future<void> _review() async {
     final origin = TransferOrigin(_auth, context);
     final source = _source;
-    if (source == null || !origin.writable) return;
+    if (source == null || !origin.writable || _loading) return;
+    final revision = ++_revision;
+    final label = _label ?? _t('transfer_universal');
+    setState(() => _loading = true);
+    bool current() => origin.writable && _revision == revision;
     try {
-      final normalized = source.normalize(_mapping);
+      final entries = await compute(_reviewEntries, (
+        source,
+        Map<String, String>.of(_mapping),
+      ));
+      if (!mounted || !current()) return;
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => origin.authorized
-              ? BulkImportScreen(
-                  initialFormat: ImportFormat.json,
-                  sourceLabel: _t('transfer_universal'),
-                  initialInput: jsonEncode(normalized),
-                )
-              : const Scaffold(),
+        AppTransitions.hierarchy(
+          context,
+          BulkImportScreen(
+            initialFormat: ImportFormat.json,
+            sourceLabel: _t('transfer_universal'),
+            mappedSource: (label: label, entries: List.unmodifiable(entries)),
+          ),
         ),
       );
     } catch (_) {
-      setState(() => _failed = true);
+      if (current()) setState(() => _failed = true);
+    } finally {
+      if (origin.authorized && _revision == revision) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -182,10 +203,20 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
             if (_loading) const LinearProgressIndicator(),
             if (_failed) Text(_t('transfer_mapping_failed')),
             if (source != null) ...[
-              Text(
-                _t(
-                  'transfer_mapping_rows',
-                ).replaceAll('{count}', '${source.rows.length}'),
+              const SizedBox(height: 8),
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  leading: const Icon(Icons.table_rows_outlined),
+                  title: Text(_label ?? _t('transfer_universal')),
+                  subtitle: Text(
+                    source.rows.length == 1
+                        ? _t('transfer_mapping_one_row')
+                        : _t(
+                            'transfer_mapping_rows',
+                          ).replaceAll('{count}', '${source.rows.length}'),
+                  ),
+                ),
               ),
               for (final field in _fields.entries)
                 Padding(
@@ -210,21 +241,27 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
                           child: Text(column, overflow: TextOverflow.ellipsis),
                         ),
                     ],
-                    onChanged: (column) => setState(() {
-                      _failed = false;
-                      if (column == null || column.isEmpty) {
-                        _mapping.remove(field.key);
-                      } else {
-                        _mapping[field.key] = column;
-                      }
-                    }),
+                    onChanged: _loading
+                        ? null
+                        : (column) => setState(() {
+                            _failed = false;
+                            if (column == null || column.isEmpty) {
+                              _mapping.remove(field.key);
+                            } else {
+                              _mapping[field.key] = column;
+                            }
+                          }),
                   ),
                 ),
-              FilledButton(
-                onPressed: _mapping['title'] == null || !_auth.canWriteLibrary
+              FilledButton.icon(
+                onPressed:
+                    _loading ||
+                        _mapping['title'] == null ||
+                        !_auth.canWriteLibrary
                     ? null
                     : _review,
-                child: Text(_t('import_match')),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(_t('transfer_review_mapped')),
               ),
             ],
           ],
@@ -233,3 +270,12 @@ class _UniversalImportScreenState extends State<UniversalImportScreen> {
     );
   }
 }
+
+List<ImportEntry> _reviewEntries(
+  (UniversalImportDocument, Map<String, String>) input,
+) => ImportParser.parse(
+  jsonEncode(input.$1.normalize(input.$2)),
+  format: ImportFormat.json,
+  rejectOversized: true,
+  titleLimit: ImportParser.maxReviewTitles,
+);

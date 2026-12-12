@@ -339,12 +339,13 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     final before = _initial(field)?.toString() ?? '';
     final text = _value(field, raw);
     if (raw == before || text == before) return null;
+    if (field == _Field.rereads && text.isEmpty) return null;
     if (text.isEmpty) return _t('library_editor_clearing_unavailable');
 
     final min = field.min;
     if (min != null) {
       final max = field.max!;
-      final number = _number(text);
+      final number = field == _Field.rereads ? _integer(text) : _number(text);
       if (number != null && number.isFinite && number >= min && number <= max) {
         return null;
       }
@@ -370,6 +371,9 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     return null;
   }
 
+  int? _integer(String text) =>
+      RegExp(r'^\d+$').hasMatch(text) ? int.tryParse(text) : null;
+
   EntryField<T> _changed<T>(T? initial, T? value) =>
       value == null || value == initial
       ? const EntryField.omitted()
@@ -390,6 +394,16 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     return _changed(initial, _number(raw) as T?);
   }
 
+  EntryField<num> _rereadsField() {
+    final initial = _initial(_Field.rereads) as num?;
+    final text = _controllers[_Field.rereads]!.text.trim();
+    if (text == (initial?.toString() ?? '') ||
+        (text.isEmpty && (initial == null || initial == 0))) {
+      return const EntryField.omitted();
+    }
+    return _changed(initial, text.isEmpty ? 0 : _integer(text));
+  }
+
   LibraryEntryDraft _draft() => LibraryEntryDraft(
     lease: widget.lease,
     seriesId: widget.series.id,
@@ -403,7 +417,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     finishDate: _textField(_Field.finishDate),
     progressChapter: _numericField<num>(_Field.chapter),
     progressVolume: _numericField<num>(_Field.volume),
-    numberOfRereads: _numericField<num>(_Field.rereads),
+    numberOfRereads: _rereadsField(),
     readLink: _textField(_Field.readLink),
     isPrivate: _changed(_original?.isPrivate ?? false, _private),
     lists: _listsEditable && !setEquals(_originalLists, _selectedLists)
@@ -843,7 +857,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
                   onChanged: enabled && !_choosingStatus ? _selectStatus : null,
                 ),
               ),
-              _input(_Field.priority, helper: '10–30'),
+              _priorityInput(),
               if (pairFields)
                 _pair(
                   _dateInput(_Field.startDate),
@@ -855,7 +869,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
               ],
               Divider(color: colors.border, height: 1),
               if (pairFields) _pair(chapter, volume) else ...[chapter, volume],
-              _input(_Field.rereads),
+              _rereadsInput(),
               Divider(color: colors.border, height: 1),
               _input(_Field.readLink, hint: 'https://'),
               SwitchListTile(
@@ -912,6 +926,85 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
     ),
   );
 
+  Widget _priorityInput() {
+    final controller = _controllers[_Field.priority]!;
+    final value = num.tryParse(controller.text);
+    const priorities = {30, 20, 10};
+    return DetailedEditorField(
+      label: _t(_Field.priority.label),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          SegmentedButton<int>(
+            segments: [
+              for (final (value, label) in [
+                (30, 'stack_bulk_priority_high'),
+                (20, 'stack_bulk_priority_medium'),
+                (10, 'stack_bulk_priority_low'),
+              ])
+                ButtonSegment(value: value, label: Text(_t(label))),
+            ],
+            showSelectedIcon: false,
+            emptySelectionAllowed: true,
+            selected: {
+              if (value != null && priorities.contains(value)) value.toInt(),
+              if (value == null && _original == null) 20,
+            },
+            onSelectionChanged: !_editable
+                ? null
+                : (selection) {
+                    if (selection.isNotEmpty) {
+                      setState(() => controller.text = '${selection.single}');
+                    }
+                  },
+          ),
+          if (value != null && !priorities.contains(value))
+            Text(
+              _t(
+                'library_editor_previous_priority',
+              ).replaceAll('{value}', '$value'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rereadsInput() {
+    final controller = _controllers[_Field.rereads]!;
+    return _input(
+      _Field.rereads,
+      suffix: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, text, _) {
+          final input = text.text.trim();
+          final value = input.isEmpty ? 0 : _integer(input);
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: _t('library_editor_decrease_rereads'),
+                onPressed: !_editable || value == null || value <= 0
+                    ? null
+                    : () => controller.text = '${value - 1}',
+                icon: const Icon(Icons.remove),
+              ),
+              IconButton(
+                tooltip: _t('library_editor_increase_rereads'),
+                onPressed:
+                    !_editable || value == null || value < 0 || value >= 1000
+                    ? null
+                    : () => controller.text = '${value + 1}',
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _input(_Field field, {String? hint, String? helper, Widget? suffix}) {
     final label = _t(field.label);
     return DetailedEditorField(
@@ -924,6 +1017,7 @@ class _LibraryEntryEditorSheetState extends State<LibraryEntryEditorSheet>
         keyboardType: switch (field) {
           _Field.readLink => TextInputType.url,
           _Field.startDate || _Field.finishDate => TextInputType.datetime,
+          _Field.rereads => TextInputType.number,
           _ => TextInputType.numberWithOptions(decimal: true),
         },
         textInputAction: TextInputAction.next,

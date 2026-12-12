@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io' show Directory;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -472,11 +474,19 @@ void main() {
     tester,
   ) async {
     phone(tester);
+    const directories = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      directories,
+      (_) async => Directory.systemTemp.path,
+    );
     final auth = _CaptureAuth();
     final library = _CaptureLibrary();
     getIt.registerSingleton<ProfileAuthService>(auth);
     getIt.registerSingleton<LibraryService>(library);
     addTearDown(() async {
+      messenger.setMockMethodCallHandler(directories, null);
       await getIt.unregister<LibraryService>();
       await getIt.unregister<ProfileAuthService>();
     });
@@ -522,6 +532,14 @@ void main() {
     await tester.pumpAndSettle();
     await ready();
     await captureReviewWidget(tester, 'stage8-09-transfer-catalogue-dark');
+    final catalogueScroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    catalogueScroll.jumpTo(catalogueScroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await captureReviewWidget(tester, 'stage10-r1-transfer-catalogue-lower');
+    catalogueScroll.jumpTo(0);
+    await tester.pumpAndSettle();
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     for (final (label, id) in [
       ('MangaBaka', 'mangabaka-restore'),
@@ -569,6 +587,14 @@ void main() {
       tester,
       'stage9-transfer-portable-export-options',
     );
+    final readLinks = find.widgetWithText(
+      SwitchListTile,
+      'Include reading links',
+    );
+    await tester.ensureVisible(readLinks);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(readLinks).value, isFalse);
+    await captureReviewWidget(tester, 'stage10-r1-portable-privacy-options');
     navigator.pop();
     await tester.pumpAndSettle();
     for (final (label, palette) in [
@@ -662,6 +688,8 @@ void main() {
     await tester.pumpAndSettle();
     await captureReviewWidget(tester, 'stage8-12-score-comparison-light');
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
   });
 
   testWidgets('donut and scatter interrupt an in-progress dataset change', (

@@ -7,6 +7,7 @@ import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
 import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:mangabaka_app/core/widgets/design/mangabaka_mark.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
 import 'package:mangabaka_app/features/library/import/anilist_transfer_screen.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
@@ -28,7 +29,7 @@ class LibraryTransferScreen extends StatefulWidget {
 
   static void open(BuildContext context) => Navigator.of(
     context,
-  ).push(AppTransitions.slideRight(const LibraryTransferScreen()));
+  ).push(AppTransitions.hierarchy(context, const LibraryTransferScreen()));
 
   @override
   State<LibraryTransferScreen> createState() => _LibraryTransferScreenState();
@@ -38,6 +39,7 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
   bool _export = false;
 
   static const _website = 'https://mangabaka.org/my/library/import';
+  static const _conversion = 'https://malscraper.azurewebsites.net/';
 
   void _web(BuildContext context, String title, String explanation) =>
       Navigator.of(context).push(
@@ -75,13 +77,25 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
 
   Widget _section(BuildContext context, String key, List<Widget> rows) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 22),
+        padding: const EdgeInsets.only(bottom: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 7,
+          spacing: 8,
           children: [
             Text(_t(key), style: Theme.of(context).textTheme.titleMedium),
-            ...rows,
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final (index, row) in rows.indexed) ...[
+                    if (index > 0)
+                      const Divider(height: 1, indent: 66, endIndent: 14),
+                    row,
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       );
@@ -92,20 +106,17 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
     IconData icon,
     VoidCallback open, {
     bool external = false,
-  }) => Card(
-    margin: EdgeInsets.zero,
-    clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: _serviceIcon(label, icon),
-      title: Text(_t(label)),
-      subtitle: Text(_t(detail)),
-      trailing: Icon(
-        external ? Icons.open_in_new : Icons.chevron_right,
-        size: 20,
-      ),
-      onTap: open,
+  }) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+    horizontalTitleGap: 12,
+    leading: _serviceIcon(label, icon),
+    title: Text(_t(label)),
+    subtitle: Text(_t(detail)),
+    trailing: Icon(
+      external ? Icons.open_in_new : Icons.chevron_right,
+      size: 18,
     ),
+    onTap: open,
   );
 
   Widget _serviceIcon(String service, IconData fallback) {
@@ -115,34 +126,64 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
       'transfer_mihon' || 'transfer_mihon_tracker' => 'mihon.png',
       _ => null,
     };
+    final hostedLogo = switch (service) {
+      'transfer_mangaupdates' =>
+        'https://raw.githubusercontent.com/Oazzies/MangaBaka-App/'
+            '60c5e51c29a7451949f676eaf3aa19f902bc0328/assets/import/mangaupdates.png',
+      'transfer_comick' =>
+        'https://comick.dev/static/icons/unicorn-256_maskable.png',
+      'transfer_kitsu' =>
+        'https://raw.githubusercontent.com/hummingbird-me/kitsu-web/'
+            '2791b69cccfef97070697f6252b5d6e6f12864b0/src/assets/favicon-ios.png',
+      _ => null,
+    };
     return ExcludeSemantics(
       child: SizedBox.square(
-        dimension: 42,
-        child: logo == null
-            ? Icon(fallback)
-            : Center(
-                child: SizedBox.square(
-                  dimension: 35,
-                  child: logo == 'myanimelist.png'
-                      ? DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF2F5FF),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Image.asset(
-                              'assets/icons/transfer_$logo',
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        )
-                      : Image.asset(
-                          'assets/icons/transfer_$logo',
-                          fit: BoxFit.contain,
-                        ),
-                ),
+        dimension: 40,
+        child: Builder(
+          builder: (context) {
+            final glyph = Icon(fallback, color: context.colors.text, size: 20);
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: logo == 'myanimelist.png'
+                    ? const Color(0xFFF2F5FF)
+                    : context.colors.surfaceRaised,
+                borderRadius: BorderRadius.circular(9),
               ),
+              child: Center(
+                child: switch (service) {
+                  'transfer_mangabaka' => MangaBakaMark(
+                    size: 32,
+                    fallback: SizedBox.square(dimension: 32, child: glyph),
+                  ),
+                  _ when logo != null => ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.asset(
+                      'assets/icons/transfer_$logo',
+                      height: 32,
+                      width: 32,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => glyph,
+                    ),
+                  ),
+                  _ when hostedLogo != null => ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: WidgetUtils.networkImage(
+                      url: hostedLogo,
+                      width: 32,
+                      height: 32,
+                      memCacheWidth:
+                          (32 * MediaQuery.devicePixelRatioOf(context)).round(),
+                      placeholder: glyph,
+                      errorWidget: glyph,
+                    ),
+                  ),
+                  _ => glyph,
+                },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -171,10 +212,12 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
               segments: [
                 ButtonSegment(
                   value: false,
+                  icon: const Icon(Icons.download_outlined),
                   label: Text(_t('transfer_import_tab')),
                 ),
                 ButtonSegment(
                   value: true,
+                  icon: const Icon(Icons.upload_outlined),
                   label: Text(_t('transfer_export_tab')),
                 ),
               ],
@@ -231,6 +274,7 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                     ImportFormat.mangaUpdates,
                     extensions: const ['json', 'gz'],
                     instructions: 'transfer_mu_guide',
+                    acquisitionUrl: 'https://www.mangaupdates.com/my/lists',
                   ),
                 ),
                 _row(
@@ -247,18 +291,23 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                     acquisitionUrl: 'https://comick.dev/export',
                   ),
                 ),
+              ]),
+              _section(context, 'transfer_files_and_text', [
                 _row(
                   'transfer_universal',
                   'transfer_universal_import',
-                  Icons.tune,
+                  Icons.table_rows_outlined,
                   () => Navigator.of(context).push(
-                    AppTransitions.slideRight(const UniversalImportScreen()),
+                    AppTransitions.hierarchy(
+                      context,
+                      const UniversalImportScreen(),
+                    ),
                   ),
                 ),
                 _row(
                   'transfer_titles',
                   'transfer_text_import',
-                  Icons.notes,
+                  Icons.format_align_left_outlined,
                   () => _native(context, 'transfer_titles', ImportFormat.plain),
                 ),
               ]),
@@ -266,7 +315,7 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                 _row(
                   'transfer_kitsu',
                   'transfer_malscraper',
-                  Icons.code,
+                  Icons.transform,
                   () => _native(
                     context,
                     'transfer_kitsu',
@@ -274,13 +323,13 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                     allowExternalIds: false,
                     extensions: const ['xml', 'gz'],
                     instructions: 'transfer_kitsu_guide',
-                    acquisitionUrl: _website,
+                    acquisitionUrl: _conversion,
                   ),
                 ),
                 _row(
                   'transfer_anime_planet',
                   'transfer_malscraper',
-                  Icons.code,
+                  Icons.transform,
                   () => _native(
                     context,
                     'transfer_anime_planet',
@@ -288,7 +337,7 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                     allowExternalIds: false,
                     extensions: const ['xml', 'gz'],
                     instructions: 'transfer_anime_planet_guide',
-                    acquisitionUrl: _website,
+                    acquisitionUrl: _conversion,
                   ),
                 ),
               ]),
@@ -309,9 +358,9 @@ class _LibraryTransferScreenState extends State<LibraryTransferScreen> {
                   'transfer_mal',
                   'transfer_mal_export',
                   Icons.code,
-                  () => Navigator.of(
-                    context,
-                  ).push(AppTransitions.slideRight(const _MalExportScreen())),
+                  () => Navigator.of(context).push(
+                    AppTransitions.hierarchy(context, const _MalExportScreen()),
+                  ),
                 ),
                 _row(
                   'transfer_portable_json',
@@ -369,12 +418,23 @@ class _WebsiteTransferScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_t(title))),
+    appBar: AppBar(
+      title: Text(
+        _t(title == 'transfer_mihon_tracker' ? 'transfer_mihon_relink' : title),
+      ),
+    ),
     body: WidgetUtils.responsiveConstraint(
       ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Text(_t(explanation), style: Theme.of(context).textTheme.bodyLarge),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.language_outlined),
+              title: Text(_t('transfer_on_website')),
+              subtitle: Text(_t(explanation)),
+            ),
+          ),
           const SizedBox(height: 20),
           FilledButton.icon(
             icon: const Icon(Icons.open_in_new),
@@ -410,6 +470,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
   final _library = getIt<LibraryService>();
   final _auth = getIt<ProfileAuthService>();
   bool _private = false;
+  bool _includeMemberships = false;
+  bool _includeReadLinks = false;
   bool _busy = false;
   bool _failed = false;
   MalExport? _export;
@@ -441,6 +503,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     if (identity == _identity) return;
     _identity = identity;
     _private = false;
+    _includeMemberships = false;
+    _includeReadLinks = false;
     _states.clear();
     _list = null;
     _invalidate();
@@ -462,6 +526,8 @@ class _MalExportScreenState extends State<_MalExportScreen> {
     final revision = ++_revision;
     final includePrivate = _private;
     final portable = _portable;
+    final includeMemberships = portable && _includeMemberships;
+    final includeReadLinks = portable && _includeReadLinks;
     final states = Set<String>.of(_states);
     final list = _list?.id;
     bool current() =>
@@ -507,10 +573,19 @@ class _MalExportScreenState extends State<_MalExportScreen> {
             .toList(growable: false);
       });
       if (!current()) return;
+      final catalog = includeMemberships
+          ? await _library.importTargetLists(lease)
+          : const <AccountLibraryList>[];
+      if (!current()) return;
       final data = await compute(_encode, (
         entries: entries,
         includePrivate: includePrivate,
+        includeReadLinks: includeReadLinks,
         portable: portable,
+        listNames: {
+          for (final item in catalog)
+            if (includePrivate || !item.isPrivate) item.id: item.name,
+        },
       ));
       if (current()) setState(() => _export = data);
     } catch (_) {
@@ -637,20 +712,41 @@ class _MalExportScreenState extends State<_MalExportScreen> {
         ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (!_portable) ...[
-              Text(_t('transfer_export_scope')),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              _t(_portable ? 'transfer_json_fields' : 'transfer_xml_fields'),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: Icon(
+                  _portable ? Icons.data_object_outlined : Icons.code_outlined,
+                ),
+                title: Text(
+                  _t(_portable ? 'transfer_portable_json' : 'transfer_mal_xml'),
+                ),
+                subtitle: Text(
+                  _t(
+                    _portable ? 'transfer_json_fields' : 'transfer_xml_fields',
+                  ),
+                ),
+              ),
             ),
+            const SizedBox(height: 12),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_outlined),
               title: Text(_t('transfer_export_list')),
               subtitle: Text(_list?.name ?? _t('transfer_export_all_lists')),
+              trailing: const Icon(Icons.chevron_right),
               onTap: _busy || !_auth.canReadLibrary ? null : _chooseScope,
             ),
-            Text(_t('transfer_export_states')),
+            const SizedBox(height: 12),
+            Text(
+              _t('transfer_export_states'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            if (_states.isEmpty)
+              Text(
+                _t('transfer_all_states_hint'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             Wrap(
               spacing: 8,
               children: [
@@ -669,6 +765,7 @@ class _MalExportScreenState extends State<_MalExportScreen> {
                   ),
               ],
             ),
+            const Divider(height: 24),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(_t('transfer_include_private')),
@@ -689,6 +786,32 @@ class _MalExportScreenState extends State<_MalExportScreen> {
                       _delivery = null;
                     }),
             ),
+            if (_portable)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(_t('transfer_include_memberships')),
+                subtitle: Text(_t('transfer_membership_privacy')),
+                value: _includeMemberships,
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        _includeMemberships = value;
+                        _invalidate();
+                      },
+              ),
+            if (_portable)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(_t('transfer_include_read_links')),
+                subtitle: Text(_t('transfer_export_links_help')),
+                value: _includeReadLinks,
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        _includeReadLinks = value;
+                        _invalidate();
+                      },
+              ),
             FilledButton.icon(
               onPressed: _busy || !_auth.canReadLibrary ? null : _prepare,
               icon: const Icon(Icons.description_outlined),
@@ -706,11 +829,18 @@ class _MalExportScreenState extends State<_MalExportScreen> {
               ),
             if (result != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _t('transfer_export_result')
-                    .replaceAll('{written}', '${result.exported}')
-                    .replaceAll('{excluded}', '${result.excluded}')
-                    .replaceAll('{fields}', '${result.omittedFields}'),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.fact_check_outlined),
+                  title: Text(_t('transfer_export_preview')),
+                  subtitle: Text(
+                    _t('transfer_export_result')
+                        .replaceAll('{written}', '${result.exported}')
+                        .replaceAll('{excluded}', '${result.excluded}')
+                        .replaceAll('{fields}', '${result.omittedFields}'),
+                  ),
+                ),
               ),
               if (result.fieldLoss.isNotEmpty)
                 ExpansionTile(
@@ -753,7 +883,19 @@ class _MalExportScreenState extends State<_MalExportScreen> {
 }
 
 MalExport _encode(
-  ({List<LibraryEntry> entries, bool includePrivate, bool portable}) input,
+  ({
+    List<LibraryEntry> entries,
+    bool includePrivate,
+    bool includeReadLinks,
+    bool portable,
+    Map<int, String> listNames,
+  })
+  input,
 ) => input.portable
-    ? encodePortableLibrary(input.entries, includePrivate: input.includePrivate)
+    ? encodePortableLibrary(
+        input.entries,
+        includePrivate: input.includePrivate,
+        includeReadLinks: input.includeReadLinks,
+        listNames: input.listNames,
+      )
     : encodeMyAnimeList(input.entries, includePrivate: input.includePrivate);

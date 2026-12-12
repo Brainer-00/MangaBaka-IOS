@@ -391,7 +391,10 @@ void main() {
           home: Scaffold(body: MixFilters(controller: controller)),
         ),
       );
-      await tester.tap(find.byTooltip('content_rating'));
+      final rating = find.byTooltip('content_rating');
+      await tester.ensureVisible(rating);
+      await tester.pumpAndSettle();
+      await tester.tap(rating);
       await tester.pumpAndSettle();
       await tester.tap(find.text('content_rating_erotica'));
       await tester.pumpAndSettle();

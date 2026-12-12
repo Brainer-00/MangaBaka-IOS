@@ -1,6 +1,7 @@
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/import/import_review_details.dart';
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/features/library/import/import_options.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
@@ -38,6 +39,9 @@ class DesktopImportView extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onMatch;
   final VoidCallback onAdd;
+  final Widget? importOptions;
+  final ImportFieldOptions fieldOptions;
+  final Iterable<String> Function(ImportRow)? destinations;
 
   static const List<String> states = [
     'plan_to_read',
@@ -65,6 +69,9 @@ class DesktopImportView extends StatelessWidget {
     required this.onClear,
     required this.onMatch,
     required this.onAdd,
+    this.importOptions,
+    this.fieldOptions = const ImportFieldOptions(),
+    this.destinations,
   });
 
   static String formatKey(ImportFormat format) => switch (format) {
@@ -398,7 +405,12 @@ class DesktopImportView extends StatelessWidget {
 
   List<Widget> _reviewActions(LocalizationService l10n) {
     final c = controller;
-    final canAdd = c.selectedCount > 0 && !c.isAdding && !c.isMatching;
+    final canAdd =
+        c.selectedCount > 0 &&
+        !c.isAdding &&
+        !c.isMatching &&
+        !c.isCheckingMatch &&
+        c.remainingToMatch == 0;
     return [
       DesktopPillButton(
         label: l10n.translate(c.selectedCount == 0 ? 'select_all' : 'clear'),
@@ -455,6 +467,19 @@ class DesktopImportView extends StatelessWidget {
               ),
             ),
           ),
+        ?importOptions,
+        if (!c.isMatching && c.remainingToMatch > 0)
+          TextButton.icon(
+            onPressed: c.isAdding || c.isCheckingMatch
+                ? null
+                : c.continueMatching,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Text(
+              l10n
+                  .translate('transfer_continue_matching')
+                  .replaceAll('{count}', '${c.remainingToMatch}'),
+            ),
+          ),
         Expanded(
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(
@@ -478,7 +503,13 @@ class DesktopImportView extends StatelessWidget {
                         ? () => reviewImportMatch(context, c, row)
                         : null,
                   ),
-                  ImportReviewDetails(row, c.state),
+                  ImportReviewDetails(
+                    row,
+                    c.state,
+                    useSourceState: c.useSourceStates,
+                    fieldOptions: fieldOptions,
+                    destinationLists: destinations?.call(row) ?? const [],
+                  ),
                 ],
               );
             },

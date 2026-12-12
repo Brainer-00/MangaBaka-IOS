@@ -243,7 +243,8 @@ class _PublisherSeriesPageState extends State<PublisherSeriesPage> {
       heroTagPrefix: hero,
       extraBottomPadding: ScrollToTopViewport.clearance,
       onSeriesTap: (series) => Navigator.of(context).push(
-        AppTransitions.slideUp(
+        AppTransitions.detail(
+          context,
           SeriesDetailScreen(series: series, heroTagPrefix: hero),
         ),
       ),

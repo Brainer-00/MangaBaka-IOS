@@ -21,6 +21,7 @@ class SeriesDetailMobileLayout extends StatelessWidget {
   final LocalizationService l10n;
   final bool isDataLoaded;
   final String selectedTab;
+  final bool showTabs;
   final ValueChanged<String> onTabChanged;
   final Function(String) onStateChanged;
   final VoidCallback onUpdateChapter;
@@ -39,6 +40,7 @@ class SeriesDetailMobileLayout extends StatelessWidget {
     required this.l10n,
     required this.isDataLoaded,
     required this.selectedTab,
+    this.showTabs = true,
     required this.onTabChanged,
     required this.onStateChanged,
     required this.onUpdateChapter,
@@ -66,12 +68,18 @@ class SeriesDetailMobileLayout extends StatelessWidget {
               key: const ValueKey('mobile_content'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SeriesSegmentedControl(
-                  selectedTab: selectedTab,
-                  onTabChanged: onTabChanged,
-                  horizontalPadding: hPadding,
-                ),
-                Divider(height: 1, thickness: 1, color: context.colors.border),
+                if (showTabs) ...[
+                  SeriesSegmentedControl(
+                    selectedTab: selectedTab,
+                    onTabChanged: onTabChanged,
+                    horizontalPadding: hPadding,
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: context.colors.border,
+                  ),
+                ],
                 if (selectedTab == 'Info') ...[
                   const SizedBox(height: 22),
                   Padding(

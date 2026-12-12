@@ -138,6 +138,7 @@ void main() {
         'content_rating': 'safe',
       });
       final marker = find.byKey(const Key('lifted-cover'));
+      var detailOpens = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.build(
@@ -149,7 +150,7 @@ void main() {
               child: SeriesCoverActions(
                 series: series,
                 entry: null,
-                openDetails: () {},
+                openDetails: () => detailOpens++,
                 cover: const ColoredBox(
                   key: Key('lifted-cover'),
                   color: Colors.red,
@@ -160,12 +161,16 @@ void main() {
           ),
         ),
       );
+      await tester.tap(marker);
+      await tester.pumpAndSettle();
+      expect(detailOpens, 1);
       final touch = await tester.startGesture(tester.getCenter(marker));
       await tester.pump(const Duration(milliseconds: 550));
       await tester.pumpAndSettle();
       await touch.up();
       await tester.pumpAndSettle();
       expect(find.byType(CupertinoContextMenuAction), findsWidgets);
+      expect(detailOpens, 1);
       expect(marker, findsWidgets);
       auth.replaceGrant();
       await tester.pump();
@@ -220,7 +225,7 @@ void main() {
     await settings.setShowQuickProgress(true);
   });
   testWidgets(
-    'Home preview keeps the supplied artwork and follows the palette',
+    'Home preview renders three static palette-aware cover placeholders',
     (tester) async {
       phone(tester);
       for (final (name, palette) in [
@@ -243,28 +248,28 @@ void main() {
             palette,
           ),
         );
-        final context = tester.element(find.byType(ThemeMiniaturePreview));
-        await tester.runAsync(() async {
-          for (final asset in [
-            'tokyo_ghoul',
-            'vinland_saga',
-            'jujutsu_kaisen',
-          ]) {
-            await precacheImage(
-              ResizeImage(
-                AssetImage(
-                  'assets/branding/eirenyu/runtime/appearance_$asset.png',
-                ),
-                width: 144,
-              ),
-              context,
-            );
-          }
-        });
         await tester.pumpAndSettle();
-        expect(find.text('Tokyo Ghoul'), findsOneWidget);
-        expect(find.text('Vinland Saga'), findsOneWidget);
-        expect(find.text('Jujutsu Kaisen'), findsOneWidget);
+        final recommendations = find.byKey(
+          const Key('appearance_preview_recommendations'),
+        );
+        final placeholders = find.descendant(
+          of: recommendations,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.constraints?.maxHeight == 66 &&
+                (widget.decoration as BoxDecoration?)?.color ==
+                    palette.surfaceRaised,
+          ),
+        );
+        expect(placeholders, findsNWidgets(3));
+        expect(
+          find.descendant(of: recommendations, matching: find.byType(Image)),
+          findsNothing,
+        );
+        expect(find.text('Tokyo Ghoul'), findsNothing);
+        expect(find.text('Vinland Saga'), findsNothing);
+        expect(find.text('Jujutsu Kaisen'), findsNothing);
         expect(find.text('Kodansha'), findsNothing);
         expect(
           find.byKey(const Key('appearance_preview_publishers')),
@@ -339,8 +344,9 @@ void main() {
       final context = tester.element(find.byType(ForumScreen));
       await tester.runAsync(
         () => precacheImage(
-          const AssetImage(
-            'assets/branding/eirenyu/runtime/forum_eren_transparent.png',
+          ResizeImage(
+            const AssetImage('assets/branding/eirenyu/runtime/forum_eren.webp'),
+            width: (200 * MediaQuery.devicePixelRatioOf(context)).round(),
           ),
           context,
         ),
@@ -436,6 +442,12 @@ void main() {
       expect(selected.value, 0);
       final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
       expect(pages.page, inExclusiveRange(0, 1));
+      final heldPage = pages.page;
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(pages.page, heldPage);
+        expect(selected.value, 0);
+      }
       await gesture.cancel();
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.text('All lists')).dx, closeTo(196.5, .5));

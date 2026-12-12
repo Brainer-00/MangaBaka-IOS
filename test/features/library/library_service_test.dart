@@ -1179,6 +1179,44 @@ void main() {
       );
 
       test(
+        'reread zero clears on authoritative readback and one is stored',
+        () async {
+          await seedEntry();
+          final lease = mockAuth.libraryLease!;
+          final requests = <String>[];
+          int? remote = 1;
+          service = LibraryService(
+            auth: mockAuth,
+            httpClient: MockClient((request) async {
+              requests.add(request.method);
+              if (request.method == 'PATCH') {
+                final value = remote == 1 ? 0 : 1;
+                expect(jsonDecode(request.body), {'number_of_rereads': value});
+                remote = value == 0 ? null : value;
+                return http.Response('{"status":200,"data":true}', 200);
+              }
+              expect(request.method, 'GET');
+              return entryResponse({'number_of_rereads': remote});
+            }),
+          );
+          for (final value in [0, 1]) {
+            final result = await service.updateCompleteLibraryEntry(
+              LibraryEntryDraft(
+                lease: lease,
+                seriesId: '1',
+                numberOfRereads: EntryField.set(value),
+              ),
+            );
+            expect(result.outcome, LibrarySaveOutcome.saved);
+            expect(result.entry!.numberOfRereads, remote);
+            expect((await storedEntry()).numberOfRereads, remote);
+            expect((await storedEntry()).priority, 20);
+          }
+          expect(requests, ['PATCH', 'GET', 'PATCH', 'GET']);
+        },
+      );
+
+      test(
         'fresh Completed create and reset write authoritative progress together',
         () async {
           await seedEntry();

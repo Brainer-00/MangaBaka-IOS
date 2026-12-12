@@ -18,6 +18,8 @@ import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/theme/app_theme.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
+import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
 import 'package:mangabaka_app/features/library/screens/library_screen.dart';
@@ -29,6 +31,7 @@ import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
 import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
+import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
 import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
 import 'package:mangabaka_app/features/series/services/metadata_service.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
@@ -237,6 +240,8 @@ void main() {
     WidgetTester tester, {
     MbPalette? palette,
     bool capture = false,
+    TargetPlatform? platform,
+    bool reduceMotion = false,
   }) async {
     tester.view.physicalSize = const Size(375, 720);
     tester.view.devicePixelRatio = 1;
@@ -244,9 +249,19 @@ void main() {
     final app = MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: palette == null
-          ? null
-          : AppTheme.build(showTooltips: true, palette: palette),
-      builder: (_, child) => AppKeyboard(child: child!),
+          ? ThemeData(platform: platform)
+          : AppTheme.build(
+              showTooltips: true,
+              palette: palette,
+            ).copyWith(platform: platform),
+      builder: (context, child) => AppKeyboard(
+        child: MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
+      ),
       scrollBehavior: const KeyboardScrollBehavior(),
       navigatorObservers: [KeyboardRouteObserver()],
       home: const LibraryScreen(),
@@ -266,7 +281,6 @@ void main() {
     'Library floating search stays local and preserves filters and status',
     (tester) async {
       auth.changeAccount(firstLease);
-      await SettingsManager().setAutoSuggestLibrary(false);
       await mount(tester, palette: EirenYuPalette.dark, capture: true);
       library.entries.add([
         for (var i = 1; i <= 36; i++)
@@ -492,6 +506,161 @@ void main() {
     expect(find.byKey(const PageStorageKey('considering')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (reduced, haptics) in [
+    (false, false),
+    (false, true),
+    (true, false),
+    (true, true),
+  ]) {
+    testWidgets(
+      'Library cover opens details with Reduce Motion $reduced and haptics $haptics',
+      (tester) async {
+        auth.changeAccount(firstLease);
+        final settings = SettingsManager();
+        await settings.setHaptics(haptics);
+        await settings.setLibraryListStyle(
+          haptics ? AppListStyle.compactGrid : AppListStyle.comfortable,
+        );
+        await mount(
+          tester,
+          platform: TargetPlatform.iOS,
+          reduceMotion: reduced,
+        );
+        library.entries.add([_entry('3', 'reading')]);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(SeriesCoverActions).hitTestable().first);
+        await tester.pumpAndSettle();
+        expect(find.byType(SeriesDetailScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Library scroll starts during a tab settle with Reduce Motion $reduced and haptics $haptics',
+      (tester) async {
+        auth.changeAccount(firstLease);
+        await SettingsManager().setHaptics(haptics);
+        await mount(
+          tester,
+          platform: TargetPlatform.iOS,
+          reduceMotion: reduced,
+        );
+        library.entries.add([
+          for (var id = 1; id <= 50; id++) _entry('$id', 'reading'),
+        ]);
+        await tester.pumpAndSettle();
+        if (haptics) {
+          await tester.tap(find.text('READING'));
+          await tester.pumpAndSettle();
+        }
+        final viewport = find.byType(TabBarView);
+        final page = tester.widget<PageView>(find.byType(PageView));
+        final center = tester.getCenter(viewport);
+        final horizontal = haptics ? 270.0 : -270.0;
+        await tester.flingFrom(center, Offset(horizontal, 0), 1400);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(
+          page.controller!.page,
+          haptics ? inExclusiveRange(0.0, 0.5) : inExclusiveRange(0.5, 1.0),
+        );
+        final destination = tester
+            .widget<LibraryGridList>(
+              find.byKey(PageStorageKey(haptics ? 'all' : 'reading')),
+            )
+            .scrollController;
+        final start = await tester.startGesture(
+          center + Offset(haptics ? -95 : 95, 40),
+        );
+        await start.moveBy(const Offset(0, -45));
+        await tester.pump(const Duration(milliseconds: 16));
+        await start.moveBy(const Offset(0, -120));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(destination.offset, greaterThan(20));
+        await start.up();
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+          haptics ? 0 : 1,
+        );
+      },
+    );
+  }
+
+  for (final surface in ['Home', 'Browse']) {
+    testWidgets('$surface cover opens one Series Detail route on iOS', (
+      tester,
+    ) async {
+      final series = _entry('3', 'reading').series;
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(
+            showTooltips: true,
+            palette: EirenYuPalette.dark,
+          ).copyWith(platform: TargetPlatform.iOS),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: surface == 'Home'
+                  ? HomeRail(title: 'Fixture rail', series: [series])
+                  : BrowseResultsList(
+                      results: [series],
+                      scrollController: scroll,
+                      isLoading: false,
+                      shouldShowRanking: false,
+                      onSeriesTap: (selected) => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SeriesDetailScreen(series: selected),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SeriesCoverActions).hitTestable().first);
+      await tester.pumpAndSettle();
+      final details = find.byType(SeriesDetailScreen);
+      expect(tester.widget<SeriesDetailScreen>(details).series.id, series.id);
+      Navigator.of(tester.element(details)).pop();
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+    });
+  }
+
+  testWidgets(
+    'holding a tracked Library cover opens a menu over the visible list',
+    (tester) async {
+      auth.changeAccount(firstLease);
+      final entry = _entry('3', 'reading');
+      library.entryStream = Stream.value(entry).asBroadcastStream();
+      await mount(
+        tester,
+        palette: EirenYuPalette.dark,
+        platform: TargetPlatform.iOS,
+        capture: true,
+      );
+      library.entries.add([entry, _entry('4', 'reading')]);
+      await tester.pumpAndSettle();
+      final title = find.widgetWithText(EntryListItem, 'Owned series 3');
+      final cover = find.descendant(
+        of: title,
+        matching: find.byType(SeriesCoverActions),
+      );
+      await tester.longPress(cover);
+      await tester.pumpAndSettle();
+      final view = find.widgetWithText(PopupMenuItem<int>, 'View details');
+      expect(view, findsOneWidget);
+      expect(find.text('Update Progress'), findsOneWidget);
+      expect(find.text('Owned series 4'), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      await captureReviewWidget(tester, 'stage10-library-cover-quick-actions');
+      await tester.tap(view);
+      await tester.pumpAndSettle();
+      expect(find.byType(SeriesDetailScreen), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'progress uses actual status in both badge layouts and opens the update sheet',
@@ -865,7 +1034,6 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await SettingsManager().setAutoSuggestLibrary(false);
       await mount(tester, palette: EirenYuPalette.dark, capture: true);
       library.entries.add([
         for (final title in titles.entries)

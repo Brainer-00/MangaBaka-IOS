@@ -129,7 +129,8 @@ void main() {
   Series shareableSeries() => Series.fromJson({
     'id': '222',
     'title': 'The Apothecary Diaries',
-    'links': ['https://mangabaka.org/series/222'],
+    'state': 'active',
+    'type': 'manga',
   });
 
   final palettes = <String, MbPalette>{
@@ -200,11 +201,20 @@ void main() {
 
   group('SeriesDetailActionsMixin.shareLink', () {
     testWidgets(
-      'shows no_sharing_link snackbar when series has no mangabaka link',
+      'shows no_sharing_link snackbar when series has no eligible canonical destination',
       (tester) async {
-        // mockSeries222 has links: const [] — no mangabaka link present
         final svc = _FakeLibraryService();
-        await tester.pumpWidget(buildWidget(svc));
+        await tester.pumpWidget(
+          buildWidget(
+            svc,
+            seriesOverride: Series.fromJson({
+              'id': '222',
+              'title': 'Unavailable',
+              'state': 'inactive',
+              'type': 'manga',
+            }),
+          ),
+        );
         final state = tester.state<_TestWidgetState>(find.byType(_TestWidget));
 
         state.shareLink();
@@ -317,7 +327,7 @@ void main() {
       await tester.tap(find.byKey(const Key('series_copy_action')));
       await tester.pumpAndSettle();
 
-      expect(copiedText, 'https://mangabaka.org/series/222');
+      expect(copiedText, 'https://mangabaka.org/manga/222');
       expect(find.byType(SnackBar), findsOneWidget);
     });
 

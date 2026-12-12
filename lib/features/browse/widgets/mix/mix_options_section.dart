@@ -180,7 +180,7 @@ class MixToggleRow extends StatelessWidget {
             fontSize: 12,
           ),
         ),
-        trailing: Switch.adaptive(
+        trailing: Switch(
           value: value,
           onChanged: onChanged,
           activeThumbColor: MbPalette.readableOn(activeTrack),

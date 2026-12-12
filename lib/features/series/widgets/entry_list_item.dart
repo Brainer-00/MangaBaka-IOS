@@ -138,6 +138,7 @@ class _EntryListItemState extends State<EntryListItem> {
             entry: entry,
             openDetails: openDetails,
             cover: cover,
+            compactMenu: widget.isLibrary,
           );
     final isInLibrary = entry != null;
     final binding = _binding;

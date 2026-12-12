@@ -218,7 +218,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _logger.info('Navigating to series by author');
     Navigator.push(
       context,
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         BrowseResultsScreen(
           sortType: authorName,
           sortBy: 'popularity_desc',
@@ -232,7 +233,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _logger.info('Navigating to series by publisher');
     Navigator.push(
       context,
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         BrowseResultsScreen(
           sortType: publisherName,
           sortBy: 'popularity_desc',

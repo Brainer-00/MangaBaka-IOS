@@ -51,7 +51,7 @@ void main() {
     expect(find.text('Home Screen Icon'), findsOneWidget);
     expect(
       find.text(
-        'Custom colors work inside EirenYu, but the iPhone icon supports preset colors only.',
+        'Every theme’s default accent has a matching iPhone icon. With Match on, custom colors without a matching icon use the original crimson icon.',
       ),
       findsOneWidget,
     );
@@ -109,27 +109,37 @@ void main() {
       }
 
       await choose('light');
-      expect(requests, isEmpty);
+      expect(requests, ['IconCrimsonLight']);
       await choose('dark');
-      expect(requests, ['IconEmerald']);
+      expect(requests, ['IconCrimsonLight', 'IconEmerald']);
       await choose('system');
-      expect(requests, ['IconEmerald']);
+      expect(requests, ['IconCrimsonLight', 'IconEmerald']);
       dispatcher.platformBrightnessTestValue = Brightness.light;
       await tester.pumpAndSettle();
-      expect(requests, ['IconEmerald']);
+      expect(requests, ['IconCrimsonLight', 'IconEmerald']);
       await choose('light');
-      expect(requests, ['IconEmerald', null]);
+      expect(requests, ['IconCrimsonLight', 'IconEmerald', 'IconCrimsonLight']);
 
       await settings.setManualLogoColor(0xFF4CC9FF);
       await settings.setMatchLogoToAccent(false);
       icon.request();
       await tester.pumpAndSettle();
-      expect(requests, ['IconEmerald', null, 'IconHorizonBlue']);
+      expect(requests, [
+        'IconCrimsonLight',
+        'IconEmerald',
+        'IconCrimsonLight',
+        'IconHorizonBlue',
+      ]);
       await choose('dark');
       await choose('system');
       dispatcher.platformBrightnessTestValue = Brightness.dark;
       await tester.pumpAndSettle();
-      expect(requests, ['IconEmerald', null, 'IconHorizonBlue']);
+      expect(requests, [
+        'IconCrimsonLight',
+        'IconEmerald',
+        'IconCrimsonLight',
+        'IconHorizonBlue',
+      ]);
       expect(settings.manualLogoColor, 0xFF4CC9FF);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -600,7 +610,20 @@ void main() {
           of: gallery,
           matching: find.byType(EirenYuMark),
         );
-        expect(previews, findsNWidgets(names.length));
+        final accentColors = {
+          ...ThemePresets.accentSwatches,
+          for (final preset in ThemePresets.all)
+            for (final palette in [preset.dark, preset.light].nonNulls)
+              palette.accent,
+        };
+        expect(previews, findsNWidgets(accentColors.length));
+        expect(
+          tester
+              .widgetList<EirenYuMark>(previews)
+              .map((mark) => mark.color)
+              .toSet(),
+          accentColors,
+        );
         for (final (index, name) in names.indexed) {
           expect(
             find.descendant(of: option(index), matching: find.text(name)),

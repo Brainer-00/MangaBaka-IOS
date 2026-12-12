@@ -9,6 +9,12 @@ import 'package:mangabaka_app/core/motion/app_motion.dart';
 /// replacing another rather than a new screen sliding over a frozen one.
 abstract final class AppTransitions {
   static Route<T> hierarchy<T>(BuildContext context, Widget page) {
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return _HierarchyCupertinoRoute<T>(
+        builder: (_) => page,
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
+      );
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       return PageRouteBuilder<T>(
         pageBuilder: (_, _, _) => page,
@@ -16,11 +22,14 @@ abstract final class AppTransitions {
         reverseTransitionDuration: Duration.zero,
       );
     }
-    if (Theme.of(context).platform == TargetPlatform.iOS) {
-      return CupertinoPageRoute<T>(builder: (_) => page);
-    }
     return slideRight<T>(page);
   }
+
+  static Route<T> detail<T>(BuildContext context, Widget page) =>
+      Theme.of(context).platform == TargetPlatform.iOS ||
+          MediaQuery.disableAnimationsOf(context)
+      ? hierarchy<T>(context, page)
+      : slideUp<T>(page);
 
   static Widget _fadeThroughOutgoing(
     Animation<double> secondary,
@@ -136,4 +145,24 @@ abstract final class AppTransitions {
       reverseTransitionDuration: AppMotion.base,
     );
   }
+}
+
+/// Preserve the standard leading edge recognizer when motion is reduced.
+/// UIKit-style movement still follows a direct gesture; ordinary pushes and
+/// pops complete without a timed transition.
+class _HierarchyCupertinoRoute<T> extends CupertinoPageRoute<T> {
+  _HierarchyCupertinoRoute({
+    required super.builder,
+    required this.reduceMotion,
+  });
+
+  final bool reduceMotion;
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : super.reverseTransitionDuration;
 }

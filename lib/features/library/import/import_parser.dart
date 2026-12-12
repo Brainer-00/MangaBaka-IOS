@@ -30,6 +30,24 @@ enum ImportFormat {
 /// any.
 typedef ImportReference = ({String source, String id});
 
+enum ImportTrackingField {
+  chapter('progress_chapter', 'chapters'),
+  volume('progress_volume', 'volumes'),
+  rating('rating', 'transfer_review_rating'),
+  rereads('number_of_rereads', 'rereads'),
+  start('start_date', 'transfer_map_start'),
+  finish('finish_date', 'transfer_map_finish'),
+  priority('priority', 'transfer_map_priority'),
+  note('note', 'transfer_review_notes', sensitive: true),
+  readLink('read_link', 'transfer_read_link', sensitive: true);
+
+  const ImportTrackingField(this.key, this.label, {this.sensitive = false});
+
+  final String key;
+  final String label;
+  final bool sensitive;
+}
+
 class ImportTracking {
   const ImportTracking({
     this.chapter,
@@ -39,6 +57,7 @@ class ImportTracking {
     this.start,
     this.finish,
     this.note,
+    this.readLink,
     this.priority,
     this.isPrivate,
     this.invalid = const {},
@@ -85,6 +104,7 @@ class ImportTracking {
       start: start,
       finish: finish,
       note: field('note', (raw) => raw is String ? raw : null),
+      readLink: field('read_link', transferableLink),
       priority: number('priority', 30, minimum: 10, whole: true),
       isPrivate: field('is_private', (raw) => raw is bool ? raw : null),
       invalid: Set.unmodifiable(invalid),
@@ -92,9 +112,32 @@ class ImportTracking {
   }
 
   final num? chapter, volume, rating, rereads, priority;
-  final String? start, finish, note;
+  final String? start, finish, note, readLink;
   final bool? isPrivate;
   final Set<String> invalid;
+
+  Object? valueOf(ImportTrackingField field) => switch (field) {
+    ImportTrackingField.chapter => chapter,
+    ImportTrackingField.volume => volume,
+    ImportTrackingField.rating => rating,
+    ImportTrackingField.rereads => rereads,
+    ImportTrackingField.start => start,
+    ImportTrackingField.finish => finish,
+    ImportTrackingField.priority => priority,
+    ImportTrackingField.note => note,
+    ImportTrackingField.readLink => readLink,
+  };
+
+  static String? transferableLink(Object? raw) {
+    if (raw is! String || RegExp(r'\s').hasMatch(raw)) return null;
+    final url = Uri.tryParse(raw);
+    return url != null &&
+            (url.scheme == 'https' || url.scheme == 'http') &&
+            url.host.isNotEmpty &&
+            !url.authority.contains('@')
+        ? url.toString()
+        : null;
+  }
 }
 
 class ImportEntry {
@@ -106,6 +149,7 @@ class ImportEntry {
 
   final ImportTracking? tracking;
   final ImportReference? reference;
+  final List<ImportReference> alternateReferences;
   final Set<String> sourceLists;
 
   const ImportEntry(
@@ -113,6 +157,7 @@ class ImportEntry {
     this.state,
     this.tracking,
     this.reference,
+    this.alternateReferences = const [],
     this.sourceLists = const {},
   });
 
@@ -136,6 +181,7 @@ abstract final class ImportParser {
   /// Longest list accepted. Each title is a request, so an accidental paste of
   /// a whole document should not become hundreds of them.
   static const int maxTitles = 200;
+  static const int maxReviewTitles = 5000;
 
   /// Guesses the format of [text].
   static ImportFormat detect(String text, {String? fileName}) {
@@ -191,6 +237,7 @@ abstract final class ImportParser {
     bool useStates = true,
     String? fileName,
     bool rejectOversized = false,
+    int titleLimit = maxTitles,
   }) {
     final resolved = format == ImportFormat.auto
         ? detect(text, fileName: fileName)
@@ -207,6 +254,7 @@ abstract final class ImportParser {
       entries,
       useStates: useStates,
       rejectOversized: rejectOversized,
+      titleLimit: titleLimit,
     );
   }
 
@@ -216,6 +264,7 @@ abstract final class ImportParser {
     List<ImportEntry> entries, {
     required bool useStates,
     required bool rejectOversized,
+    required int titleLimit,
   }) {
     final seen = <String>{};
     final result = <ImportEntry>[];
@@ -227,7 +276,7 @@ abstract final class ImportParser {
           ? title.toLowerCase()
           : '${reference.source}:${reference.id}';
       if (!seen.add(key)) continue;
-      if (result.length >= maxTitles) {
+      if (result.length >= titleLimit) {
         if (rejectOversized) {
           throw const FormatException('Import title limit exceeded');
         }
@@ -239,6 +288,7 @@ abstract final class ImportParser {
           state: useStates ? entry.state : null,
           tracking: entry.tracking,
           reference: reference,
+          alternateReferences: entry.alternateReferences,
           sourceLists: entry.sourceLists,
         ),
       );
@@ -371,7 +421,16 @@ abstract final class ImportParser {
             title,
             state: status == null ? null : mapStatus(status),
             tracking: ImportTracking.fromFields(item),
-            reference: _reference(item['source'], item['source_id']),
+            reference:
+                _reference('mangabaka', item['mangabaka_id']) ??
+                _reference(item['source'], item['source_id']),
+            alternateReferences: switch (item['alternate_sources']) {
+              final List sources => List.unmodifiable([
+                for (final source in sources.whereType<Map>().take(3))
+                  ?_reference(source['source'], source['source_id']),
+              ]),
+              _ => const [],
+            },
             sourceLists: switch (item['source_lists']) {
               final List lists => Set.unmodifiable(
                 lists.whereType<String>().where(
@@ -537,6 +596,9 @@ abstract final class ImportParser {
     final provider = platform.trim().toLowerCase().replaceAll('_', '-');
     final id = rawId.toString().trim();
     final valid = switch (provider) {
+      'mangabaka' =>
+        RegExp(r'^[1-9][0-9]{0,9}$').hasMatch(id) &&
+            int.parse(id) <= 2147483647,
       'anilist' ||
       'my-anime-list' ||
       'kitsu' => RegExp(r'^[1-9][0-9]{0,14}$').hasMatch(id),

@@ -153,26 +153,43 @@ class LibraryBody extends StatelessWidget {
       return _buildEmptyLibraryState(context, l10n);
     }
 
-    return TabBarView(
-      controller: tabController,
-      children: [
-        for (final (index, tab) in LibraryScreenConstants.tabs.indexed)
-          NotificationListener<ScrollNotification>(
-            key: ValueKey(tab.key),
-            onNotification: (notification) =>
-                tabController.index == index &&
-                (onResultsScroll?.call(notification) ?? false),
-            child: LibraryGridList(
-              key: PageStorageKey(tab.key),
-              items: result!.getByTab(tab.key),
-              tabKey: tab.key,
-              scrollController: scrollControllers[tab.key]!,
-              onRefresh: onRefresh,
-              refreshKey: refreshKeys?[tab.key],
-              onItemTap: onItemTap,
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (notification) {
+        final source = notification.context;
+        if (notification.depth == 0 &&
+            notification.metrics.axis == Axis.horizontal &&
+            notification.dragDetails != null &&
+            source != null) {
+          // Keep the page's own drag and settle. A new touch must also hit
+          // the vertical Library list while the horizontal page is settling.
+          Scrollable.maybeOf(
+            source,
+            axis: Axis.horizontal,
+          )?.position.context.setIgnorePointer(false);
+        }
+        return false;
+      },
+      child: TabBarView(
+        controller: tabController,
+        children: [
+          for (final (index, tab) in LibraryScreenConstants.tabs.indexed)
+            NotificationListener<ScrollNotification>(
+              key: ValueKey(tab.key),
+              onNotification: (notification) =>
+                  tabController.index == index &&
+                  (onResultsScroll?.call(notification) ?? false),
+              child: LibraryGridList(
+                key: PageStorageKey(tab.key),
+                items: result!.getByTab(tab.key),
+                tabKey: tab.key,
+                scrollController: scrollControllers[tab.key]!,
+                onRefresh: onRefresh,
+                refreshKey: refreshKeys?[tab.key],
+                onItemTap: onItemTap,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

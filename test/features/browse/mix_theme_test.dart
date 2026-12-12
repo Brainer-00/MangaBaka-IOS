@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoContextMenuAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangabaka_app/core/di/service_locator.dart';
@@ -18,12 +19,14 @@ import 'package:mangabaka_app/features/browse/screens/mix_screen.dart';
 import 'package:mangabaka_app/features/browse/services/mix_service.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_dna_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_options_section.dart';
+import 'package:mangabaka_app/features/browse/widgets/mix/mix_results_sliver.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_seed_section.dart';
 import 'package:mangabaka_app/features/browse/widgets/mix/mix_state_views.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 import 'package:mangabaka_app/features/series/services/series_search_service.dart';
+import 'package:mangabaka_app/features/series/widgets/series_cover_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/review_capture.dart';
@@ -146,6 +149,64 @@ void main() {
     ThemePresets.byId('catppuccin')!.light!,
     EirenYuPalette.dark.withAccent(const Color(0xFF808080)),
   ];
+
+  testWidgets('Mix cover long press opens actions without navigating', (
+    tester,
+  ) async {
+    await tester.runAsync(LocalizationService().init);
+    addTearDown(LocalizationService.resetForTesting);
+    final suggestion = Series.fromJson({
+      'id': 15,
+      'title': 'Mix fixture',
+      'state': 'active',
+      'content_rating': 'safe',
+    });
+    service.resultForPage = (_, _) =>
+        MixResult(series: [suggestion], dna: [], seedCount: 1);
+    final controller = MixController()..addSeed(_series(2));
+    addTearDown(controller.dispose);
+    final opens = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(
+          showTooltips: true,
+          palette: EirenYuPalette.dark,
+        ).copyWith(platform: TargetPlatform.iOS),
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => CustomScrollView(
+              slivers: [
+                MixResultsSliver(
+                  controller: controller,
+                  l10n: LocalizationService(),
+                  onSeriesTap: (series) => opens.add(series.id),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final cover = find.byType(SeriesCoverActions).hitTestable();
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(opens, ['15']);
+    final touch = await tester.startGesture(tester.getCenter(cover));
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pumpAndSettle();
+    await touch.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoContextMenuAction), findsWidgets);
+    expect(opens, ['15']);
+    await tester.tap(
+      find.widgetWithText(CupertinoContextMenuAction, 'View details'),
+    );
+    await tester.pumpAndSettle();
+    expect(opens, ['15', '15']);
+  });
 
   testWidgets(
     'Mix screen follows palette and retains popularity across layouts',
@@ -372,7 +433,10 @@ void main() {
       expect(find.text('60 loaded'), findsNothing);
       expect(find.text('Clear filters'), findsOneWidget);
       await captureReviewWidget(tester, 's72-mix-active-filters');
-      await tester.tap(find.text('Clear filters'));
+      final clear = find.text('Clear filters');
+      await tester.ensureVisible(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(clear);
       await tester.pumpAndSettle();
       expect(find.byTooltip('Best Match'), findsOneWidget);
       expect(find.text('Moon Archive 01'), findsOneWidget);

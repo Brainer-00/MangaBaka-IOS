@@ -13,6 +13,8 @@ import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
+import 'package:mangabaka_app/features/library/import/import_options.dart';
+import 'package:mangabaka_app/features/library/import/import_parser.dart';
 
 String _t(String key) => LocalizationService().translate(key);
 
@@ -391,17 +393,113 @@ class ImportReviewSummary extends StatelessWidget {
   }
 }
 
+class ImportResultDialog extends StatelessWidget {
+  const ImportResultDialog({
+    super.key,
+    required this.report,
+    required this.unconfirmedMemberships,
+    required this.createdLists,
+  });
+
+  final ImportReport report;
+  final int unconfirmedMemberships;
+  final Iterable<String> createdLists;
+
+  bool get needsReview =>
+      report.failed > 0 ||
+      report.uncertain > 0 ||
+      report.unresolved > 0 ||
+      unconfirmedMemberships > 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final (heading, icon) = switch ((report.created > 0, needsReview)) {
+      (true, false) => ('transfer_result_added', Icons.check_circle_outline),
+      (true, true) => (
+        'transfer_result_partial',
+        Icons.pending_actions_outlined,
+      ),
+      (false, true) => ('transfer_result_attention', Icons.info_outline),
+      (false, false) => ('transfer_result_no_changes', Icons.info_outline),
+    };
+    final theme = Theme.of(context);
+    final entries = [
+      (
+        'transfer_result_created',
+        report.created,
+        Icons.library_add_check_outlined,
+      ),
+      ('import_in_library', report.existing, Icons.bookmark_added_outlined),
+      ('transfer_result_skipped', report.skipped, Icons.skip_next_outlined),
+      ('transfer_result_unresolved', report.unresolved, Icons.search_off),
+      ('transfer_result_failed', report.failed, Icons.error_outline),
+      ('transfer_result_uncertain', report.uncertain, Icons.schedule_outlined),
+    ];
+    return AlertDialog(
+      icon: Icon(icon, color: theme.colorScheme.primary),
+      title: Text(_t(heading)),
+      scrollable: true,
+      content: SizedBox(
+        width: 330,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (label, count, icon) in entries)
+              if (count > 0)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(icon, size: 20),
+                  title: Text(_t(label)),
+                  trailing: Text('$count', style: theme.textTheme.labelLarge),
+                ),
+            if (unconfirmedMemberships > 0)
+              Text(
+                _t(
+                  'transfer_report_membership',
+                ).replaceAll('{count}', '$unconfirmedMemberships'),
+              ),
+            if (createdLists.isNotEmpty)
+              Text(
+                _t(
+                  'transfer_report_lists_created',
+                ).replaceAll('{names}', createdLists.join(', ')),
+              ),
+            if (report.uncertain > 0 || report.failed > 0) ...[
+              const SizedBox(height: 8),
+              Text(_t('transfer_result_check_library')),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            _t(needsReview ? 'transfer_return_to_review' : 'mix_picker_done'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class ImportReviewDetails extends StatelessWidget {
   const ImportReviewDetails(
     this.row,
     this.defaultState, {
     super.key,
     this.destinationLists = const [],
+    this.useSourceState = true,
+    this.fieldOptions = const ImportFieldOptions(),
   });
 
   final ImportRow row;
   final String defaultState;
   final Iterable<String> destinationLists;
+  final bool useSourceState;
+  final ImportFieldOptions fieldOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -412,18 +510,24 @@ class ImportReviewDetails extends StatelessWidget {
 
   Widget _buildDetails(BuildContext context, Series series) {
     final tracking = row.tracking;
-    final state = _t(row.sourceState ?? defaultState);
+    final sourceState = useSourceState ? row.sourceState : null;
+    final state = _t(sourceState ?? defaultState);
     final missing = _t('transfer_review_missing');
     final invalid = _t('transfer_review_invalid_value');
     String field(String key, Object? value) =>
         tracking?.invalid.contains(key) == true
         ? invalid
         : value?.toString() ?? missing;
-    final privacy = switch (tracking?.isPrivate) {
-      true => _t('collection_private'),
-      false => _t('collection_public'),
-      null => null,
-    };
+    String displayed(ImportTrackingField option) {
+      if (tracking?.invalid.contains(option.key) == true) return invalid;
+      if (!fieldOptions.includes(option)) return _t('transfer_field_excluded');
+      if (option.sensitive) return _t('transfer_field_included');
+      return field(option.key, tracking?.valueOf(option));
+    }
+
+    final privacy = fieldOptions.privateEntry(tracking)
+        ? _t('collection_private')
+        : _t('collection_public');
     return ExpansionTile(
       key: ValueKey(('import-review', series.id, row.query)),
       tilePadding: const EdgeInsets.symmetric(horizontal: 14),
@@ -438,19 +542,20 @@ class ImportReviewDetails extends StatelessWidget {
           ),
           (
             'transfer_review_state',
-            row.sourceState == null
+            sourceState == null
                 ? '$state · ${_t('transfer_review_defaulted')}'
                 : state,
           ),
-          ('transfer_review_rating', field('rating', tracking?.rating)),
-          ('chapters', field('progress_chapter', tracking?.chapter)),
-          ('volumes', field('progress_volume', tracking?.volume)),
-          ('transfer_map_start', field('start_date', tracking?.start)),
-          ('transfer_map_finish', field('finish_date', tracking?.finish)),
-          ('rereads', field('number_of_rereads', tracking?.rereads)),
-          ('transfer_review_notes', field('note', tracking?.note)),
-          ('transfer_map_priority', field('priority', tracking?.priority)),
-          ('transfer_review_privacy', field('is_private', privacy)),
+          for (final option in ImportTrackingField.values)
+            if (tracking?.valueOf(option) != null ||
+                tracking?.invalid.contains(option.key) == true)
+              (option.label, displayed(option)),
+          (
+            'transfer_review_privacy',
+            tracking?.isPrivate == null
+                ? '$privacy · ${_t('transfer_review_defaulted')}'
+                : privacy,
+          ),
           if (row.sourceLists.isNotEmpty)
             ('transfer_source_lists_detail', row.sourceLists.join(', ')),
           (

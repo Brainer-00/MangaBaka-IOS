@@ -6,6 +6,7 @@ import 'package:mangabaka_app/core/settings/settings_enums.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/ios_home_icon.dart';
+import 'package:mangabaka_app/core/theme/ios_icon_variants.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/theme/theme_presets.dart';
 import 'package:mangabaka_app/core/widgets/design/eirenyu_mark.dart';
@@ -148,14 +149,14 @@ class AppearanceSettings extends StatelessWidget {
         spacing: 10,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (index, color) in ThemePresets.accentSwatches.indexed)
+          for (final (index, (argb, _)) in iosIconVariants.indexed)
             _logoOption(
               context,
               index,
-              color,
-              selected: selected == color.toARGB32(),
+              Color(argb),
+              selected: selected == argb,
               onPressed: () {
-                settings.setManualLogoColor(color.toARGB32());
+                settings.setManualLogoColor(argb);
                 IosHomeIconScope.request(context);
               },
             ),
@@ -205,11 +206,24 @@ class AppearanceSettings extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(_t(_accentNameKeys[index]), textAlign: TextAlign.center),
+            Text(_logoLabel(index, color), textAlign: TextAlign.center),
           ],
         ),
       ),
     );
+  }
+
+  String _logoLabel(int index, Color color) {
+    if (index < _accentNameKeys.length) return _t(_accentNameKeys[index]);
+    for (final preset in ThemePresets.all) {
+      if (preset.light?.accent == color) {
+        return '${_names[preset.id]} · ${_t('appearance_mode_light')}';
+      }
+      if (preset.dark?.accent == color) {
+        return '${_names[preset.id]} · ${_t('appearance_mode_dark')}';
+      }
+    }
+    return _t('appearance_logo_colour');
   }
 
   Widget _heading(String label, Color color) => Text(

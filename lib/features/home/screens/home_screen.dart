@@ -83,7 +83,8 @@ class HomeScreenState extends State<HomeScreen> {
 
   void _open(HomeDiscovery discovery, {TopGenre? category}) {
     Navigator.of(context).push(
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         HomeDiscoveryScreen(
           home: _home,
           discovery: discovery,
@@ -191,7 +192,8 @@ class HomeScreenState extends State<HomeScreen> {
                                 items: _home.preview,
                                 showWhenEmpty: true,
                                 onViewAll: () => Navigator.of(context).push(
-                                  AppTransitions.slideUp(
+                                  AppTransitions.detail(
+                                    context,
                                     RecommendationsScreen(
                                       service: _home.service,
                                       preview: _home.preview,

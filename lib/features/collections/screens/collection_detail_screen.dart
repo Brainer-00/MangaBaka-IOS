@@ -100,9 +100,9 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     try {
       final series = await getIt<SeriesService>().fetchSeries(id);
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).push(AppTransitions.slideRight(SeriesDetailScreen(series: series)));
+      Navigator.of(context).push(
+        AppTransitions.hierarchy(context, SeriesDetailScreen(series: series)),
+      );
     } catch (_) {
       // The series page is a convenience here; the works are the point.
     } finally {

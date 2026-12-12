@@ -41,8 +41,6 @@ class SettingsKeys {
       '${AppConstants.prefixStorageKey}push_notifications';
   static const String autoSuggestBrowse =
       '${AppConstants.prefixStorageKey}auto_suggest_browse';
-  static const String autoSuggestLibrary =
-      '${AppConstants.prefixStorageKey}auto_suggest_library';
   static const String discoveryStackStyle =
       '${AppConstants.prefixStorageKey}discovery_stack_style';
   static const String listStylePref =

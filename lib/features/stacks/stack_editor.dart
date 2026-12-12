@@ -67,6 +67,8 @@ class _StackPicker extends StatefulWidget {
 class _StackPickerState extends State<_StackPicker>
     with EditorDismissal<_StackPicker> {
   List<OwnedSeriesStack>? _stacks;
+  final _previews = <int, StackSummary>{};
+  String? _previewRatingsKey;
   String? _failure;
   bool _loading = false;
   bool _saving = false;
@@ -96,6 +98,8 @@ class _StackPickerState extends State<_StackPicker>
     if (access == _access) return;
     _access = access;
     _stacks = null;
+    _previews.clear();
+    _previewRatingsKey = null;
     _failure = null;
     _loading = false;
     _saving = false;
@@ -132,11 +136,54 @@ class _StackPickerState extends State<_StackPicker>
           _stacks = stacks;
           _uncertain = false;
         });
+        unawaited(_loadPreviews(access, stacks));
       }
     } catch (error) {
       if (_current(access)) setState(() => _failure = _error(error));
     } finally {
       if (_current(access)) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadPreviews(
+    StackAccess access,
+    List<OwnedSeriesStack> stacks,
+  ) async {
+    final ratings = _previewRatings();
+    final ratingsKey = ratings.join(',');
+    bool current() =>
+        _current(access) &&
+        identical(_stacks, stacks) &&
+        _previewRatings().join(',') == ratingsKey;
+    final missing = {
+      for (final stack in stacks)
+        if (_controller.previewSummary(stack.id, ratings) == null) stack.id,
+    };
+    if (missing.isEmpty) return;
+    Uri? next;
+    try {
+      do {
+        final page = await _controller.service.list(
+          access,
+          StackSection.created,
+          ratings,
+          next: next,
+          active: current,
+        );
+        if (!current()) return;
+        setState(() {
+          if (_previewRatingsKey != ratingsKey) _previews.clear();
+          _previewRatingsKey = ratingsKey;
+          for (final summary in page.items) {
+            if (missing.remove(summary.id) && !summary.spoiler) {
+              _previews[summary.id] = summary;
+            }
+          }
+        });
+        next = page.next;
+      } while (next != null && missing.isNotEmpty);
+    } catch (_) {
+      // Membership is still usable if the separate cover preview read fails.
     }
   }
 
@@ -181,73 +228,100 @@ class _StackPickerState extends State<_StackPicker>
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
-    builder: (context, _) => guardEditorDismissal(
-      _editorSheet(
-        context,
-        compact: true,
-        canDrag: () => !exitLocked,
-        dismiss: requestEditorDismissal,
-        body: (scroll) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            controller: scroll,
-            physics: const ClampingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            padding: _stackEditorInsets,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  _t('stack_add_to'),
-                  style: Theme.of(context).textTheme.titleLarge,
+    builder: (context, _) {
+      final stacks = _live && _controller.canRead
+          ? _stacks ?? const <OwnedSeriesStack>[]
+          : const <OwnedSeriesStack>[];
+      return guardEditorDismissal(
+        _editorSheet(
+          context,
+          compact: true,
+          canDrag: () => !exitLocked,
+          dismiss: requestEditorDismissal,
+          body: (scroll) => SafeArea(
+            top: false,
+            child: CustomScrollView(
+              controller: scroll,
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverPadding(
+                  padding: _stackEditorInsets.copyWith(bottom: 0),
+                  sliver: SliverList.list(
+                    children: [
+                      Text(
+                        _t('stack_add_to'),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      if (!_live)
+                        _StackNotice(_t('stack_session_changed'))
+                      else if (!_controller.canRead)
+                        _StackPermission(_controller, _owner)
+                      else ...[
+                        if (!_controller.canWrite)
+                          _StackPermission(_controller, _owner, write: true),
+                        if (_loading || _saving)
+                          const LinearProgressIndicator(),
+                        if (_failure case final failure?)
+                          _StackNotice(failure, retry: _saving ? null : _load),
+                        if (!_loading && _stacks?.isEmpty == true)
+                          _StackNotice(_t('stack_no_eligible')),
+                      ],
+                    ],
+                  ),
                 ),
-                if (!_live)
-                  _StackNotice(_t('stack_session_changed'))
-                else if (!_controller.canRead)
-                  _StackPermission(_controller, _owner)
-                else ...[
-                  if (!_controller.canWrite)
-                    _StackPermission(_controller, _owner, write: true),
-                  if (_loading || _saving) const LinearProgressIndicator(),
-                  if (_failure case final failure?)
-                    _StackNotice(failure, retry: _saving ? null : _load),
-                  if (!_loading && _stacks?.isEmpty == true)
-                    _StackNotice(_t('stack_no_eligible')),
-                  for (final stack in _stacks ?? const <OwnedSeriesStack>[])
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: _stackPickerThumbnail(stack.id),
-                      title: Text(stack.title),
-                      subtitle: stack.contains
-                          ? Text(_t('stack_already_added'))
-                          : null,
-                      trailing: Icon(stack.contains ? Icons.check : Icons.add),
-                      enabled:
-                          stack.canAdd &&
-                          !stack.contains &&
-                          !_loading &&
-                          !_saving &&
-                          !_uncertain &&
-                          _controller.canWrite,
-                      onTap: _addAction(stack),
+                SliverPadding(
+                  padding: _stackEditorInsets.copyWith(top: 0, bottom: 0),
+                  sliver: SliverList.builder(
+                    itemCount: stacks.length,
+                    itemBuilder: (context, index) {
+                      final stack = stacks[index];
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: ListenableBuilder(
+                          listenable: SettingsManager(),
+                          builder: (context, _) =>
+                              _stackPickerThumbnail(stack.id),
+                        ),
+                        title: Text(stack.title),
+                        subtitle: stack.contains
+                            ? Text(_t('stack_already_added'))
+                            : null,
+                        trailing: Icon(
+                          stack.contains ? Icons.check : Icons.add,
+                        ),
+                        enabled:
+                            stack.canAdd &&
+                            !stack.contains &&
+                            !_loading &&
+                            !_saving &&
+                            !_uncertain &&
+                            _controller.canWrite,
+                        onTap: _addAction(stack),
+                      );
+                    },
+                  ),
+                ),
+                SliverPadding(
+                  padding: _stackEditorInsets.copyWith(top: 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        onPressed: exitLocked ? null : requestEditorDismissal,
+                        child: Text(_t('close')),
+                      ),
                     ),
-                ],
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    onPressed: exitLocked ? null : requestEditorDismissal,
-                    child: Text(_t('close')),
                   ),
                 ),
               ],
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   VoidCallback? _addAction(OwnedSeriesStack stack) {
@@ -255,46 +329,46 @@ class _StackPickerState extends State<_StackPicker>
     return access == null ? null : () => _add(access, stack);
   }
 
-  Widget? _stackPickerThumbnail(int id) {
+  Widget _stackPickerThumbnail(int id) {
     final ratings = _previewRatings();
-    final preview = _controller.previewSummary(id, ratings);
-    if (preview != null && preview.covers.isNotEmpty) {
-      return _StackCoverPolicy(
-        covers: [preview.covers.first],
+    final preview =
+        _controller.previewSummary(id, ratings) ??
+        (_previewRatingsKey == ratings.join(',') ? _previews[id] : null);
+    final fanned =
+        SettingsManager().discoveryStackStyle == DiscoveryStackStyle.fanned;
+    return SizedBox(
+      width: 62,
+      height: 42,
+      child: _StackCoverPolicy(
+        covers: preview?.covers.take(4).toList() ?? const [],
         builder: (context, covers, ratings, blurUnknown) {
-          final cover = covers.first;
-          final rating = ratings[cover.seriesId];
-          return _stackCover(
-            context,
-            StackCover(
-              cover.seriesId,
-              rating == null || _showRating(rating) ? cover.url : null,
-              rating: rating,
-            ),
-            36,
-            54,
-            blurUnknown: blurUnknown,
-          );
+          final allowed = [
+            for (final cover in covers)
+              if ((cover.rating ?? ratings[cover.seriesId])
+                  case final String rating when _showRating(rating))
+                StackCover(cover.seriesId, cover.url, rating: rating)
+              else if (cover.rating == null && ratings[cover.seriesId] == null)
+                cover,
+          ];
+          return fanned
+              ? _FannedStackArtwork(covers: allowed, blurUnknown: blurUnknown)
+              : Row(
+                  spacing: 2,
+                  children: [
+                    for (var slot = 0; slot < 3; slot++)
+                      _stackCover(
+                        context,
+                        allowed.elementAtOrNull(slot),
+                        19,
+                        29,
+                        radius: 3,
+                        blurUnknown: blurUnknown,
+                      ),
+                  ],
+                );
         },
-      );
-    }
-    final detail = _controller.detail(id);
-    if (detail == null ||
-        _controller.isDetailStale(id) ||
-        detail.summary.spoiler ||
-        !ratings.contains(detail.summary.rating.name)) {
-      return null;
-    }
-    final series = detail.entries
-        .map((entry) => entry.series)
-        .nonNulls
-        .where(
-          (series) =>
-              ratings.contains(series.contentRating) &&
-              series.coverUrl.isNotEmpty,
-        )
-        .firstOrNull;
-    return series == null ? null : _seriesThumbnail(context, series);
+      ),
+    );
   }
 }
 

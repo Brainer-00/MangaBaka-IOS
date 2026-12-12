@@ -119,6 +119,7 @@ void main() {
     int? rating = 86,
     String note = 'A private note\nAnother line',
     String state = 'reading',
+    num? rereads = 2,
   }) => LibraryEntry(
     id: '48',
     series: series,
@@ -128,7 +129,7 @@ void main() {
     finishDate: '2024-03-20',
     progressChapter: 11,
     progressVolume: 4,
-    numberOfRereads: 2,
+    numberOfRereads: rereads,
     isPrivate: true,
     readLink: 'https://example.test/private',
     listIds: ids,
@@ -469,9 +470,9 @@ void main() {
       expect(find.textContaining('Saved', findRichText: true), findsOneWidget);
       await tap(tester, 'notes_write');
       expect(notes(tester).text, raw);
-      await enter(tester, 'library_editor_priority', '26');
+      await tap(tester, 'stack_bulk_priority_high');
       await tap(tester, 'save');
-      expect(library.updates.single.toJson(), {'priority': 26});
+      expect(library.updates.single.toJson(), {'priority': 30});
     },
   );
 
@@ -553,12 +554,16 @@ void main() {
     await tester.ensureVisible(find.text(tr('rereading').toUpperCase()));
     await tester.tap(find.text(tr('rereading').toUpperCase()));
     await tester.pumpAndSettle();
-    await enter(tester, 'library_editor_priority', '21,5');
+    await tap(tester, 'stack_bulk_priority_low');
     await enter(tester, 'library_editor_start_date', '2024-02-29');
     await enter(tester, 'library_editor_finish_date', '2024-03-02');
     await enter(tester, 'chapters', '18');
     await enter(tester, 'volumes', '6');
-    await enter(tester, 'library_editor_rereads', '3');
+    await enter(tester, 'library_editor_rereads', '2');
+    final increment = find.byTooltip(tr('library_editor_increase_rereads'));
+    await tester.ensureVisible(increment);
+    await tester.tap(increment);
+    await tester.pump();
     await enter(
       tester,
       'library_editor_read_link',
@@ -583,7 +588,7 @@ void main() {
     expect(library.creates.single.seriesId, series.id);
     expect(library.creates.single.toJson(), {
       'state': 'rereading',
-      'priority': 21.5,
+      'priority': 10,
       'start_date': '2024-02-29',
       'finish_date': '2024-03-02',
       'progress_chapter': 18,
@@ -628,7 +633,6 @@ void main() {
       await show(tester, edit: true);
       expect(find.text(tr('reading').toUpperCase()), findsOneWidget);
       for (final (key, expected) in [
-        ('library_editor_priority', '21.5'),
         ('library_editor_start_date', '2024-01-02'),
         ('library_editor_finish_date', '2024-03-20'),
         ('chapters', '11'),
@@ -644,7 +648,18 @@ void main() {
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isTrue,
       );
-      await enter(tester, 'library_editor_priority', '21,5');
+      expect(
+        find.text(
+          tr('library_editor_previous_priority').replaceAll('{value}', '21.5'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
+            .selected,
+        isEmpty,
+      );
       await enter(tester, 'rating', '0');
       await enter(tester, 'library_editor_notes', 'Edited note');
       await tap(tester, 'save');
@@ -725,6 +740,86 @@ void main() {
     ]);
   });
 
+  testWidgets('Decrementing the last reread submits a documented zero', (
+    tester,
+  ) async {
+    library.entry = existing(rereads: 1);
+    await show(tester, edit: true);
+    final minus = find.byTooltip(tr('library_editor_decrease_rereads'));
+    await tester.ensureVisible(minus);
+    await tester.tap(minus);
+    await tester.pump();
+    await tap(tester, 'save');
+    expect(library.updates.single.toJson(), {'number_of_rereads': 0});
+  });
+
+  for (final (initial, input, expected) in [
+    (0, 'increment', 1),
+    (3, '0', 0),
+    (3, '', 0),
+    (4, '1000', 1000),
+    (null, '', null),
+    (null, '0', 0),
+    (6, '6', null),
+  ]) {
+    testWidgets('Rereads $initial with input "$input" submits $expected', (
+      tester,
+    ) async {
+      library.entry = existing(rereads: initial);
+      await show(tester, edit: true);
+      if (input == 'increment') {
+        final plus = find.byTooltip(tr('library_editor_increase_rereads'));
+        await tester.ensureVisible(plus);
+        await tester.tap(plus);
+      } else {
+        await enter(tester, 'library_editor_rereads', input);
+      }
+      await enter(tester, 'chapters', '9');
+      await tap(tester, 'save');
+      expect(library.updates.single.toJson(), {
+        'progress_chapter': 9,
+        'number_of_rereads': ?expected,
+      });
+    });
+  }
+
+  testWidgets('Rereads require an integer between zero and 1000', (
+    tester,
+  ) async {
+    library.entry = existing(rereads: 0);
+    await show(tester, edit: true);
+    final rereads = field('library_editor_rereads');
+    final editor = find.descendant(
+      of: rereads,
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(editor).keyboardType, TextInputType.number);
+    for (final invalid in ['2.5', '-1', '1001']) {
+      await enter(tester, 'library_editor_rereads', invalid);
+      await tap(tester, 'save');
+      expect(library.updates, isEmpty);
+      expect(tester.widget<TextField>(editor).decoration!.errorText, isNotNull);
+    }
+    await enter(tester, 'library_editor_rereads', '1000');
+    final plus = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton &&
+          widget.tooltip == tr('library_editor_increase_rereads'),
+    );
+    expect(tester.widget<IconButton>(plus).onPressed, isNull);
+  });
+
+  testWidgets('A new entry leaves blank rereads out of the draft', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, 'save');
+    expect(
+      library.creates.single.toJson().containsKey('number_of_rereads'),
+      isFalse,
+    );
+  });
+
   testWidgets(
     'Validation shows bad input without rounding or clearing fields',
     (tester) async {
@@ -749,7 +844,6 @@ void main() {
         ),
       );
       for (final (key, invalid) in [
-        ('library_editor_priority', '31'),
         ('library_editor_start_date', '2025-02-29'),
         ('library_editor_finish_date', '2263-01-01'),
         ('chapters', '3.5.2'),
@@ -765,7 +859,7 @@ void main() {
       final invalidFields = find.byWidgetPredicate(
         (widget) => widget is TextField && widget.decoration?.errorText != null,
       );
-      expect(invalidFields, findsNWidgets(9));
+      expect(invalidFields, findsNWidgets(8));
       expect(library.updates, isEmpty);
       await tap(tester, 'cancel');
       expect(library.updates, isEmpty);
@@ -1019,25 +1113,29 @@ void main() {
     addTearDown(tester.view.reset);
     library.entry = existing();
     await show(tester, edit: true, textScale: 1.3);
-    final priority = field('library_editor_priority');
-    await tester.ensureVisible(priority);
+    final chapter = field('chapters');
+    await tester.ensureVisible(chapter);
     await tester.pumpAndSettle();
-    final priorityLabel = label('library_editor_priority');
-    final helper = find.text('10–30');
+    final chapterLabel = label('chapters');
+    final helper = find.text(
+      tr(
+        'library_editor_series_total',
+      ).replaceAll('{total}', series.totalChapters),
+    );
     final input = find.descendant(
-      of: priority,
+      of: chapter,
       matching: find.byType(EditableText),
     );
     expect(
       tester.getTopLeft(input).dx,
-      closeTo(tester.getTopLeft(priorityLabel).dx, 1),
+      closeTo(tester.getTopLeft(chapterLabel).dx, 1),
     );
     expect(
       tester.getTopLeft(input).dx,
       closeTo(tester.getTopLeft(helper).dx, 1),
     );
     expect(
-      tester.getBottomLeft(priorityLabel).dy,
+      tester.getBottomLeft(chapterLabel).dy,
       lessThan(tester.getTopLeft(input).dy),
     );
     expect(
@@ -1059,7 +1157,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(label('status')).dx,
-      tester.getTopLeft(priorityLabel).dx,
+      tester.getTopLeft(chapterLabel).dx,
     );
     expect(tester.takeException(), isNull);
   });
@@ -1071,7 +1169,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(() => tester.view.reset());
     await show(tester, textScale: 1.65);
-    await tester.showKeyboard(field('library_editor_priority'));
+    await tester.showKeyboard(field('chapters'));
     tester.view.viewInsets = const FakeViewPadding(bottom: 275);
     await tester.pumpAndSettle();
     final status = find.byType(LibraryStatusDropdown);

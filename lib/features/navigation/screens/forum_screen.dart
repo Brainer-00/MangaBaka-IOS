@@ -26,15 +26,15 @@ class ForumScreen extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.asset(
-                      'assets/branding/eirenyu/runtime/forum_eren_transparent.png',
-                      width: 200,
-                      height: 200,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
+                  Image.asset(
+                    'assets/branding/eirenyu/runtime/forum_eren.webp',
+                    width: 200,
+                    height: 200,
+                    cacheWidth: (200 * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(1, 1254),
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
                   ),
                   const SizedBox(height: 24),
                   Text(

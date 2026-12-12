@@ -382,7 +382,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       extraBottomPadding: ScrollToTopViewport.clearance,
       onSeriesTap: (item) {
         Navigator.of(context).push(
-          AppTransitions.slideUp(
+          AppTransitions.detail(
+            context,
             SeriesDetailScreen(series: item, heroTagPrefix: 'recommendations'),
           ),
         );

@@ -28,8 +28,7 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  test('all thirteen swatches map in order and Crimson Moon is primary', () {
-    expect(iosIconVariants.length, 13);
+  test('every preset accent has a native icon and Crimson Moon is primary', () {
     for (var i = 0; i < 13; i++) {
       expect(iosIconVariants[i].$1, ThemePresets.accentSwatches[i].toARGB32());
     }
@@ -37,6 +36,13 @@ void main() {
     expect(iosIconForColor(0xFFA82F4F), isNull);
     expect(iosIconForColor(0xFF123456), isNull);
     expect(iosIconForColor(0xFF4CC9FF), 'IconHorizonBlue');
+    final colors = iosIconVariants.map((variant) => variant.$1).toSet();
+    expect(colors, hasLength(iosIconVariants.length));
+    for (final preset in ThemePresets.all) {
+      for (final palette in [preset.dark, preset.light].nonNulls) {
+        expect(colors, contains(palette.accent.toARGB32()), reason: preset.id);
+      }
+    }
   });
 
   test(
@@ -194,7 +200,10 @@ void main() {
       await settings.setThemeMode(AppThemeMode.light);
       expect(iosIconForColor(theme.currentLogoColor.toARGB32()), 'IconCyan');
       await settings.setAccentOverride(null);
-      expect(iosIconForColor(theme.currentLogoColor.toARGB32()), isNull);
+      expect(
+        iosIconForColor(theme.currentLogoColor.toARGB32()),
+        'IconCrimsonLight',
+      );
       theme.dispose();
     },
   );

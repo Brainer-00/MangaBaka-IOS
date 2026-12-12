@@ -38,27 +38,43 @@ class _SiblingTabSwipeState extends State<SiblingTabSwipe> {
   double _distance = 0;
   late final _pages = PageController(initialPage: widget.index);
   bool _dragging = false;
-  double _dragStartPixels = 0;
+  Drag? _pageDrag;
+  bool _settlingGesture = false;
 
   @override
   void didUpdateWidget(covariant SiblingTabSwipe oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.index != oldWidget.index || (!widget.enabled && _dragging)) {
-      _dragging = false;
+    if (widget.index != oldWidget.index ||
+        (!widget.enabled && (_dragging || _settlingGesture))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _settle(widget.index);
+        if (mounted) _returnToSelection();
       });
     }
   }
 
-  void _settle(int index) {
+  void _returnToSelection() {
+    _dragging = false;
+    _settlingGesture = false;
+    _pageDrag?.cancel();
+    final index = widget.index;
     if (widget.pageBuilder == null || !_pages.hasClients) return;
+    if ((_pages.page ?? index.toDouble()) == index) return;
     final duration = AppMotion.durationOf(context, AppMotion.base);
     if (duration == Duration.zero) {
       _pages.jumpToPage(index);
     } else {
       _pages.animateToPage(index, duration: duration, curve: AppMotion.enter);
     }
+  }
+
+  bool _pageScrollEnded(ScrollEndNotification notification) {
+    if (!_settlingGesture || notification.depth != 0) return false;
+    _settlingGesture = false;
+    final page = (notification.metrics as PageMetrics).page?.round();
+    if (page != null && page != widget.index && widget.enabled) {
+      widget.onChanged(page);
+    }
+    return false;
   }
 
   @override
@@ -81,42 +97,43 @@ class _SiblingTabSwipeState extends State<SiblingTabSwipe> {
                 (gesture) {
                   gesture
                     ..width = width
-                    ..pointerCanceled = () {
-                      if (!_dragging) return;
-                      _dragging = false;
-                      _settle(widget.index);
-                    }
-                    ..onStart = (_) {
+                    ..rtl = rtl
+                    ..pointerCanceled = _returnToSelection
+                    ..onStart = (details) {
                       _distance = 0;
                       _dragging = true;
+                      _settlingGesture = false;
                       if (widget.pageBuilder != null && _pages.hasClients) {
-                        _dragStartPixels = _pages.position.pixels;
+                        _pageDrag = _pages.position.drag(
+                          details,
+                          () => _pageDrag = null,
+                        );
                       }
                     }
                     ..onUpdate = (details) {
                       if (!_dragging) return;
                       _distance += details.primaryDelta ?? 0;
-                      if (widget.pageBuilder != null && _pages.hasClients) {
-                        final position = _pages.position;
-                        _pages.jumpTo(
-                          (_dragStartPixels + (rtl ? _distance : -_distance))
-                              .clamp(
-                                position.minScrollExtent,
-                                position.maxScrollExtent,
-                              ),
-                        );
-                      }
+                      _pageDrag?.update(details);
                     }
                     ..onEnd = (details) {
                       if (!_dragging) return;
                       _dragging = false;
+                      if (_pageDrag case final drag?) {
+                        if (AppMotion.durationOf(context, AppMotion.base) !=
+                            Duration.zero) {
+                          _settlingGesture = true;
+                          drag.end(details);
+                          return;
+                        }
+                        drag.cancel();
+                      }
                       final threshold = widget.pageBuilder == null
                           ? 60.0
                           : _pages.position.viewportDimension * .26;
                       if (_distance.abs() < threshold &&
                           (_distance.abs() < 20 ||
                               (details.primaryVelocity ?? 0).abs() < 600)) {
-                        _settle(widget.index);
+                        _returnToSelection();
                         return;
                       }
                       final next =
@@ -124,23 +141,25 @@ class _SiblingTabSwipeState extends State<SiblingTabSwipe> {
                       if (next >= 0 && next < widget.length) {
                         widget.onChanged(next);
                       } else {
-                        _settle(widget.index);
+                        _returnToSelection();
                       }
                     }
                     ..onCancel = () {
-                      _dragging = false;
-                      _settle(widget.index);
+                      if (_dragging) _returnToSelection();
                     };
                 },
               ),
       },
       child: widget.pageBuilder == null
           ? widget.child
-          : PageView.builder(
-              controller: _pages,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: widget.length,
-              itemBuilder: widget.pageBuilder!,
+          : NotificationListener<ScrollEndNotification>(
+              onNotification: _pageScrollEnded,
+              child: PageView.builder(
+                controller: _pages,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: widget.length,
+                itemBuilder: widget.pageBuilder!,
+              ),
             ),
     );
   }
@@ -153,6 +172,7 @@ class _ContentTabDrag extends HorizontalDragGestureRecognizer {
       );
 
   double width = 0;
+  bool rtl = false;
   VoidCallback? pointerCanceled;
 
   @override
@@ -164,7 +184,6 @@ class _ContentTabDrag extends HorizontalDragGestureRecognizer {
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
-      event.position.dx >= 32 &&
-      event.position.dx <= width - 32 &&
+      (rtl ? width - event.localPosition.dx : event.localPosition.dx) >= 32 &&
       super.isPointerAllowed(event);
 }

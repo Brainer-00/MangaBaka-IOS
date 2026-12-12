@@ -19,7 +19,7 @@ class UniversalImportDocument {
           : json;
       if (rows is! List ||
           rows.isEmpty ||
-          rows.length > ImportParser.maxTitles ||
+          rows.length > ImportParser.maxReviewTitles ||
           rows.any((row) => row is! Map<String, dynamic>)) {
         throw const FormatException('Expected a bounded list of JSON objects');
       }
@@ -81,7 +81,7 @@ class UniversalImportDocument {
     void row() {
       column();
       if (record.any((item) => item.trim().isNotEmpty)) records.add(record);
-      if (records.length > ImportParser.maxTitles + 1) {
+      if (records.length > ImportParser.maxReviewTitles + 1) {
         throw const FormatException('Too many CSV rows');
       }
       record = <String>[];
@@ -172,7 +172,7 @@ class UniversalImportDocument {
       if (title == null || media != null && media != 'manga') {
         throw const FormatException('Choose a ComicK manga export with titles');
       }
-      (String, String)? reference;
+      final references = <(String, String)>[];
       for (final (provider, keys) in const [
         ('anilist', ['anilistid', 'anilist', 'externalidsanilist']),
         (
@@ -189,18 +189,22 @@ class UniversalImportDocument {
             ? mangaUpdatesId
             : numericId;
         if (id != null && pattern.hasMatch(id)) {
-          reference = (provider, id);
-          break;
+          references.add((provider, id));
         }
       }
       final privacy = cell(const ['isprivate', 'private']);
       output.add({
         'title': title,
         'status': cell(const ['statusname', 'readingstatus', 'status']),
-        if (reference != null) ...{
+        if (references.firstOrNull case final reference?) ...{
           'source': reference.$1,
           'source_id': reference.$2,
         },
+        if (references.length > 1)
+          'alternate_sources': [
+            for (final (source, id) in references.skip(1))
+              {'source': source, 'source_id': id},
+          ],
         'progress_chapter': cell(const [
           'progresschapter',
           'readchapter',
@@ -227,6 +231,7 @@ class UniversalImportDocument {
       jsonEncode(output),
       format: ImportFormat.json,
       rejectOversized: true,
+      titleLimit: ImportParser.maxReviewTitles,
     );
   }
 }

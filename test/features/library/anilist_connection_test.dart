@@ -56,6 +56,30 @@ void main() {
     }
   });
 
+  test('provider errors are allowlisted only after validating state', () {
+    for (final (fragment, key) in [
+      ('error=unsupported_grant_type&state=expected', 'anilist_grant_rejected'),
+      ('error=access_denied&state=expected', 'anilist_access_denied'),
+      ('error=unsupported_grant_type&state=foreign', 'anilist_auth_failed'),
+      (
+        'error=unsupported_grant_type&state=expected&state=other',
+        'anilist_auth_failed',
+      ),
+      ('error=sensitive-server-response&state=expected', 'anilist_auth_failed'),
+    ]) {
+      expect(
+        () => AniListConnection.parseCallback(
+          '$fragment&error_description=sensitive-description',
+          'expected',
+          now,
+        ),
+        throwsA(
+          isA<ImportSourceException>().having((error) => error.key, 'key', key),
+        ),
+      );
+    }
+  });
+
   test('verified account data and credentials stay with their owner', () async {
     final token = _token(now.add(const Duration(minutes: 9)));
     final storage = <String, String>{};
@@ -125,17 +149,15 @@ void main() {
     await second.restore(current: () => true);
     expect(second.account, isNull);
     expect(sent, 1);
-    expect(jsonDecode(await first.loadLibrary()), [
-      {
-        'title': 'Title',
-        'status': 'CURRENT',
-        'source': 'anilist',
-        'source_id': 10,
-        'rating': 87,
-        'is_private': true,
-        'note': 'example note',
-      },
-    ]);
+    final collection = await first.loadLibrary();
+    final entry = collection.entries.single;
+    expect(collection.userId, 7);
+    expect(entry.title, 'Title');
+    expect(entry.state, 'reading');
+    expect(entry.reference, (source: 'anilist', id: '10'));
+    expect(entry.tracking?.rating, 87);
+    expect(entry.tracking?.isPrivate, isTrue);
+    expect(entry.tracking?.note, 'example note');
     await first.disconnect();
     expect(storage, isEmpty);
     expect(first.account, isNull);

@@ -118,6 +118,10 @@ class LibraryEntryDraft {
       final value = payload[key] as num?;
       if (value != null) {
         validate(value.isFinite && value >= min && value <= max, key);
+        if (key == 'number_of_rereads') {
+          validate(value == value.truncate(), key);
+          payload[key] = value.toInt();
+        }
       } else if (key == 'priority' && priority.supplied) {
         validate(false, key);
       }

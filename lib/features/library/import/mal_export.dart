@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
+import 'package:mangabaka_app/features/library/import/import_parser.dart';
 
 typedef MalExport = ({
   Uint8List bytes,
@@ -12,11 +13,13 @@ typedef MalExport = ({
   Map<String, int> fieldLoss,
 });
 
-/// Portable tracking rows. Account identity, list names and memberships stay
-/// out of this file. A source without a stable provider ID is matched by title.
+/// Portable tracking rows. Optional memberships use names rather than private
+/// account IDs, so the destination can review and map them explicitly.
 MalExport encodePortableLibrary(
   Iterable<LibraryEntry> entries, {
   required bool includePrivate,
+  bool includeReadLinks = false,
+  Map<int, String> listNames = const {},
 }) {
   final rows = <Map<String, Object?>>[];
   var excluded = 0;
@@ -33,8 +36,17 @@ MalExport encodePortableLibrary(
     final mal = _malId(entry);
     final aniList = _numericSourceId(entry, 'anilist');
     final id = mal ?? aniList;
-    if (entry.listIds?.isNotEmpty == true) omit('transfer_review_lists');
-    if (entry.readLink?.isNotEmpty == true) omit('transfer_read_link');
+    final memberships = entry.listIds ?? const [];
+    final names = memberships.map((id) => listNames[id]).nonNulls.toSet();
+    if (memberships.any((id) => !listNames.containsKey(id))) {
+      omit('transfer_review_lists');
+    }
+    final link = includeReadLinks
+        ? ImportTracking.transferableLink(entry.readLink)
+        : null;
+    if (link == null && entry.readLink?.isNotEmpty == true) {
+      omit('transfer_read_link');
+    }
     final start = _dateForExport(entry.startDate, 'transfer_map_start', omit);
     final finish = _dateForExport(
       entry.finishDate,
@@ -43,6 +55,8 @@ MalExport encodePortableLibrary(
     );
     rows.add({
       'title': entry.series.preferredTitle,
+      if (int.tryParse(entry.series.id) case final int id when id > 0)
+        'mangabaka_id': id,
       if (id != null) ...{
         'source': mal != null ? 'my-anime-list' : 'anilist',
         'source_id': id,
@@ -57,6 +71,8 @@ MalExport encodePortableLibrary(
       'priority': ?entry.priority,
       'is_private': ?entry.isPrivate,
       'note': ?entry.note,
+      'read_link': ?link,
+      if (names.isNotEmpty) 'source_lists': names.toList(),
     });
   }
   return (

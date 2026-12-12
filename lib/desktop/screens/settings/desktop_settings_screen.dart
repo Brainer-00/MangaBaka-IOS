@@ -574,16 +574,6 @@ class DesktopSettingsScreenState extends State<DesktopSettingsScreen> {
               onChanged: settings.setAutoSuggestBrowse,
             ),
           ),
-          const Divider(height: 24),
-          DesktopSettingRow(
-            icon: Icons.local_library_outlined,
-            title: l10n.translate('auto_suggest_library'),
-            subtitle: l10n.translate('auto_suggest_library_subtitle'),
-            control: Switch(
-              value: settings.autoSuggestLibrary,
-              onChanged: settings.setAutoSuggestLibrary,
-            ),
-          ),
         ],
       ),
     );

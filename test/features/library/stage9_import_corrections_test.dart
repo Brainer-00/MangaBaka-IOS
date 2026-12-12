@@ -179,6 +179,7 @@ void main() {
       expect(await c.addSelected(), 1);
       expect(c.report, (
         created: 1,
+        existing: 0,
         skipped: 1,
         unresolved: 1,
         failed: 0,

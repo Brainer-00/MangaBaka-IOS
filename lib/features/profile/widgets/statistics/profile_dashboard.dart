@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:mangabaka_app/core/di/service_locator.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/motion/app_motion.dart';
 import 'package:mangabaka_app/core/theme/catalogue_chart_colors.dart';
@@ -13,6 +14,7 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
 import 'package:mangabaka_app/features/library/models/library_entry.dart';
 import 'package:mangabaka_app/features/profile/services/profile_metrics.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/features/series/models/series.dart';
 
 String _t(String key) => LocalizationService().translate(key);
@@ -922,23 +924,45 @@ class _ScoreComparisonState extends State<_ScoreComparison> {
 
   Future<void> _chooseScore() async {
     final points = _points;
+    final auth = getIt.isRegistered<ProfileAuthService>()
+        ? getIt<ProfileAuthService>()
+        : null;
+    final generation = auth?.libraryAuthorizationGeneration;
+    bool current() =>
+        mounted &&
+        (auth == null ||
+            (auth.canReadLibrary &&
+                auth.libraryAuthorizationGeneration == generation));
+    if (!current()) return;
     final id = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (sheet) => ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        itemCount: points.length,
-        itemBuilder: (context, index) => CatalogueSeriesView(
-          series: points[index].entry.series,
-          builder: (context, series) => ListTile(
-            title: Text(series.preferredTitle),
-            onTap: () => Navigator.pop(sheet, series.id),
-          ),
-        ),
+      builder: (sheet) => ListenableBuilder(
+        listenable: auth ?? const AlwaysStoppedAnimation(null),
+        builder: (context, _) => !current()
+            ? const SizedBox.shrink()
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                itemCount: points.length,
+                itemBuilder: (context, index) => CatalogueSeriesView(
+                  series: points[index].entry.series,
+                  builder: (context, series) => ListTile(
+                    leading: MbCover(
+                      url: series.coverUrl,
+                      contentRating: series.contentRating,
+                      width: 32,
+                      radius: 4,
+                      memCacheWidth: 96,
+                    ),
+                    title: Text(series.preferredTitle),
+                    onTap: () => Navigator.pop(sheet, series.id),
+                  ),
+                ),
+              ),
       ),
     );
-    if (mounted && id != null && _byId.containsKey(id)) {
+    if (current() && id != null && _byId.containsKey(id)) {
       setState(() => _selectedId = id);
     }
   }

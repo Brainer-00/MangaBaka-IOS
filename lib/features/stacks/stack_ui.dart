@@ -13,7 +13,6 @@ import '../../core/widgets/design/mb_pill.dart';
 import '../../core/widgets/design/mb_screen_header.dart';
 import '../../shared/widgets/floating_search_action.dart';
 import '../../shared/widgets/seamless_pagination.dart';
-import '../../shared/widgets/sibling_tab_swipe.dart';
 import '../browse/widgets/filters/quick_filter_pill.dart';
 import '../browse/models/search_filters.dart';
 import '../browse/widgets/filters/restricted_content_notice.dart';

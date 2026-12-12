@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mangabaka_app/core/database/database.dart'
+    show LibraryCacheLease;
 import 'package:mangabaka_app/core/widgets/guarded_draggable_sheet.dart';
 import 'package:mangabaka_app/core/constants/app_constants.dart';
 import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
@@ -8,6 +10,9 @@ import 'package:mangabaka_app/core/settings/settings_manager.dart';
 import 'package:mangabaka_app/core/theme/app_typography.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
+import 'package:mangabaka_app/features/library/models/library_entry.dart';
+import 'package:mangabaka_app/features/library/services/library_service.dart';
+import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
 import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
 import 'package:mangabaka_app/core/widgets/route_dismiss_guard.dart';
 
@@ -24,6 +29,74 @@ class RatingSelectionDialog extends StatefulWidget {
     this.onCheckEntry,
     this.mobileSheet = false,
   });
+
+  static Future<void> showForLibraryEntry(
+    BuildContext context, {
+    required LibraryService library,
+    required ProfileAuthService auth,
+    required LibraryCacheLease lease,
+    required LibraryEntry entry,
+    required bool Function() current,
+  }) async {
+    final grant = auth.libraryAuthorizationGeneration;
+    bool authorized() =>
+        current() &&
+        auth.libraryLease == lease &&
+        auth.canReadLibrary &&
+        auth.canWriteLibrary &&
+        auth.libraryAuthorizationGeneration == grant;
+
+    void requireAuthorization() {
+      if (!authorized()) {
+        throw AuthException(message: 'Library session changed');
+      }
+    }
+
+    if (!authorized()) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 540),
+      builder: (context) => ListenableBuilder(
+        listenable: auth,
+        builder: (context, _) => authorized()
+            ? Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: RatingSelectionDialog(
+                  mobileSheet: true,
+                  initialRating: entry.rating,
+                  onRatingChanged: (rating) async {
+                    requireAuthorization();
+                    final result = await library.updateLibraryEntryRating(
+                      entry.series.id,
+                      rating,
+                      lease: lease,
+                    );
+                    requireAuthorization();
+                    return result.outcome;
+                  },
+                  onCheckEntry: (rating) async {
+                    requireAuthorization();
+                    final latest = await library.fetchAuthoritativeLibraryEntry(
+                      entry.series.id,
+                      lease: lease,
+                    );
+                    requireAuthorization();
+                    return latest == null
+                        ? null
+                        : latest.rating == (rating == 0 ? null : rating);
+                  },
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
+  }
 
   @override
   State<RatingSelectionDialog> createState() => _RatingSelectionDialogState();

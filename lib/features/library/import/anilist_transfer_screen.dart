@@ -7,7 +7,6 @@ import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
 import 'package:mangabaka_app/features/library/import/anilist_connection.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_screen.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
 import 'package:mangabaka_app/features/library/import/import_sources.dart';
 import 'package:mangabaka_app/features/library/import/transfer_origin.dart';
 import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
@@ -149,7 +148,7 @@ class _AniListTransferScreenState extends State<AniListTransferScreen> {
   Future<void> _load({required bool connected}) => _run((origin) async {
     FocusScope.of(context).unfocus();
     final user = _user.text.trim();
-    final report = await (connected
+    final source = await (connected
         ? _connection!.loadLibrary(current: () => origin.current)
         : _importer!.fetch(user, current: () => origin.current));
     if (!mounted || !origin.writable) return;
@@ -158,9 +157,7 @@ class _AniListTransferScreenState extends State<AniListTransferScreen> {
         context,
         BulkImportScreen(
           sourceLabel: _t('transfer_anilist'),
-          initialFormat: ImportFormat.json,
-          initialInput: report,
-          preparedSource: true,
+          anilistSource: source,
         ),
       ),
     );

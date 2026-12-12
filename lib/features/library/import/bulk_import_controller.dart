@@ -47,7 +47,13 @@ class SeriesMatchService {
     bool allowTitleFallback = true,
   }) async {
     final reference = entry.reference;
-    if (allowExternalIds && reference != null) {
+    if (allowExternalIds && reference?.source == 'mangabaka') {
+      return (await loadCanonical({reference!.id})).values.toList();
+    }
+    final references = [
+      if (allowExternalIds) ...[?reference, ...entry.alternateReferences],
+    ];
+    for (final reference in references) {
       try {
         final results = await _api.getJson(
           ApiClient.uri(
@@ -76,6 +82,18 @@ class SeriesMatchService {
     }
     return allowTitleFallback ? match(entry.title) : const [];
   }
+
+  Future<Map<String, Series>> loadCanonical(Set<String> ids) => _api.getJson(
+    ApiClient.uri('${AppConstants.baseApiUrlV2}/series/batch', {'id': ids}),
+    operation: 'Resolve portable import IDs',
+    parse: (json) => {
+      for (final series in parseDataList(json, Series.fromSimilarJson))
+        if (ids.contains(series.id) &&
+            series.state == 'active' &&
+            !series.isInactive)
+          series.id: series,
+    },
+  );
 
   void dispose() => _api.close();
 }
@@ -114,6 +132,7 @@ class ImportRow {
   final String query;
   final ImportTracking? tracking;
   final ImportReference? reference;
+  final List<ImportReference> alternateReferences;
   final Set<String> sourceLists;
 
   /// The state this row's source asked for (a MyAnimeList "On-Hold", a CSV
@@ -133,6 +152,7 @@ class ImportRow {
     this.sourceState,
     this.tracking,
     this.reference,
+    this.alternateReferences = const [],
     this.sourceLists = const {},
   });
 
@@ -154,6 +174,7 @@ typedef ImportBatchReport = ({
 
 typedef ImportReport = ({
   int created,
+  int existing,
   int skipped,
   int unresolved,
   int failed,
@@ -170,9 +191,11 @@ class BulkImportController extends ChangeNotifier {
   /// Matches in flight at once - enough to be quick, few enough to stay under
   /// the API's rate limit.
   static const int _concurrency = 4;
+  static const int _largeReviewWindow = 50;
 
   final Future<List<Series>> Function(String title) _match;
   final Future<List<Series>> Function(ImportEntry entry)? matchEntry;
+  final Future<Map<String, Series>> Function(Set<String> ids)? matchCanonical;
   final Future<ImportBatchReport> Function(List<ReviewedImportRow> rows)?
   submitRows;
   final bool rejectOversized;
@@ -192,6 +215,7 @@ class BulkImportController extends ChangeNotifier {
     addBatch,
     String state = 'plan_to_read',
     this.matchEntry,
+    this.matchCanonical,
     this.checkMembership,
     this.submitRows,
     this.rejectOversized = false,
@@ -208,7 +232,9 @@ class BulkImportController extends ChangeNotifier {
        _ratings = ratings == null ? null : Set.unmodifiable(ratings);
 
   List<ImportRow> _rows = [];
+  final _queuedRows = <ImportRow>{};
   String _state;
+  bool _useSourceStates = true;
   bool _matching = false;
   bool _adding = false;
   int _matchedCount = 0;
@@ -257,6 +283,7 @@ class BulkImportController extends ChangeNotifier {
         row.matchReviewed = false;
         row.selected = false;
       } else if (row.status == ImportRowStatus.pending) {
+        if (_queuedRows.contains(row)) continue;
         if (_matching) {
           resume.add(row);
         } else {
@@ -267,7 +294,7 @@ class BulkImportController extends ChangeNotifier {
       }
     }
     _matching = resume.isNotEmpty;
-    _matchedCount = _rows.length - resume.length;
+    _matchedCount = _rows.length - resume.length - _queuedRows.length;
     _notify();
     if (resume.isNotEmpty) unawaited(_runMatches(resume, revision));
   }
@@ -277,7 +304,7 @@ class BulkImportController extends ChangeNotifier {
     for (final row in _rows)
       if (row.selected && row.canSelect)
         if (row.match case final match? when eligible(match))
-          (match.id, row.sourceState ?? _state),
+          (match.id, destinationState(row)),
   ];
 
   int get reviewRevision => _revision;
@@ -289,10 +316,25 @@ class BulkImportController extends ChangeNotifier {
 
   List<ImportRow> get rows => _rows;
   String get state => _state;
+  bool get useSourceStates => _useSourceStates;
+  String destinationState(ImportRow row) =>
+      (_useSourceStates ? row.sourceState : null) ?? _state;
+
+  void setUseSourceStates(bool enabled) {
+    if (_adding || enabled == _useSourceStates) return;
+    _useSourceStates = enabled;
+    _notify();
+  }
+
   bool get isMatching => _matching;
   bool get isAdding => _adding;
   bool get isCheckingMatch =>
-      !_matching && _rows.any((row) => row.status == ImportRowStatus.pending);
+      !_matching &&
+      _rows.any(
+        (row) =>
+            row.status == ImportRowStatus.pending && !_queuedRows.contains(row),
+      );
+  int get remainingToMatch => _queuedRows.length;
   bool get hasRows => _rows.isNotEmpty;
 
   /// Progress through matching, 0..1.
@@ -331,6 +373,7 @@ class BulkImportController extends ChangeNotifier {
         format: format,
         fileName: fileName,
         rejectOversized: rejectOversized,
+        titleLimit: rejectOversized ? ImportParser.maxReviewTitles : maxTitles,
       ),
       useStates: useStates,
     );
@@ -341,35 +384,74 @@ class BulkImportController extends ChangeNotifier {
     required bool useStates,
   }) async {
     if (_disposed || _adding || !(isCurrent?.call() ?? true)) return;
-    final revision = ++_revision;
+    _revision++;
     report = null;
+    _useSourceStates = useStates;
     _rows = [
       for (final e in entries)
         ImportRow(
           e.title,
-          sourceState: useStates ? e.state : null,
+          sourceState: e.state,
           tracking: e.tracking,
           reference: e.reference,
+          alternateReferences: e.alternateReferences,
           sourceLists: e.sourceLists,
         ),
     ];
+    _queuedRows
+      ..clear()
+      ..addAll(_rows);
     _matchedCount = 0;
-    _matching = entries.isNotEmpty;
+    _matching = false;
     _notify();
-    if (entries.isEmpty) return;
+    await continueMatching();
+  }
 
-    await _runMatches(_rows, revision);
+  Future<void> continueMatching() async {
+    if (_matching ||
+        _adding ||
+        isCheckingMatch ||
+        !_current(_revision) ||
+        _queuedRows.isEmpty) {
+      return;
+    }
+    final limit = _rows.length > maxTitles ? _largeReviewWindow : maxTitles;
+    final batch = _rows.where(_queuedRows.contains).take(limit).toList();
+    _queuedRows.removeAll(batch);
+    _matching = true;
+    final revision = ++_revision;
+    _notify();
+    await _runMatches(batch, revision);
   }
 
   Future<void> _runMatches(List<ImportRow> rows, int revision) async {
     var next = 0;
+    var limited = false;
     var corrections = <String, String>{};
+    final canonical = <String, Series>{};
+    final failedCanonical = <String>{};
     Future<void> worker() async {
-      while (_current(revision)) {
+      while (_current(revision) && !limited) {
         final i = next++;
         if (i >= rows.length) return;
         final row = rows[i];
-        if (row.candidates.isEmpty) await _resolve(row, revision, corrections);
+        try {
+          if (row.candidates.isEmpty) {
+            await _resolve(
+              row,
+              revision,
+              corrections,
+              canonical,
+              failedCanonical,
+            );
+          }
+        } on ApiException catch (error) {
+          if (error.statusCode != 429) rethrow;
+          if (!_current(revision)) return;
+          _queuedRows.add(row);
+          limited = true;
+          return;
+        }
         if (!_current(revision)) return;
         _matchedCount++;
         _notify();
@@ -377,6 +459,27 @@ class BulkImportController extends ChangeNotifier {
     }
 
     try {
+      if (matchCanonical case final lookup?) {
+        final ids = {
+          for (final row in rows)
+            if (row.reference case (source: 'mangabaka', :final id))
+              if (row.candidates.isEmpty) id,
+        }.toList();
+        for (var offset = 0; offset < ids.length; offset += 50) {
+          if (!_current(revision)) return;
+          final batch = ids.skip(offset).take(50).toSet();
+          try {
+            canonical.addAll(await lookup(batch));
+          } on Exception catch (error) {
+            if (!_current(revision)) return;
+            if (error is ApiException && error.statusCode == 429) {
+              _queuedRows.addAll(rows);
+              return;
+            }
+            failedCanonical.addAll(batch);
+          }
+        }
+      }
       if (correctionMemory != null) {
         try {
           corrections = await correctionMemory!.load();
@@ -390,16 +493,22 @@ class BulkImportController extends ChangeNotifier {
         for (var i = 0; i < min(_concurrency, rows.length); i++) worker(),
       ]);
       if (!_current(revision)) return;
-      await _classifyMatchedRows(rows, revision);
+      if (limited) _queuedRows.addAll(rows.skip(next));
+      await _classifyMatchedRows(
+        rows.where((row) => !_queuedRows.contains(row)).toList(),
+        revision,
+      );
     } finally {
       if (!_disposed && revision == _revision) {
         for (final row in rows) {
-          if (row.status == ImportRowStatus.pending) {
+          if (row.status == ImportRowStatus.pending &&
+              !_queuedRows.contains(row)) {
             row.status = ImportRowStatus.failed;
             row.selected = false;
             row.matchReviewed = false;
           }
         }
+        _matchedCount = _rows.length - _queuedRows.length;
         _matching = false;
         _notify();
       }
@@ -411,6 +520,7 @@ class BulkImportController extends ChangeNotifier {
     if (_adding) return;
     _revision++;
     _rows = [];
+    _queuedRows.clear();
     report = null;
     _matching = false;
     _matchedCount = 0;
@@ -421,6 +531,8 @@ class BulkImportController extends ChangeNotifier {
     ImportRow row,
     int revision,
     Map<String, String> corrections,
+    Map<String, Series> canonical,
+    Set<String> failedCanonical,
   ) async {
     try {
       final reference = row.reference;
@@ -446,22 +558,34 @@ class BulkImportController extends ChangeNotifier {
             }
           } catch (error) {
             if (!_current(revision)) return;
+            if (error is ApiException && error.statusCode == 429) rethrow;
             _logger.fine(
               'Import correction requires review (${error.runtimeType})',
             );
           }
         }
       }
-      final found = matchEntry == null
-          ? await _match(row.query)
-          : await matchEntry!(
-              ImportEntry(
-                row.query,
-                state: row.sourceState,
-                tracking: row.tracking,
-                reference: row.reference,
-              ),
-            );
+      final List<Series> found;
+      if (reference?.source == 'mangabaka' && matchCanonical != null) {
+        final id = reference!.id;
+        if (failedCanonical.contains(id)) {
+          row.status = ImportRowStatus.failed;
+          return;
+        }
+        found = [?canonical[id]];
+      } else {
+        found = matchEntry == null
+            ? await _match(row.query)
+            : await matchEntry!(
+                ImportEntry(
+                  row.query,
+                  state: row.sourceState,
+                  tracking: row.tracking,
+                  reference: row.reference,
+                  alternateReferences: row.alternateReferences,
+                ),
+              );
+      }
       if (!_current(revision)) return;
       final allowed = {
         for (final item in found.where(eligible)) item.id: item,
@@ -480,6 +604,7 @@ class BulkImportController extends ChangeNotifier {
               found.map((item) => item.id).toSet().length == 1);
     } catch (e) {
       if (!_current(revision)) return;
+      if (e is ApiException && e.statusCode == 429) rethrow;
       _logger.warning('Import match failed (${e.runtimeType})');
       row.status = ImportRowStatus.failed;
     }
@@ -541,6 +666,10 @@ class BulkImportController extends ChangeNotifier {
       }
     } catch (error) {
       if (!_current(revision)) return;
+      if (error is ApiException && error.statusCode == 429) {
+        _queuedRows.addAll(matchedRows);
+        return;
+      }
       _logger.warning(
         'Bulk import membership check failed (${error.runtimeType})',
       );
@@ -570,6 +699,7 @@ class BulkImportController extends ChangeNotifier {
       _current(_revision) &&
       !_adding &&
       !_matching &&
+      !_queuedRows.contains(row) &&
       _rows.contains(row) &&
       (canCorrect?.call() ?? true);
 
@@ -720,6 +850,7 @@ class BulkImportController extends ChangeNotifier {
     if (_adding ||
         _matching ||
         isCheckingMatch ||
+        _queuedRows.isNotEmpty ||
         !_current(_revision) ||
         report != null) {
       return 0;
@@ -729,7 +860,7 @@ class BulkImportController extends ChangeNotifier {
     for (final row in _rows) {
       final match = row.match;
       if (!row.selected || match == null) continue;
-      byState.putIfAbsent(row.sourceState ?? _state, () => []).add(match.id);
+      byState.putIfAbsent(destinationState(row), () => []).add(match.id);
     }
     if (byState.isEmpty) return 0;
 
@@ -749,12 +880,11 @@ class BulkImportController extends ChangeNotifier {
 
   Future<int> _submitReviewedRows() async {
     var created = 0;
+    final existing = _rows
+        .where((row) => row.status == ImportRowStatus.inLibrary)
+        .length;
     var skipped = _rows
-        .where(
-          (row) =>
-              row.status == ImportRowStatus.inLibrary ||
-              row.status == ImportRowStatus.skipped,
-        )
+        .where((row) => row.status == ImportRowStatus.skipped)
         .length;
     var failed = 0;
     var uncertain = 0;
@@ -782,7 +912,7 @@ class BulkImportController extends ChangeNotifier {
         skipped++;
         continue;
       }
-      pending.add((row: row, series: match, state: row.sourceState ?? _state));
+      pending.add((row: row, series: match, state: destinationState(row)));
     }
     final revision = _revision;
     _adding = true;
@@ -818,6 +948,7 @@ class BulkImportController extends ChangeNotifier {
       }
       report = (
         created: created,
+        existing: existing,
         skipped: skipped,
         unresolved: unresolved,
         failed: failed,

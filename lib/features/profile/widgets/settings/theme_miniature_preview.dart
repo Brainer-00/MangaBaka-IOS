@@ -2,20 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:mangabaka_app/core/localization/localization_service.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/widgets/design/mb_browse_icon.dart';
-import 'package:mangabaka_app/core/widgets/design/rating_star.dart';
 import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
 
-/// Palette preview laid out like Home. The artwork is independent of the theme.
+/// Static palette preview laid out like Home.
 class ThemeMiniaturePreview extends StatelessWidget {
   const ThemeMiniaturePreview({super.key, required this.palette});
 
   final MbPalette palette;
-
-  static const _recommendations = [
-    ('Tokyo Ghoul', 'tokyo_ghoul', 85),
-    ('Vinland Saga', 'vinland_saga', 89),
-    ('Jujutsu Kaisen', 'jujutsu_kaisen', 81),
-  ];
 
   String _t(String key) => LocalizationService().translate(key);
 
@@ -157,48 +150,29 @@ class ThemeMiniaturePreview extends StatelessWidget {
   );
 
   Widget _recommendationRail() => Padding(
+    key: const Key('appearance_preview_recommendations'),
     padding: const EdgeInsets.symmetric(horizontal: 9),
     child: Row(
       spacing: 5,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (title, asset, score) in _recommendations)
+        for (var index = 0; index < 3; index++)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  key: asset == 'tokyo_ghoul'
+                _skeleton(
+                  double.infinity,
+                  66,
+                  5,
+                  key: index == 0
                       ? const Key('appearance_preview_cover')
                       : null,
-                  height: 66,
-                  width: double.infinity,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: palette.surfaceRaised,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Image.asset(
-                    'assets/branding/eirenyu/runtime/appearance_$asset.png',
-                    fit: BoxFit.cover,
-                    cacheWidth: 144,
-                  ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  title,
-                  style: _style(4.9),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  spacing: 2,
-                  children: [
-                    const RatingStar(icon: Icons.star_border_rounded, size: 6),
-                    Text('$score', style: _style(4.7)),
-                  ],
-                ),
+                _skeleton(32, 5, 2),
+                const SizedBox(height: 3),
+                _skeleton(15, 4, 2),
               ],
             ),
           ),
@@ -262,14 +236,16 @@ class ThemeMiniaturePreview extends StatelessWidget {
     ),
   );
 
-  Widget _skeleton(double width, double height, double radius) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(
-      color: palette.surfaceRaised,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-  );
+  Widget _skeleton(double width, double height, double radius, {Key? key}) =>
+      Container(
+        key: key,
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: palette.surfaceRaised,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+      );
 
   Widget _navigation() => Container(
     key: const Key('appearance_preview_navigation'),

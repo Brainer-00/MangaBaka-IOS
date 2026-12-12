@@ -19,6 +19,7 @@ import 'package:mangabaka_app/features/series/services/series_service.dart';
 import 'package:mangabaka_app/features/series/widgets/catalogue_series_view.dart';
 import 'package:mangabaka_app/features/stacks/stack_controller.dart';
 import 'package:mangabaka_app/features/stacks/stack_ui.dart';
+import 'package:mangabaka_app/features/series/widgets/rating_selection_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Context actions for an actual catalogue cover. Callers supply the cover so
@@ -30,12 +31,14 @@ class SeriesCoverActions extends StatelessWidget {
     required this.entry,
     required this.openDetails,
     required this.cover,
+    this.compactMenu = false,
   });
 
   final Series series;
   final LibraryEntry? entry;
   final VoidCallback openDetails;
   final Widget cover;
+  final bool compactMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +90,16 @@ class SeriesCoverActions extends StatelessWidget {
 
     Series? current() => route?.isCurrent == true ? eligibleSeries() : null;
 
+    void viewDetails() {
+      if (current() != null) openDetails();
+    }
+
+    Widget tappableCover(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: viewDetails,
+      child: child,
+    );
+
     Future<void> edit({LibraryEditorFocus? field}) async {
       final target = current();
       if (target == null ||
@@ -127,9 +140,7 @@ class SeriesCoverActions extends StatelessWidget {
       (
         label: 'cover_view_details',
         icon: Icons.menu_book_outlined,
-        onTap: () {
-          if (current() != null) openDetails();
-        },
+        onTap: viewDetails,
       ),
       if (!auth.isLoggedIn || (lease != null && auth.canWriteLibrary)) ...[
         if (entry != null)
@@ -160,7 +171,27 @@ class SeriesCoverActions extends StatelessWidget {
         (
           label: 'cover_rate_series',
           icon: Icons.star_border_rounded,
-          onTap: () => edit(field: LibraryEditorFocus.rating),
+          onTap: () {
+            if (entry == null) {
+              unawaited(edit(field: LibraryEditorFocus.rating));
+              return;
+            }
+            if (current() == null ||
+                !getIt.isRegistered<LibraryService>() ||
+                libraryGrant != auth.libraryAuthorizationGeneration) {
+              return;
+            }
+            unawaited(
+              RatingSelectionDialog.showForLibraryEntry(
+                context,
+                library: getIt<LibraryService>(),
+                auth: auth,
+                lease: lease,
+                entry: entry!,
+                current: () => eligibleSeries() != null,
+              ),
+            );
+          },
         ),
       if (series.canonicalWebsiteUri != null)
         (
@@ -222,6 +253,7 @@ class SeriesCoverActions extends StatelessWidget {
     }
 
     final native =
+        !compactMenu &&
         Theme.of(context).platform == TargetPlatform.iOS &&
         !MediaQuery.disableAnimationsOf(context);
     return Semantics(
@@ -266,20 +298,24 @@ class SeriesCoverActions extends StatelessWidget {
                           },
                         ),
                     ],
-                    child: CatalogueSeriesView(
-                      series: series,
-                      builder: (_, latest) => ListenableBuilder(
-                        listenable: auth,
-                        builder: (_, _) =>
-                            eligibleSeries() == null ||
-                                latest.coverUrl != series.coverUrl ||
-                                latest.contentRating != series.contentRating
-                            ? const SizedBox.shrink()
-                            : cover,
+                    // The native menu recognizes short taps too. Register the
+                    // cover's tap inside it, where it wins a short gesture.
+                    child: tappableCover(
+                      CatalogueSeriesView(
+                        series: series,
+                        builder: (_, latest) => ListenableBuilder(
+                          listenable: auth,
+                          builder: (_, _) =>
+                              eligibleSeries() == null ||
+                                  latest.coverUrl != series.coverUrl ||
+                                  latest.contentRating != series.contentRating
+                              ? const SizedBox.shrink()
+                              : cover,
+                        ),
                       ),
                     ),
                   )
-                : cover,
+                : tappableCover(cover),
           ),
         ),
       ),

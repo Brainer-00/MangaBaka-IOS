@@ -65,9 +65,9 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   }
 
   void _openSeriesDetail(Series series) {
-    Navigator.of(
-      context,
-    ).push(AppTransitions.slideRight(SeriesDetailScreen(series: series)));
+    Navigator.of(context).push(
+      AppTransitions.hierarchy(context, SeriesDetailScreen(series: series)),
+    );
   }
 
   Future<void> _addWithState(String state) async {

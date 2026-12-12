@@ -11,19 +11,97 @@ import 'package:mangabaka_app/features/news/models/news.dart';
 import 'package:mangabaka_app/features/news/services/news_service.dart';
 import 'package:mangabaka_app/features/news/widgets/updates_article_row.dart';
 import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:mangabaka_app/shared/widgets/sibling_tab_swipe.dart';
 
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key});
 
   static void open(BuildContext context) => Navigator.of(
     context,
-  ).push(AppTransitions.slideRight(const UpdatesScreen()));
+  ).push(AppTransitions.hierarchy(context, const UpdatesScreen()));
 
   @override
   State<UpdatesScreen> createState() => _UpdatesScreenState();
 }
 
 class _UpdatesScreenState extends State<UpdatesScreen> {
+  static const _types = [
+    (null, 'all'),
+    ('default', 'news'),
+    ('review', 'updates_reviews'),
+    ('releases', 'updates_releases'),
+  ];
+  int _index = 0;
+
+  void _select(int index) {
+    if (_index != index) setState(() => _index = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocalizationService().translate;
+    return Scaffold(
+      appBar: mbScreenAppBar(title: t('updates')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(t('updates_caption')),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      for (final (index, (_, label)) in _types.indexed)
+                        ChoiceChip(
+                          label: Text(t(label)),
+                          selected: _index == index,
+                          onSelected: (_) => _select(index),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SiblingTabSwipe.pages(
+                    index: _index,
+                    length: _types.length,
+                    onChanged: _select,
+                    pageBuilder: (context, index) => _UpdatesCategory(
+                      type: _types[index].$1,
+                      active: _index == index,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdatesCategory extends StatefulWidget {
+  const _UpdatesCategory({required this.type, required this.active});
+
+  final String? type;
+  final bool active;
+
+  @override
+  State<_UpdatesCategory> createState() => _UpdatesCategoryState();
+}
+
+class _UpdatesCategoryState extends State<_UpdatesCategory>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final _news = getIt<NewsService>();
   final _settings = SettingsManager();
   final _scroll = ScrollController();
@@ -32,7 +110,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   bool _pendingReset = false;
   int _generation = 0;
   int? _nextPage = 1;
-  String? _type;
+  bool _started = false;
   bool _failed = false;
   bool _refreshFailed = false;
   bool _sparse = false;
@@ -46,7 +124,19 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     _ratings = ContentRatingFilter.allowed(_settings.contentPreferences);
     _settings.addListener(_policyChanged);
     _scroll.addListener(_paginate);
-    unawaited(_load(reset: true));
+    if (widget.active) unawaited(_load(reset: true));
+  }
+
+  @override
+  void didUpdateWidget(_UpdatesCategory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !_started) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active && !_started) {
+          unawaited(_load(reset: true));
+        }
+      });
+    }
   }
 
   @override
@@ -69,6 +159,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   void _restart() {
     _generation++;
     _pending = null;
+    _started = false;
     setState(() {
       _articles.clear();
       _nextPage = 1;
@@ -76,12 +167,15 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       _refreshFailed = false;
       _sparse = false;
       _initial = true;
+      _loading = false;
     });
-    unawaited(_load(reset: true));
+    if (widget.active) unawaited(_load(reset: true));
   }
 
   void _paginate() {
-    if (!_failed &&
+    if (widget.active &&
+        _started &&
+        !_failed &&
         !_sparse &&
         _scroll.hasClients &&
         _scroll.position.extentAfter < 420) {
@@ -97,10 +191,11 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       _generation++;
     }
     if (_nextPage == null && !reset) return Future.value();
+    _started = true;
     _pendingReset = reset;
     setState(() => _loading = true);
     final generation = _generation;
-    final type = _type;
+    final type = widget.type;
     final ratings = _ratings;
     bool current() => mounted && generation == _generation;
     late final Future<void> task;
@@ -179,6 +274,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final t = LocalizationService().translate;
     String date(News article) {
       final raw = DateTime.tryParse(article.publishedAt)?.toLocal();
@@ -188,119 +284,68 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     }
 
     final rows = _articles.values.toList(growable: false);
-    return Scaffold(
-      appBar: mbScreenAppBar(title: t('updates')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: [
+    return MbPullToRefresh(
+      onRefresh: () => _load(reset: true, refresh: true),
+      child: ListView.builder(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount:
+            rows.length +
+            (_initial || _loading || _failed || _sparse || rows.isEmpty
+                ? 1
+                : 0),
+        itemBuilder: (context, index) {
+          if (index == rows.length) {
+            return Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: _initial || _loading
+                    ? const CircularProgressIndicator()
+                    : _failed
+                    ? TextButton(
+                        onPressed: () => _load(
+                          reset: _refreshFailed,
+                          refresh: _refreshFailed,
+                        ),
+                        child: Text(t('retry')),
+                      )
+                    : _sparse
+                    ? TextButton(
+                        onPressed: () => _load(),
+                        child: Text(t('updates_continue')),
+                      )
+                    : Text(t('no_results')),
+              ),
+            );
+          }
+          final article = rows[index];
+          final typeLabel = switch (article.type) {
+            'review' => t('updates_reviews'),
+            'releases' => t('updates_releases'),
+            _ => t('news'),
+          };
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (index == 0 || date(rows[index - 1]) != date(article))
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Text(t('updates_caption')),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final (code, key) in [
-                      (null, 'all'),
-                      ('default', 'news'),
-                      ('review', 'updates_reviews'),
-                      ('releases', 'updates_releases'),
-                    ])
-                      ChoiceChip(
-                        label: Text(t(key)),
-                        selected: _type == code,
-                        onSelected: (_) {
-                          if (_type == code) return;
-                          _type = code;
-                          _restart();
-                          if (_scroll.hasClients) _scroll.jumpTo(0);
-                        },
-                      ),
-                  ],
-                ),
-                Expanded(
-                  child: MbPullToRefresh(
-                    onRefresh: () => _load(reset: true, refresh: true),
-                    child: ListView.builder(
-                      controller: _scroll,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount:
-                          rows.length +
-                          (_initial ||
-                                  _loading ||
-                                  _failed ||
-                                  _sparse ||
-                                  rows.isEmpty
-                              ? 1
-                              : 0),
-                      itemBuilder: (context, index) {
-                        if (index == rows.length) {
-                          return Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Center(
-                              child: _initial || _loading
-                                  ? const CircularProgressIndicator()
-                                  : _failed
-                                  ? TextButton(
-                                      onPressed: () => _load(
-                                        reset: _refreshFailed,
-                                        refresh: _refreshFailed,
-                                      ),
-                                      child: Text(t('retry')),
-                                    )
-                                  : _sparse
-                                  ? TextButton(
-                                      onPressed: () => _load(),
-                                      child: Text(t('updates_continue')),
-                                    )
-                                  : Text(t('no_results')),
-                            ),
-                          );
-                        }
-                        final article = rows[index];
-                        final typeLabel = switch (article.type) {
-                          'review' => t('updates_reviews'),
-                          'releases' => t('updates_releases'),
-                          _ => t('news'),
-                        };
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (index == 0 ||
-                                date(rows[index - 1]) != date(article))
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  14,
-                                  16,
-                                  2,
-                                ),
-                                child: Text(
-                                  date(article),
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                              ),
-                            Semantics(
-                              label: typeLabel,
-                              child: UpdatesArticleRow(
-                                key: ValueKey(article.id),
-                                article: article,
-                                typeLabel: typeLabel,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+                  child: Text(
+                    date(article),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              Semantics(
+                label: typeLabel,
+                child: UpdatesArticleRow(
+                  key: ValueKey(article.id),
+                  article: article,
+                  typeLabel: typeLabel,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

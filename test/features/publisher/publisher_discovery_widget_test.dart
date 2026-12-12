@@ -952,6 +952,7 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Info'));
         await tester.pump();
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(
           reads.where((path) => path == '/v2/publishers/32/stats'),

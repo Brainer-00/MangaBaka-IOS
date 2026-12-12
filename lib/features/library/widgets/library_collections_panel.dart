@@ -62,7 +62,7 @@ bool _matches(LibraryEntry entry, String query) =>
 
 void _openSeries(BuildContext context, Series series) => Navigator.of(
   context,
-).push(AppTransitions.slideUp(SeriesDetailScreen(series: series)));
+).push(AppTransitions.detail(context, SeriesDetailScreen(series: series)));
 
 /// A scrollable selector keeps translated labels and large text tappable.
 class LibrarySectionSelector extends StatelessWidget {
@@ -556,7 +556,8 @@ class LibraryCollectionsPanelState extends State<LibraryCollectionsPanel> {
                     if (!catalog.live) return;
                     widget.search.lists.focus.unfocus();
                     Navigator.of(context).push(
-                      AppTransitions.slideUp(
+                      AppTransitions.detail(
+                        context,
                         _CollectionDetail(catalog: catalog, listId: list.id),
                       ),
                     );

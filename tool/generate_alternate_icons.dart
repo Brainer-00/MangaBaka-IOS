@@ -29,6 +29,9 @@ void main(List<String> args) {
     if (name == null) continue;
     final output = image.Image(width: 1024, height: 1024, numChannels: 3);
     final target = [(argb >> 16) & 255, (argb >> 8) & 255, argb & 255];
+    // The graphite logo needs a lighter backplate for the emblem to remain
+    // visible while retaining its exact preset color.
+    final backdrop = argb == 0xFF171717 ? const [133, 133, 143] : background;
     for (var y = 0; y < 1024; y++) {
       for (var x = 0; x < 1024; x++) {
         final pixel = original.getPixel(x, y);
@@ -38,7 +41,21 @@ void main(List<String> args) {
         // The canonical white dot occupies this isolated region. Preserve
         // its antialiased edge as well as its opaque center.
         if (x >= 660 && x <= 770 && y >= 390 && y <= 505) {
-          output.setPixelRgb(x, y, r, g, b);
+          if (identical(backdrop, background)) {
+            output.setPixelRgb(x, y, r, g, b);
+          } else {
+            final dot = ((r - background[0]) / (247 - background[0])).clamp(
+              0.0,
+              1.0,
+            );
+            output.setPixelRgb(
+              x,
+              y,
+              (backdrop[0] + (247 - backdrop[0]) * dot).round(),
+              (backdrop[1] + (248 - backdrop[1]) * dot).round(),
+              (backdrop[2] + (252 - backdrop[2]) * dot).round(),
+            );
+          }
           continue;
         }
         final coverage = ((r - background[0]) / (crimson[0] - background[0]))
@@ -46,9 +63,9 @@ void main(List<String> args) {
         output.setPixelRgb(
           x,
           y,
-          (background[0] + (target[0] - background[0]) * coverage).round(),
-          (background[1] + (target[1] - background[1]) * coverage).round(),
-          (background[2] + (target[2] - background[2]) * coverage).round(),
+          (backdrop[0] + (target[0] - backdrop[0]) * coverage).round(),
+          (backdrop[1] + (target[1] - backdrop[1]) * coverage).round(),
+          (backdrop[2] + (target[2] - backdrop[2]) * coverage).round(),
         );
       }
     }

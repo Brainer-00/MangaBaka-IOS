@@ -44,8 +44,10 @@ import AuthenticationServices
                   callback.path.isEmpty, callback.query == nil, callback.user == nil,
                   callback.password == nil, callback.port == nil {
           result(callback.absoluteString)
+        } else if callback != nil {
+          result(FlutterError(code: "invalid_callback", message: nil, details: nil))
         } else {
-          result(FlutterError(code: "authorization_failed", message: nil, details: nil))
+          result(FlutterError(code: "browser_failed", message: nil, details: nil))
         }
       }
     }
@@ -92,7 +94,12 @@ import AuthenticationServices
     let names: Set<String> = [
       "IconEmerald", "IconAmber", "IconOrange", "IconRose",
       "IconPink", "IconViolet", "IconBlue", "IconCyan",
-      "IconTeal", "IconLime", "IconTwilightLavender", "IconHorizonBlue"
+      "IconTeal", "IconLime", "IconTwilightLavender", "IconHorizonBlue",
+      "IconCrimsonLight", "IconForest", "IconSilver", "IconGraphite",
+      "IconMauve", "IconCatppuccinViolet", "IconDraculaLavender", "IconNordFrost",
+      "IconNordBlue", "IconDeepRose", "IconStrawberry", "IconTakoPeach",
+      "IconTakoPlum", "IconBurntOrange", "IconAppleGreen", "IconOlive",
+      "IconDeepTeal", "IconTidalSky", "IconDeepBlue", "IconLavenderViolet"
     ]
     let channel = FlutterMethodChannel(
       name: "eirenyu/home_icon",

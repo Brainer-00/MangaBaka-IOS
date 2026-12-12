@@ -46,8 +46,12 @@ class AniListConnection {
   static Future<String?> _authorizeInBrowser(String state) async {
     try {
       return await _browser.invokeMethod<String>('authorize', state);
-    } on PlatformException {
-      throw const ImportSourceException('anilist_auth_failed');
+    } on PlatformException catch (error) {
+      throw ImportSourceException(switch (error.code) {
+        'unavailable' => 'anilist_browser_unavailable',
+        'invalid_callback' => 'anilist_invalid_callback',
+        _ => 'anilist_auth_failed',
+      });
     }
   }
 
@@ -152,7 +156,7 @@ class AniListConnection {
     }
   }
 
-  Future<String> loadLibrary({bool Function()? current}) async {
+  Future<AniListImportSource> loadLibrary({bool Function()? current}) async {
     final token = _token;
     final viewer = _viewer;
     if (token == null || viewer == null || _expires?.isAfter(_now()) != true) {
@@ -178,7 +182,7 @@ class AniListConnection {
         redirect.path.isNotEmpty ||
         redirect.hasQuery ||
         !redirect.hasFragment) {
-      throw const ImportSourceException('anilist_auth_failed');
+      throw const ImportSourceException('anilist_invalid_callback');
     }
     return parseCallback(redirect.fragment, state, now);
   }
@@ -198,7 +202,15 @@ class AniListConnection {
         return entries.single;
       }
 
-      if (single('state') != state || single('error') != null) throw failure;
+      if (single('state') != state) throw failure;
+      if (single('error') case final providerError?) {
+        throw ImportSourceException(switch (providerError) {
+          'unsupported_grant_type' ||
+          'unsupported_response_type' => 'anilist_grant_rejected',
+          'access_denied' => 'anilist_access_denied',
+          _ => 'anilist_auth_failed',
+        });
+      }
       final type = single('token_type');
       final token = single('access_token');
       if (token == null ||

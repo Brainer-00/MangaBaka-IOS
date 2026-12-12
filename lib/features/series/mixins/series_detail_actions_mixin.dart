@@ -17,6 +17,7 @@ import 'package:mangabaka_app/features/library/models/library_entry_edit.dart';
 import 'package:mangabaka_app/features/library/widgets/library_entry_editor_sheet.dart';
 import 'package:mangabaka_app/features/library/widgets/library_progress_reset_dialog.dart';
 import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:mangabaka_app/core/utils/content_rating_filter.dart';
 import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
 import 'package:mangabaka_app/core/theme/theme_context.dart';
 import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
@@ -128,45 +129,13 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
     _ratingLease = lease;
 
     try {
-      await showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        isScrollControlled: true,
-        enableDrag: false,
-        useSafeArea: true,
-        constraints: const BoxConstraints(maxWidth: 540),
-        builder: (context) => ListenableBuilder(
-          listenable: auth,
-          builder: (context, _) => !current()
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.of(context).viewInsets.bottom,
-                  ),
-                  child: RatingSelectionDialog(
-                    mobileSheet: true,
-                    initialRating: entry.rating,
-                    onRatingChanged: (rating) async {
-                      final result = await libraryService
-                          .updateLibraryEntryRating(id, rating, lease: lease);
-                      if (!current()) {
-                        throw AuthException(message: 'Library session changed');
-                      }
-                      return result.outcome;
-                    },
-                    onCheckEntry: (rating) async {
-                      final entry = await libraryService
-                          .fetchAuthoritativeLibraryEntry(id, lease: lease);
-                      if (!current()) {
-                        throw AuthException(message: 'Library session changed');
-                      }
-                      return entry == null
-                          ? null
-                          : entry.rating == (rating == 0 ? null : rating);
-                    },
-                  ),
-                ),
-        ),
+      await RatingSelectionDialog.showForLibraryEntry(
+        context,
+        library: libraryService,
+        auth: auth,
+        lease: lease,
+        entry: entry,
+        current: () => mounted && series.id == id && current(),
       );
     } finally {
       if (identical(_ratingLease, lease)) _ratingLease = null;
@@ -230,12 +199,18 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
 
   void shareLink() {
     final l10n = LocalizationService();
-    final String? link = series.links
-        .whereType<String>()
-        .where((l) => l.contains('mangabaka'))
-        .firstOrNull;
+    final seriesId = series.id;
+    String? currentLink() {
+      if (!mounted || series.id != seriesId) return null;
+      final rating = series.contentRating;
+      final allowed = ContentRatingFilter.allowed(
+        SettingsManager().contentPreferences,
+      );
+      if (rating.isNotEmpty && !allowed.contains(rating)) return null;
+      return series.canonicalWebsiteUri?.toString();
+    }
 
-    if (link != null) {
+    if (currentLink() != null) {
       showModalBottomSheet(
         context: context,
         backgroundColor: Colors.transparent,
@@ -281,13 +256,15 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
                         icon: Icons.share_rounded,
                         title: l10n.translate('share_series'),
                         onTap: () {
+                          final link = currentLink();
                           Navigator.pop(context);
+                          if (link == null) return;
                           final box =
                               this.context.findRenderObject() as RenderBox?;
                           SharePlus.instance.share(
                             ShareParams(
                               text: link,
-                              sharePositionOrigin: box != null
+                              sharePositionOrigin: box != null && box.hasSize
                                   ? box.localToGlobal(Offset.zero) & box.size
                                   : null,
                             ),
@@ -308,8 +285,9 @@ mixin SeriesDetailActionsMixin<T extends StatefulWidget> on State<T> {
                         icon: Icons.copy_rounded,
                         title: l10n.translate('copy_link'),
                         onTap: () {
+                          final link = currentLink();
                           Navigator.pop(context);
-                          copyToClipboard(link);
+                          if (link != null) copyToClipboard(link);
                         },
                       ),
                     ],

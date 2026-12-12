@@ -944,24 +944,19 @@ void main() {
       await tester.tap(covers);
       await tester.pumpAndSettle();
       expect(state!.selectedTab, 'Covers');
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -250));
+      await tester.dragFrom(const Offset(190, 360), const Offset(0, -250));
       await tester.pumpAndSettle();
-      final scroll = tester.state<ScrollableState>(
-        find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      final offset = scroll.position.pixels;
+      final scroll = tester
+          .state<NestedScrollViewState>(find.byType(NestedScrollView))
+          .outerController;
+      final offset = scroll.offset;
       expect(offset, greaterThan(0));
 
       palette.value = EirenYuPalette.light;
       await tester.pumpAndSettle();
       expect(key.currentState, same(state));
       expect(state.selectedTab, 'Covers');
-      expect(scroll.position.pixels, closeTo(offset, 1));
+      expect(scroll.offset, closeTo(offset, 1));
       expect(mockSeriesService.fetchSeriesCalls, fetches);
       expect(
         tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,

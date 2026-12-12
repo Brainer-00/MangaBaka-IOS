@@ -38,7 +38,8 @@ class CollectionsBrowseScreen extends StatefulWidget {
   /// Opens the browser over the current screen.
   static void open(BuildContext context, {Publisher? publisher}) =>
       Navigator.of(context).push(
-        AppTransitions.slideRight(
+        AppTransitions.hierarchy(
+          context,
           CollectionsBrowseScreen(initialPublisher: publisher),
         ),
       );
@@ -232,7 +233,10 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
 
   void _openCollection(SeriesCollection collection) {
     Navigator.of(context).push(
-      AppTransitions.slideRight(CollectionDetailScreen(collection: collection)),
+      AppTransitions.hierarchy(
+        context,
+        CollectionDetailScreen(collection: collection),
+      ),
     );
   }
 
@@ -596,7 +600,8 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
                 ),
                 onPressed: () {
                   Navigator.of(context).push(
-                    AppTransitions.slideRight(
+                    AppTransitions.hierarchy(
+                      context,
                       BrowseResultsScreen(
                         sortType: publisher.name,
                         sortBy: 'name_asc',

@@ -34,7 +34,7 @@ abstract final class ImportFileReader {
 
   static const int _gzipInputChunkBytes = 64 * 1024;
 
-  static String readText(Uint8List bytes) {
+  static String readText(Uint8List bytes, {bool requireMihonBackup = false}) {
     if (bytes.length > maxSourceBytes) {
       throw const ImportSourceException('import_file_failed');
     }
@@ -50,11 +50,13 @@ abstract final class ImportFileReader {
 
     // Text if it decodes strictly as UTF-8 and holds no control bytes;
     // otherwise it can only be a protobuf backup.
-    try {
-      final text = utf8.decode(data);
-      if (!text.codeUnits.any((c) => c == 0)) return text;
-    } on FormatException {
-      // Not text; fall through.
+    if (!requireMihonBackup) {
+      try {
+        final text = utf8.decode(data);
+        if (!text.codeUnits.any((c) => c == 0)) return text;
+      } on FormatException {
+        // Some general-purpose entry points also accept a Mihon backup.
+      }
     }
 
     final titles = MihonBackup.titles(data);
@@ -108,6 +110,7 @@ abstract final class ImportFileReader {
 Future<String> readBoundedImportFile({
   required int declaredSize,
   required Future<Uint8List> Function() readBytes,
+  bool requireMihonBackup = false,
 }) async {
   if (declaredSize > ImportFileReader.maxSourceBytes) {
     throw const ImportSourceException('import_file_failed');
@@ -118,13 +121,15 @@ Future<String> readBoundedImportFile({
   }
   final compressed = bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
   return bytes.length >= 64 * 1024 || compressed
-      ? compute(
-          ImportFileReader.readText,
+      ? compute(_readFile, (
           bytes,
-          debugLabel: 'library-import-file',
-        )
-      : ImportFileReader.readText(bytes);
+          requireMihonBackup,
+        ), debugLabel: 'library-import-file')
+      : _readFile((bytes, requireMihonBackup));
 }
+
+String _readFile((Uint8List, bool) input) =>
+    ImportFileReader.readText(input.$1, requireMihonBackup: input.$2);
 
 final List<int> _gzipCrc32Table = List<int>.generate(256, (value) {
   var crc = value;
@@ -188,7 +193,9 @@ abstract final class MihonBackup {
         }
       }
     } on FormatException {
-      // Truncated or not protobuf at all: whatever was read stands.
+      // A truncated backup can look valid until its final record. Reject the
+      // whole acquisition so incomplete results aren't presented as a backup.
+      throw const ImportSourceException('import_file_failed');
     }
     return titles;
   }
@@ -252,12 +259,20 @@ class _Field {
   const _Field(this.number, this.bytes);
 }
 
-/// Fetches a public AniList manga list by username.
-///
-/// AniList's API needs no key for public lists. The result is JSON text in the
-/// shape the importer already reads (`[{"title": …, "status": …}]`), so it goes
-/// through the same review as any other source.
 typedef AniListViewer = ({int id, String name, String? avatar});
+
+/// A validated manga collection with the identity reported by AniList.
+class AniListImportSource {
+  AniListImportSource({
+    required this.userId,
+    required this.username,
+    required Iterable<ImportEntry> entries,
+  }) : entries = List.unmodifiable(entries);
+
+  final int userId;
+  final String username;
+  final List<ImportEntry> entries;
+}
 
 class AniListImporter {
   static final Uri _endpoint = Uri.parse('https://graphql.anilist.co');
@@ -266,13 +281,13 @@ class AniListImporter {
   );
   static bool _requestActive = false;
   static const _pageSize = 100;
-  static const _maxPages = 4;
+  static const _maxPages = 64;
 
   static const String _query = r'''
 query ($user: String!, $chunk: Int!, $size: Int!) {
   MediaListCollection(userName: $user, type: MANGA, chunk: $chunk, perChunk: $size) {
     hasNextChunk
-    user { id }
+    user { id name }
     lists { name isCustomList entries {
       status score(format: POINT_100) progress progressVolumes repeat notes private
       startedAt { year month day }
@@ -292,7 +307,10 @@ query ($user: String!, $chunk: Int!, $size: Int!) {
 
   Duration get remainingCooldown => _rateLimits.remainingCooldown;
 
-  Future<String> fetch(String username, {bool Function()? current}) async {
+  Future<AniListImportSource> fetch(
+    String username, {
+    bool Function()? current,
+  }) async {
     final name = username.trim();
     if (name.isEmpty) throw const ImportSourceException('import_user_empty');
 
@@ -302,15 +320,21 @@ query ($user: String!, $chunk: Int!, $size: Int!) {
   Future<AniListViewer> viewer(String token) async =>
       _viewerFrom(_decode(await _send(_viewerQuery, {}, token: token)));
 
-  Future<String> fetchAccount(
+  Future<AniListImportSource> fetchAccount(
     String token,
     AniListViewer viewer, {
     bool Function()? current,
-  }) => _fetchCollection(viewer.id, token: token, current: current);
+  }) => _fetchCollection(
+    viewer.id,
+    token: token,
+    knownName: viewer.name,
+    current: current,
+  );
 
-  Future<String> _fetchCollection(
+  Future<AniListImportSource> _fetchCollection(
     Object user, {
     String? token,
+    String? knownName,
     bool Function()? current,
   }) async {
     // Verify the token's viewer on every private collection response.
@@ -325,6 +349,7 @@ query ($user: String!, $chunk: Int!, $size: Int!) {
     final rows = <int, Map<String, Object?>>{};
     final memberships = <int, Set<String>>{};
     int? owner = user is int ? user : null;
+    var username = knownName ?? user.toString();
     void checkCurrent() {
       if (current?.call() == false) {
         throw const ImportSourceException('import_source_cancelled');
@@ -354,6 +379,10 @@ query ($user: String!, $chunk: Int!, $size: Int!) {
         throw const ImportSourceException('anilist_incomplete');
       }
       owner = id;
+      final name = profile is Map ? profile['name'] : null;
+      if (name is String && name.trim().isNotEmpty) {
+        username = name;
+      }
       for (final (id, list, row) in _readRows(collection, requireId: true)) {
         final previous = rows.putIfAbsent(id!, () => row);
         if (previous.length != row.length ||
@@ -362,20 +391,26 @@ query ($user: String!, $chunk: Int!, $size: Int!) {
           // the same entry changed while the list was loading.
           throw const ImportSourceException('anilist_incomplete');
         }
-        if (rows.length > ImportParser.maxTitles) {
+        if (rows.length > ImportParser.maxReviewTitles) {
           throw const ImportSourceException('anilist_collection_limit');
         }
         if (list != null) (memberships[id] ??= {}).add(list);
       }
       if (!next) {
-        return jsonEncode([
-          for (final row in rows.entries)
-            {
-              ...row.value,
-              if (memberships[row.key] case final lists?)
-                'source_lists': lists.toList(),
-            },
-        ]);
+        return AniListImportSource(
+          userId: owner,
+          username: username,
+          entries: rows.entries.map((row) {
+            final fields = row.value;
+            return ImportEntry(
+              fields['title'] as String,
+              state: ImportParser.mapStatus(fields['status'] as String),
+              tracking: ImportTracking.fromFields(fields),
+              reference: (source: 'anilist', id: row.key.toString()),
+              sourceLists: Set.unmodifiable(memberships[row.key] ?? const {}),
+            );
+          }),
+        );
       }
     }
     throw const ImportSourceException('anilist_collection_limit');

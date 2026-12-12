@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mangabaka_app/features/library/import/import_parser.dart';
 import 'package:mangabaka_app/features/library/import/bulk_import_controller.dart';
 import 'package:mangabaka_app/features/library/import/mal_export.dart';
@@ -255,12 +257,16 @@ void main() {
     'ComicK CSV reads provider IDs and quoted fields and preserves privacy',
     () {
       final rows = UniversalImportDocument.parse('''
-Title,AniList ID,MyAnimeList ID,Chapter,Status,Notes,Private,Score 100
-"Two, Titles",42,,5.5,Reading,"First line
-Second line",yes,82
-Another title,bad,7,,2,,,68
+Title,AniList ID,MyAnimeList ID,Chapter,Status,Notes,Private,Score 100,MangaUpdates ID
+"Two, Titles",42,117,5.5,Reading,"First line
+Second line",yes,82,ab123
+Another title,bad,7,,2,,,68,
 ''').comicKEntries();
       expect(rows.first.reference, (source: 'anilist', id: '42'));
+      expect(rows.first.alternateReferences, [
+        (source: 'my-anime-list', id: '117'),
+        (source: 'manga-updates', id: 'ab123'),
+      ]);
       expect(rows.first.state, 'reading');
       expect(rows.first.tracking?.chapter, 5.5);
       expect(rows.first.tracking?.note, 'First line\nSecond line');
@@ -272,33 +278,117 @@ Another title,bad,7,,2,,,68
   );
 
   test(
-    'portable export round-trips calendar days and AniList source identity',
-    () {
-      final series = Series.fromJson({
-        'id': 2,
-        'title': 'Fixture',
-        'state': 'active',
-        'source': {
-          'anilist': {'id': 46},
-        },
-      });
-      final export = encodePortableLibrary([
+    'ComicK tries available provider IDs in order before any title lookup',
+    () async {
+      final row = UniversalImportDocument.parse('''
+Title,AniList ID,MyAnimeList ID,MangaUpdates ID
+Fixture,42,117,ab123
+''').comicKEntries().single;
+      final paths = <String>[];
+      final service = SeriesMatchService(
+        client: MockClient((request) async {
+          final path = request.url.path;
+          paths.add(path);
+          if (path.endsWith('/manga-updates/ab123')) {
+            return http.Response(
+              '{"data":{"series":[{"id":17,"title":"Fixture","state":"active"}]}}',
+              200,
+            );
+          }
+          return http.Response('{"status":404}', 404);
+        }),
+      );
+      addTearDown(service.dispose);
+      final matches = await service.resolve(row, allowTitleFallback: false);
+      expect(matches.single.id, '17');
+      expect(paths, [
+        '/v1/source/anilist/42',
+        '/v1/source/my-anime-list/117',
+        '/v1/source/manga-updates/ab123',
+      ]);
+    },
+  );
+
+  test('portable export round-trips calendar days and scoped list names', () {
+    final series = Series.fromJson({
+      'id': 2,
+      'title': 'Fixture',
+      'state': 'active',
+      'source': {
+        'anilist': {'id': 46},
+      },
+    });
+    final export = encodePortableLibrary(
+      [
         LibraryEntry(
           id: '1',
           series: series,
           state: 'reading',
           isPrivate: true,
+          listIds: const [4, 5],
           startDate: '2026-12-03T00:00:00.000Z',
           progressChapter: 6.5,
+          readLink: 'https://example.test/book/6',
         ),
-      ], includePrivate: true);
-      final row = ImportParser.parse(utf8.decode(export.bytes)).single;
-      expect(row.reference, (source: 'anilist', id: '46'));
-      expect(row.tracking?.start, '2026-12-03');
-      expect(row.tracking?.chapter, 6.5);
-      expect(row.tracking?.isPrivate, isTrue);
-    },
-  );
+      ],
+      includePrivate: true,
+      includeReadLinks: true,
+      listNames: const {4: 'Favorites'},
+    );
+    final text = utf8.decode(export.bytes);
+    final raw = (jsonDecode(text) as List).single as Map;
+    expect(raw['source'], 'anilist');
+    expect(raw['source_id'], 46);
+    final row = ImportParser.parse(text).single;
+    expect(row.reference, (source: 'mangabaka', id: '2'));
+    expect(row.sourceLists, {'Favorites'});
+    expect(export.fieldLoss['transfer_review_lists'], 1);
+    expect(row.tracking?.start, '2026-12-03');
+    expect(row.tracking?.chapter, 6.5);
+    expect(row.tracking?.readLink, 'https://example.test/book/6');
+    expect(row.tracking?.isPrivate, isTrue);
+  });
+
+  test('portable read links are opt-in and only safe web URLs transfer', () {
+    final series = Series.fromJson({
+      'id': 2,
+      'title': 'Fixture',
+      'state': 'active',
+    });
+    final entries = [
+      for (final (i, url) in [
+        (1, 'https://example.test/read'),
+        (2, 'https://name:password@example.test/read'),
+        (3, 'javascript:foo'),
+      ])
+        LibraryEntry(
+          id: '$i',
+          series: series,
+          state: 'reading',
+          isPrivate: false,
+          readLink: url,
+        ),
+    ];
+    final defaults = encodePortableLibrary(entries, includePrivate: false);
+    final optedIn = encodePortableLibrary(
+      entries,
+      includePrivate: false,
+      includeReadLinks: true,
+    );
+    expect(defaults.fieldLoss['transfer_read_link'], 3);
+    expect(optedIn.fieldLoss['transfer_read_link'], 2);
+    expect(
+      (jsonDecode(utf8.decode(optedIn.bytes)) as List).map(
+        (row) => row['read_link'],
+      ),
+      ['https://example.test/read', null, null],
+    );
+    final unsafe = ImportParser.parse(
+      '[{"title":"Fixture","read_link":"https://name:password@example.test/read"}]',
+    ).single;
+    expect(unsafe.tracking?.readLink, isNull);
+    expect(unsafe.tracking?.invalid, contains('read_link'));
+  });
 
   test(
     'native import refuses oversize lists and XML with entity declarations',

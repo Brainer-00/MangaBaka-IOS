@@ -146,12 +146,23 @@ class ProfileActivityFilters extends StatelessWidget {
     String defaultLabel = 'profile_activity_all',
   }) => PopupMenuButton<String>(
     tooltip: _t(label),
-    initialValue: query[key] ?? '',
+    position: PopupMenuPosition.under,
+    offset: const Offset(0, 4),
+    menuPadding: const EdgeInsets.symmetric(vertical: 4),
+    constraints: const BoxConstraints(minWidth: 112, maxWidth: 220),
     onSelected: (value) => change(key, value.isEmpty ? null : value),
     itemBuilder: (_) => [
-      PopupMenuItem(value: '', child: Text(_t(defaultLabel))),
+      CheckedPopupMenuItem(
+        value: '',
+        checked: query[key] == null,
+        child: Text(_t(defaultLabel)),
+      ),
       for (final value in values.entries)
-        PopupMenuItem(value: value.key, child: Text(value.value)),
+        CheckedPopupMenuItem(
+          value: value.key,
+          checked: query[key] == value.key,
+          child: Text(value.value),
+        ),
     ],
     child: _FilterLabel(values[query[key]] ?? _t(label), Icons.expand_more),
   );
