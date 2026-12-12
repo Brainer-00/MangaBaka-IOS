@@ -1,19 +1,20 @@
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/features/collections/widgets/collection_card.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/features/collections/widgets/collection_card.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
 /// A collection opened into its works: the collection's summary, then every
 /// release in it (volumes, boxed sets, extras) as a cover grid.
@@ -99,9 +100,9 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     try {
       final series = await getIt<SeriesService>().fetchSeries(id);
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).push(AppTransitions.slideRight(SeriesDetailScreen(series: series)));
+      Navigator.of(context).push(
+        AppTransitions.hierarchy(context, SeriesDetailScreen(series: series)),
+      );
     } catch (_) {
       // The series page is a convenience here; the works are the point.
     } finally {
@@ -120,74 +121,81 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       appBar: mbScreenAppBar(title: l10n.translate('tab_collections')),
       body: WidgetUtils.responsiveConstraint(
         maxWidth: 1100,
-        CustomScrollView(
+        ScrollToTopViewport(
           controller: _scroll,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CollectionCard(collection: col),
-                    if (col.seriesId.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: _opening ? null : _openSeries,
-                          child: Text(
-                            l10n.translate('open_series').toUpperCase(),
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CollectionCard(collection: col),
+                      if (col.seriesId.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: _opening ? null : _openSeries,
+                            child: Text(
+                              l10n.translate('open_series').toUpperCase(),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
-                ),
-              ),
-            ),
-            if (_works.isEmpty && !_loading && !_failed)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text(
-                    l10n.translate('no_works_available'),
-                    style: AppTypography.sans(color: colors.textMuted),
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 156,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 14,
-                    childAspectRatio: 0.5,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => _WorkTile(work: _works[i]),
-                    childCount: _works.length,
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: _loading
-                      ? const CircularProgressIndicator()
-                      : _failed
-                      ? TextButton(
-                          onPressed: _loadMore,
-                          child: Text(l10n.translate('retry')),
-                        )
-                      : const SizedBox.shrink(),
+              if (_works.isEmpty && !_loading && !_failed)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      l10n.translate('no_works_available'),
+                      style: AppTypography.sans(color: colors.textMuted),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 156,
+                          mainAxisSpacing: 18,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 0.5,
+                        ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => _WorkTile(work: _works[i]),
+                      childCount: _works.length,
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: _loading
+                        ? const CircularProgressIndicator()
+                        : _failed
+                        ? TextButton(
+                            onPressed: _loadMore,
+                            child: Text(l10n.translate('retry')),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SliverToBoxAdapter(
+                child: SizedBox(height: ScrollToTopViewport.clearance),
+              ),
+            ],
+          ),
         ),
       ),
     );

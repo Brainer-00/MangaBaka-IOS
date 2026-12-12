@@ -1,12 +1,14 @@
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_progress_overlay.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/entry_progress_overlay.dart';
+import 'package:eirenyu/features/series/widgets/series_hero_cover.dart';
 
 class EntryListLayoutHelper {
   static Widget buildCoverImage({
@@ -14,6 +16,7 @@ class EntryListLayoutHelper {
     required String? heroTagPrefix,
     required double width,
     double? height,
+    Widget Function(Widget)? wrapCover,
     BorderRadiusGeometry borderRadius = const BorderRadius.all(
       Radius.circular(12),
     ),
@@ -22,8 +25,11 @@ class EntryListLayoutHelper {
         ? '${heroTagPrefix}_${series.id}'
         : 'series_cover_${series.id}';
 
-    return Hero(
+    final cover = Hero(
       tag: heroTag,
+      transitionOnUserGestures: true,
+      flightShuttleBuilder: (_, _, _, _, _) =>
+          SeriesCoverFlight(series: series),
       child: ListenableBuilder(
         listenable: SettingsManager(),
         builder: (context, _) {
@@ -44,6 +50,13 @@ class EntryListLayoutHelper {
         },
       ),
     );
+    final animatedCover = Builder(
+      builder: (context) => HeroMode(
+        enabled: !MediaQuery.disableAnimationsOf(context),
+        child: cover,
+      ),
+    );
+    return wrapCover?.call(animatedCover) ?? animatedCover;
   }
 
   static Widget buildPlaceholder(double width, double? height) {
@@ -77,7 +90,7 @@ class EntryListLayoutHelper {
     required double cardWidth,
     required Series series,
     required LibraryEntry? entry,
-    required int? progressOverride,
+    required num? progressOverride,
     required SettingsManager settings,
     required LocalizationService l10n,
   }) {
@@ -96,7 +109,9 @@ class CoverOnlyGridItem extends StatelessWidget {
   final Series series;
   final String? heroTagPrefix;
   final LibraryEntry? entry;
-  final int? progressOverride;
+  final num? progressOverride;
+  final TitleCardRating? rating;
+  final Widget Function(Widget)? wrapCover;
 
   const CoverOnlyGridItem({
     super.key,
@@ -104,6 +119,8 @@ class CoverOnlyGridItem extends StatelessWidget {
     this.heroTagPrefix,
     this.entry,
     this.progressOverride,
+    this.rating,
+    this.wrapCover,
   });
 
   @override
@@ -123,6 +140,7 @@ class CoverOnlyGridItem extends StatelessWidget {
               EntryListLayoutHelper.buildCoverImage(
                 series: series,
                 heroTagPrefix: heroTagPrefix,
+                wrapCover: wrapCover,
                 width: double.infinity,
                 borderRadius: BorderRadius.zero,
               ),
@@ -135,6 +153,16 @@ class CoverOnlyGridItem extends StatelessWidget {
                 settings: settings,
                 l10n: l10n,
               ),
+              if (rating case final rating?)
+                PositionedDirectional(
+                  bottom: 6,
+                  start: 6,
+                  end: 6,
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: TitleCardRatingBadge(rating: rating),
+                  ),
+                ),
             ],
           );
         },
@@ -148,7 +176,9 @@ class CompactGridItem extends StatelessWidget {
   final String? heroTagPrefix;
   final String displayTitle;
   final LibraryEntry? entry;
-  final int? progressOverride;
+  final num? progressOverride;
+  final TitleCardRating? rating;
+  final Widget Function(Widget)? wrapCover;
 
   const CompactGridItem({
     super.key,
@@ -157,6 +187,8 @@ class CompactGridItem extends StatelessWidget {
     required this.displayTitle,
     this.entry,
     this.progressOverride,
+    this.rating,
+    this.wrapCover,
   });
 
   @override
@@ -185,6 +217,7 @@ class CompactGridItem extends StatelessWidget {
                     EntryListLayoutHelper.buildCoverImage(
                       series: series,
                       heroTagPrefix: heroTagPrefix,
+                      wrapCover: wrapCover,
                       width: double.infinity,
                       borderRadius: BorderRadius.zero,
                     ),
@@ -197,6 +230,16 @@ class CompactGridItem extends StatelessWidget {
                       settings: settings,
                       l10n: l10n,
                     ),
+                    if (rating case final rating?)
+                      PositionedDirectional(
+                        bottom: 6,
+                        start: 6,
+                        end: 6,
+                        child: Align(
+                          alignment: AlignmentDirectional.bottomStart,
+                          child: TitleCardRatingBadge(rating: rating),
+                        ),
+                      ),
                   ],
                 );
               },

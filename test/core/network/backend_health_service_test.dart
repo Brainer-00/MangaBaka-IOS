@@ -1,13 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
 
 void main() {
-  BackendHealthService build({
-    http.Client? client,
-    int failureThreshold = 3,
-  }) {
+  BackendHealthService build({http.Client? client, int failureThreshold = 3}) {
     return BackendHealthService(
       client: client ?? MockClient((_) async => http.Response('ok', 200)),
       failureThreshold: failureThreshold,
@@ -100,6 +101,70 @@ void main() {
     reportApiOutcome(ok: false, context: 'x', statusCode: 500);
     reportApiOutcome(ok: true, context: 'x', statusCode: 200);
   });
+
+  test(
+    'a held probe is discarded when the app goes to the background',
+    () async {
+      final first = Completer<http.Response>();
+      final started = Completer<void>();
+      final resumed = Completer<void>();
+      var calls = 0;
+      final health = BackendHealthService(
+        failureThreshold: 1,
+        rateLimits: RateLimitCoordinator(),
+        client: MockClient((_) async {
+          if (++calls == 1) {
+            started.complete();
+            return first.future;
+          }
+          resumed.complete();
+          return http.Response('unavailable', 502);
+        }),
+      );
+      addTearDown(health.dispose);
+      health.reportServerFailure(context: 'fixture', statusCode: 502);
+      final probe = health.checkNow();
+      await started.future;
+      health.updateLifecycle(AppLifecycleState.paused);
+      await health.checkNow();
+      expect(calls, 1);
+      health.updateLifecycle(AppLifecycleState.resumed);
+      first.complete(http.Response('success from previous foreground', 200));
+      await probe;
+      await resumed.future;
+      expect(calls, 2);
+      expect(health.isDown, isTrue);
+    },
+  );
+
+  test(
+    'probe rate limit gates local retries and preserves a longer deadline',
+    () async {
+      var now = DateTime.utc(2026, 12, 11);
+      final limits = RateLimitCoordinator(clock: () => now);
+      var calls = 0;
+      final health = BackendHealthService(
+        rateLimits: limits,
+        client: MockClient(
+          (_) async => ++calls == 1
+              ? http.Response('', 429, headers: {'Retry-After': '12'})
+              : http.Response('', 200),
+        ),
+      );
+      addTearDown(health.dispose);
+      await health.checkNow();
+      final deadline = limits.deadline.value;
+      limits.updateFromRetryAfter('2');
+      await health.checkNow();
+      expect(calls, 1);
+      expect(limits.deadline.value, deadline);
+      expect(health.status.value, BackendHealthStatus.unknown);
+      now = now.add(const Duration(seconds: 12));
+      await health.checkNow();
+      expect(calls, 2);
+      expect(health.status.value, BackendHealthStatus.healthy);
+    },
+  );
 
   test('isServerErrorStatus only flags 5xx', () {
     expect(isServerErrorStatus(200), isFalse);

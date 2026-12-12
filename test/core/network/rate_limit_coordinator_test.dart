@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
 
 void main() {
   group('Retry-After parsing', () {

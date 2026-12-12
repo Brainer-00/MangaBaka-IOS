@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_controller.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_controller.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -94,6 +94,66 @@ void main() {
     binding.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     expect(controller.current, EirenYuPalette.dark);
   });
+
+  test(
+    'logo uses the active preset and preserves the exact saved accent',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        SettingsKeys.darkThemeId: 'nord',
+        SettingsKeys.lightThemeId: 'catppuccin',
+        SettingsKeys.accentOverride: 0x80FFFFFF,
+      });
+      await SettingsManager().init();
+      final controller = ThemeController()..init();
+      addTearDown(controller.dispose);
+      final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
+      addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+
+      final darkAccent = ThemePresets.byId('nord')!.dark!.accent;
+      final lightAccent = ThemePresets.byId('catppuccin')!.light!.accent;
+      expect(controller.currentLogoColor, darkAccent);
+      await controller.setMode(AppThemeMode.light);
+      expect(controller.currentLogoColor, lightAccent);
+      await controller.setMode(AppThemeMode.system);
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      expect(controller.currentLogoColor, darkAccent);
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      expect(controller.currentLogoColor, lightAccent);
+
+      const custom = Color(0xFFFAFCFE);
+      await controller.setAccentOverride(custom);
+      expect(controller.lightPalette.accent, isNot(custom));
+      expect(controller.currentLogoColor.toARGB32(), custom.toARGB32());
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      expect(controller.currentLogoColor.toARGB32(), custom.toARGB32());
+      await controller.setAccentOverride(null);
+      expect(controller.currentLogoColor, darkAccent);
+    },
+  );
+
+  test(
+    'a manual logo change notifies without changing the theme palette',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsManager();
+      await settings.init();
+      final controller = ThemeController()..init();
+      addTearDown(controller.dispose);
+      final original = controller.darkPalette;
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      await settings.setManualLogoColor(0xFF22D3EE);
+      expect(notifications, 0);
+      await settings.setMatchLogoToAccent(false);
+      expect(notifications, 1);
+      expect(controller.currentLogoColor, const Color(0xFF22D3EE));
+      await settings.setManualLogoColor(0xFF5BBD74);
+      expect(notifications, 2);
+      expect(controller.currentLogoColor, const Color(0xFF5BBD74));
+      expect(controller.darkPalette, original);
+    },
+  );
 
   test(
     'invalid mode and unsupported preset variant fall back safely',
@@ -194,6 +254,34 @@ void main() {
       MbPalette.readableOn(const Color(0xFF808080)),
       const Color(0xFF000000),
     );
+  });
+
+  test('canonical yellow stays exact across supported preset variants', () {
+    const yellow = Color(0xFFFBD24B);
+    const other = Color(0xFF1B203A);
+    for (final preset in ThemePresets.all) {
+      for (final base in [?preset.dark, ?preset.light]) {
+        final palette = base.withAccent(yellow);
+        expect(palette.accent, yellow);
+        expect(palette.onAccent, Colors.black);
+        expect(palette.progressIndicator, yellow);
+        expect(palette.accentOn(yellow), Colors.black);
+        expect(
+          palette.accentForeground,
+          MbPalette.contrastRatio(yellow, base.surface) >= 4.5
+              ? yellow
+              : base.text,
+        );
+        expect(
+          base.withAccent(other).accent,
+          MbPalette.ensureContrast(other, base.surface, minimum: 3.0),
+        );
+        expect(
+          base.withAccent(other).onAccent,
+          MbPalette.readableOn(base.withAccent(other).accent),
+        );
+      }
+    }
   });
 
   test('accent overrides meet both ink and surface contrast floors', () {

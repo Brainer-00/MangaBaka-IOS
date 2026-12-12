@@ -1,11 +1,11 @@
 import 'dart:collection';
 
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/services/browse_search_gateway.dart';
-import 'package:mangabaka_app/features/browse/utils/staff_aggregator.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/services/browse_search_gateway.dart';
+import 'package:eirenyu/features/browse/utils/staff_aggregator.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
 
 /// The pages of browse results accumulated so far, and what is known about
 /// how many more there are.

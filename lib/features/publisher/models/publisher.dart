@@ -5,6 +5,9 @@ class Publisher {
   final List<PublisherAlias> aliases;
   final String? parentId;
   final String name;
+  final String? countryOfOrigin;
+  final int? seriesCount;
+  final List<String> languages;
   final List<PublisherLink> links;
   final Publisher? parent;
   final List<Publisher> imprints;
@@ -20,6 +23,9 @@ class Publisher {
     required this.aliases,
     this.parentId,
     required this.name,
+    this.countryOfOrigin,
+    this.seriesCount,
+    this.languages = const [],
     this.links = const [],
     this.parent,
     this.imprints = const [],
@@ -39,22 +45,33 @@ class Publisher {
   }
 
   factory Publisher.fromJson(Map<String, dynamic> json) {
+    final count = json['series_count'];
     return Publisher(
       id: json['id']?.toString() ?? '',
       type: json['type'] ?? '',
       subType: json['sub_type'] ?? '',
-      aliases: (json['aliases'] as List?)
+      aliases:
+          (json['aliases'] as List?)
               ?.map((a) => PublisherAlias.fromJson(a as Map<String, dynamic>))
               .toList() ??
           [],
       parentId: json['parent_id']?.toString(),
       name: json['name'] ?? '',
-      links: (json['links'] as List?)
+      countryOfOrigin: json['country_of_origin'] as String?,
+      seriesCount: count is int && count >= 0 ? count : null,
+      languages:
+          (json['languages'] as List?)?.whereType<String>().toList() ??
+          const [],
+      links:
+          (json['links'] as List?)
               ?.map((l) => PublisherLink.fromJson(l as Map<String, dynamic>))
               .toList() ??
           [],
-      parent: json['parent'] != null ? Publisher.fromJson(json['parent'] as Map<String, dynamic>) : null,
-      imprints: (json['imprints'] as List?)
+      parent: json['parent'] != null
+          ? Publisher.fromJson(json['parent'] as Map<String, dynamic>)
+          : null,
+      imprints:
+          (json['imprints'] as List?)
               ?.map((i) => Publisher.fromJson(i as Map<String, dynamic>))
               .toList() ??
           [],
@@ -73,6 +90,9 @@ class Publisher {
       'aliases': aliases.map((a) => a.toJson()).toList(),
       'parent_id': parentId,
       'name': name,
+      if (countryOfOrigin != null) 'country_of_origin': countryOfOrigin,
+      if (seriesCount != null) 'series_count': seriesCount,
+      if (languages.isNotEmpty) 'languages': languages,
       'links': links.map((l) => l.toJson()).toList(),
       'parent': parent?.toJson(),
       'imprints': imprints.map((i) => i.toJson()).toList(),
@@ -104,11 +124,7 @@ class PublisherLink {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'type': type,
-      'link': link,
-      'language': language,
-    };
+    return {'type': type, 'link': link, 'language': language};
   }
 }
 
@@ -135,11 +151,6 @@ class PublisherAlias {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'language': language,
-      'type': type,
-      'title': title,
-      'note': note,
-    };
+    return {'language': language, 'type': type, 'title': title, 'note': note};
   }
 }

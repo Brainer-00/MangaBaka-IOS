@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/settings/setting_value.dart';
+import 'package:eirenyu/core/settings/setting_value.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum _Colour { red, green, blue }

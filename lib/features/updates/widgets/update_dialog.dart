@@ -1,324 +1,297 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
 
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/features/updates/models/app_release.dart';
-import 'package:mangabaka_app/features/updates/services/update_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/features/updates/models/app_release.dart';
+import 'package:eirenyu/features/updates/services/update_service.dart';
 
-/// Dialog shown when a newer GitHub release is detected. Title is the release
-/// name, body is the release description, with "Later" and "Update now"
-/// actions. "Later" just closes it (no state stored), so it reappears next
-/// launch while the installed version is still behind.
-class UpdateDialog extends StatefulWidget {
+class UpdateDialog extends StatelessWidget {
   const UpdateDialog({super.key, required this.release});
 
   final AppRelease release;
 
-  static Future<void> show(BuildContext context, AppRelease release) {
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => UpdateDialog(release: release),
-    );
-  }
-
-  @override
-  State<UpdateDialog> createState() => _UpdateDialogState();
-}
-
-enum _Phase { idle, downloading, installing, error }
-
-class _UpdateDialogState extends State<UpdateDialog> {
-  static final _logger = LoggingService.logger;
-  final UpdateService _service = getIt<UpdateService>();
-
-  _Phase _phase = _Phase.idle;
-  double _progress = 0;
-  String? _errorMessage;
-
-  bool get _busy => _phase == _Phase.downloading || _phase == _Phase.installing;
-
-  Future<void> _onUpdateNow() async {
-    // Platforms that can't self-install just open the release page.
-    if (!_service.supportsInAppUpdate) {
-      await _openReleasePage();
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-
-    setState(() {
-      _phase = _Phase.downloading;
-      _progress = 0;
-      _errorMessage = null;
-    });
-
-    try {
-      final asset = await _service.selectAssetForPlatform(widget.release);
-      if (asset == null) {
-        _logger.warning(
-          'No matching update asset for platform; opening release page.',
-        );
-        await _openReleasePage();
-        if (mounted) Navigator.of(context).pop();
-        return;
-      }
-
-      final file = await _service.downloadAsset(
-        asset,
-        onProgress: (p) {
-          if (mounted) setState(() => _progress = p);
-        },
+  static Future<void> show(BuildContext context, AppRelease release) =>
+      showDialog<void>(
+        context: context,
+        animationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
+        builder: (_) => UpdateDialog(release: release),
       );
-
-      if (!mounted) return;
-      setState(() => _phase = _Phase.installing);
-
-      // On Windows this quits the app, so execution may not return here.
-      await _service.installDownloaded(file);
-
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      _logger.severe('Update failed (${e.runtimeType})');
-      if (!mounted) return;
-      setState(() {
-        _phase = _Phase.error;
-        _errorMessage = e.toString();
-      });
-    }
-  }
-
-  Future<void> _openReleasePage() async {
-    final url = widget.release.htmlUrl;
-    if (url.isEmpty) return;
-    final opened = await ExternalUrlLauncher.launch(
-      url,
-      allowedHosts: const {'github.com'},
-      allowSubdomains: true,
-    );
-    if (!opened) {
-      _logger.warning('Failed to open release page');
-    }
-  }
-
-  String get _updateButtonLabel {
-    if (_phase == _Phase.installing) {
-      return Platform.isWindows ? 'Launching installer…' : 'Installing…';
-    }
-    if (_phase == _Phase.downloading) {
-      return 'Downloading ${(_progress * 100).toStringAsFixed(0)}%';
-    }
-    if (_phase == _Phase.error) return 'Retry';
-    return _service.supportsInAppUpdate ? 'Update now' : 'Open download';
-  }
 
   @override
   Widget build(BuildContext context) {
-    final release = widget.release;
+    final t = LocalizationService().translate;
     final colors = context.colors;
-    final badgeBackground = Color.alphaBlend(
-      colors.accent.withValues(alpha: 0.12),
+    final type = Theme.of(context).textTheme;
+    final tint = Color.alphaBlend(
+      colors.accent.withValues(alpha: .13),
       colors.surface,
     );
-    final errorBackground = Color.alphaBlend(
-      colors.error.withValues(alpha: 0.05),
+    final accent = MbPalette.ensureContrast(
+      colors.accent,
       colors.surface,
-    );
-    final errorForeground = MbPalette.ensureContrast(
-      colors.error,
-      errorBackground,
       minimum: 4.5,
     );
-    final progressColor = colors.accentOn(colors.surfaceRaised, minimum: 3);
-
-    return PopScope(
-      // Block back-dismissal while downloading/installing.
-      canPop: !_busy,
-      child: AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppConstants.largeRadius),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-        contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        title: Row(
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: badgeBackground,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.system_update_rounded,
-                color: colors.accentOn(badgeBackground, minimum: 3),
-                size: 24,
+            Flexible(
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: tint,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(13),
+                          child: Icon(
+                            Icons.download_rounded,
+                            size: 26,
+                            color: MbPalette.ensureContrast(
+                              colors.accent,
+                              tint,
+                              minimum: 3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        t('app_update_available'),
+                        style: type.headlineSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      t('app_update_announcement_subtitle'),
+                      style: type.bodyMedium?.copyWith(color: colors.textMuted),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      children: [
+                        Text(
+                          'v${AppConstants.appVersion}',
+                          style: type.titleMedium?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                        const Icon(Icons.arrow_forward_rounded, size: 16),
+                        Text(
+                          'v${release.version}',
+                          style: type.titleMedium?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Divider(color: colors.border),
+                    const SizedBox(height: 10),
+                    Text(t('app_update_whats_new'), style: type.titleMedium),
+                    const SizedBox(height: 10),
+                    ReleaseNotes(release: release),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                release.displayName,
-                style: AppTypography.display(color: colors.text, fontSize: 18),
+            const SizedBox(height: 12),
+            GetIpaButton(release: release),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  t('app_update_later'),
+                  style: TextStyle(color: colors.textMuted),
+                ),
               ),
             ),
           ],
         ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'A new version (${release.tagName}) is available. '
-                'You have ${AppConstants.appVersion}.',
-                style: AppTypography.sans(
-                  color: colors.textMuted,
-                  fontSize: 13,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 280),
-                  child: SingleChildScrollView(
-                    child: Text(
-                      release.body.trim().isEmpty
-                          ? 'No release notes provided.'
-                          : release.body.trim(),
-                      style: AppTypography.sans(
-                        color: colors.text,
-                        fontSize: 14,
-                        height: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (_phase == _Phase.downloading) ...[
-                const SizedBox(height: 20),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppConstants.pillRadius),
-                  child: LinearProgressIndicator(
-                    value: _progress == 0 ? null : _progress,
-                    minHeight: 6,
-                    backgroundColor: colors.surfaceRaised,
-                    color: progressColor,
-                  ),
-                ),
-              ],
-              if (_phase == _Phase.installing) ...[
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.accentOn(colors.surface, minimum: 3),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      Platform.isWindows
-                          ? 'Launching installer — the app will close.'
-                          : 'Opening installer…',
-                      style: AppTypography.sans(
-                        color: colors.textMuted,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (_phase == _Phase.error && _errorMessage != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: errorBackground,
-                    borderRadius: BorderRadius.circular(
-                      AppConstants.denseRadius,
-                    ),
-                    border: Border.all(
-                      color: MbPalette.ensureContrast(
-                        colors.error,
-                        errorBackground,
-                        minimum: 3,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        color: errorForeground,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Update failed. You can retry or download it '
-                          'manually from the release page.',
-                          style: AppTypography.sans(
-                            color: errorForeground,
-                            fontSize: 13,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            ),
-            child: Text(
-              'Later',
-              style: AppTypography.sans(
-                color: colors.textMuted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          FilledButton(
-            onPressed: _busy ? null : _onUpdateNow,
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.accent,
-              foregroundColor: colors.onAccent,
-              disabledBackgroundColor: colors.accent,
-              disabledForegroundColor: colors.onAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppConstants.pillRadius),
-              ),
-            ),
-            child: Text(
-              _updateButtonLabel,
-              style: AppTypography.sans(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
+
+class GetIpaButton extends StatelessWidget {
+  const GetIpaButton({super.key, required this.release});
+
+  final AppRelease release;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: colors.accent,
+          foregroundColor: colors.onAccent,
+          disabledBackgroundColor: colors.accent,
+          disabledForegroundColor: colors.onAccent,
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        icon: const Icon(Icons.download_rounded, size: 20),
+        label: Text(LocalizationService().translate('app_update_get_ipa')),
+        onPressed: () => openUpdateRelease(context, release),
+      ),
+    );
+  }
+}
+
+class ReleaseNotes extends StatefulWidget {
+  const ReleaseNotes({
+    super.key,
+    required this.release,
+    this.collapsible = true,
+  });
+
+  final AppRelease release;
+  final bool collapsible;
+
+  @override
+  State<ReleaseNotes> createState() => _ReleaseNotesState();
+}
+
+class _ReleaseNotesState extends State<ReleaseNotes> {
+  bool _expanded = false;
+  bool _hasMore = false;
+
+  bool _measure(ScrollMetricsNotification notification) {
+    if (!_expanded && widget.collapsible) {
+      final hasMore = notification.metrics.maxScrollExtent > .5;
+      if (hasMore != _hasMore) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_expanded && hasMore != _hasMore) {
+            setState(() => _hasMore = hasMore);
+          }
+        });
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocalizationService().translate;
+    final theme = Theme.of(context);
+    final body = widget.release.body.trim();
+    if (body.isEmpty) return Text(t('app_update_no_notes'));
+    final markdown = MarkdownBody(
+      data: body,
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+        a: theme.textTheme.bodyMedium,
+        listBullet: theme.textTheme.bodyMedium?.copyWith(
+          color: context.colors.accentOn(context.colors.surface, minimum: 4.5),
+        ),
+      ),
+      imageBuilder: (_, title, alt) => Text(alt ?? title ?? ''),
+    );
+    if (!widget.collapsible) return markdown;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AnimatedSize(
+          alignment: Alignment.topLeft,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppConstants.shortAnimationDuration,
+          child: _expanded
+              ? markdown
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 112),
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _measure,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: markdown,
+                    ),
+                  ),
+                ),
+        ),
+        if (_hasMore)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: context.colors.accentOn(
+                context.colors.surface,
+                minimum: 4.5,
+              ),
+              padding: const EdgeInsets.only(right: 10),
+            ),
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    t(
+                      _expanded
+                          ? 'app_update_read_less'
+                          : 'app_update_read_more',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+Future<void> openUpdateRelease(BuildContext context, AppRelease release) async {
+  final uri = UpdateService.releasePage(release);
+  if (uri == null) return;
+  await openUpdatePage(context, uri);
+}
+
+Future<void> openUpdatePage(BuildContext context, Uri uri) async {
+  if (await ExternalUrlLauncher.launchUri(uri, allowedHosts: {'github.com'})) {
+    return;
+  }
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(LocalizationService().translate('app_update_open_error')),
+    ),
+  );
 }

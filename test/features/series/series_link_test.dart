@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series_link.dart';
+import 'package:eirenyu/features/series/models/series_link.dart';
 
 void main() {
   group('SeriesLink', () {

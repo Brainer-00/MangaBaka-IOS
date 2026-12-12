@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 /// What the cache could answer for a query, and whether the network still has
 /// anything to add.
@@ -122,9 +122,8 @@ class AutocompleteCache {
   List<AutocompleteSeriesResult> _filter(
     List<AutocompleteSeriesResult> source,
     String query,
-  ) =>
-      source
-          .where((r) => r.title.toLowerCase().contains(query))
-          .take(pageLimit)
-          .toList();
+  ) => source
+      .where((r) => r.title.toLowerCase().contains(query))
+      .take(pageLimit)
+      .toList();
 }

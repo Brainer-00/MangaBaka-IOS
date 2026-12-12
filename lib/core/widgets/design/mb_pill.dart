@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Uppercase pill — the design system's single selectable-chip shape.
 ///
@@ -46,7 +46,7 @@ class MbPill extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: AnimatedContainer(
-        duration: AppMotion.fast,
+        duration: AppMotion.durationOf(context, AppMotion.fast),
         curve: AppMotion.emphasized,
         decoration: BoxDecoration(
           color: fill,
@@ -62,7 +62,7 @@ class MbPill extends StatelessWidget {
                 const SizedBox(width: 7),
               ],
               AnimatedDefaultTextStyle(
-                duration: AppMotion.fast,
+                duration: AppMotion.durationOf(context, AppMotion.fast),
                 curve: AppMotion.emphasized,
                 style: AppTypography.display(color: fg, fontSize: 13),
                 child: Text(label.toUpperCase()),

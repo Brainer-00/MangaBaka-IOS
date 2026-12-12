@@ -1,28 +1,29 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_navigation.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/controllers/series_filter_drawer_controller.dart';
-import 'package:mangabaka_app/features/series/mixins/series_detail_actions_mixin.dart';
-import 'package:mangabaka_app/features/series/mixins/series_detail_data_mixin.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_body.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_fab.dart';
-import 'package:mangabaka_app/features/series/widgets/series_filter_drawer.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/browse_results_screen.dart';
+import 'package:eirenyu/features/browse/utils/browse_navigation.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/controllers/series_filter_drawer_controller.dart';
+import 'package:eirenyu/features/series/mixins/series_detail_actions_mixin.dart';
+import 'package:eirenyu/features/series/mixins/series_detail_data_mixin.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_body.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_fab.dart';
+import 'package:eirenyu/features/series/widgets/series_filter_drawer.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
-export 'package:mangabaka_app/core/widgets/dotted_border_painter.dart';
+export 'package:eirenyu/core/widgets/dotted_border_painter.dart';
 
 /// The series detail page.
 ///
@@ -61,8 +62,10 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
   late final SeriesFilterDrawerController _filterDrawer;
 
   Stream<LibraryEntry?>? _entryStream;
-  bool _isAdding = false;
   String _selectedTab = 'Info';
+  final sectionPosition = ValueNotifier<double>(0);
+  Future<void>? _refreshing;
+  LibraryCacheLease? _refreshLease;
 
   /// Completes once the route push transition has settled. The body renders
   /// straight away from the [Series] we were handed, but work the user cannot
@@ -93,12 +96,6 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
   Series get series => fullSeries ?? widget.series;
 
   @override
-  bool get isAdding => _isAdding;
-
-  @override
-  set isAdding(bool value) => _isAdding = value;
-
-  @override
   String get selectedTab => _selectedTab;
 
   @override
@@ -109,7 +106,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _libraryService = getIt<LibraryService>();
     _seriesService = getIt<SeriesService>();
     _entryStream = _libraryService.watchEntryFromDb(widget.series.id);
-    fullSeries = widget.series;
+    fullSeries = _seriesService.cache[widget.series.id] ?? widget.series;
+    _seriesService.catalogueChanges.addListener(_catalogueChanged);
 
     _filterDrawer = SeriesFilterDrawerController(vsync: this);
 
@@ -158,8 +156,16 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     animation.addStatusListener(listener);
   }
 
+  void _catalogueChanged() {
+    final latest = _seriesService.catalogueChanges.value;
+    if (latest == null || latest.id != widget.series.id || !mounted) return;
+    setState(() => fullSeries = latest);
+  }
+
   @override
   void dispose() {
+    sectionPosition.dispose();
+    _seriesService.catalogueChanges.removeListener(_catalogueChanged);
     // Unblock any fetch still awaiting the transition gate so its async
     // continuation isn't left suspended forever.
     _completeCanApplyData();
@@ -213,7 +219,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _logger.info('Navigating to series by author');
     Navigator.push(
       context,
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         BrowseResultsScreen(
           sortType: authorName,
           sortBy: 'popularity_desc',
@@ -227,7 +234,8 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     _logger.info('Navigating to series by publisher');
     Navigator.push(
       context,
-      AppTransitions.slideRight(
+      AppTransitions.hierarchy(
+        context,
         BrowseResultsScreen(
           sortType: publisherName,
           sortBy: 'popularity_desc',
@@ -237,12 +245,43 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
     );
   }
 
-  void _retryFetch() {
-    setState(() {
-      isDataLoaded = false;
-      fetchError = false;
-    });
-    fetchFullData();
+  Future<void> _retryFetch() {
+    final auth = getIt<ProfileAuthService>();
+    final lease = auth.libraryLease;
+    final running = _refreshing;
+    if (running != null && identical(_refreshLease, lease)) return running;
+    _refreshLease = lease;
+    late final Future<void> request;
+    request =
+        (
+              fetchFullData(refresh: true),
+              lease == null ? Future.value(true) : _refreshEntry(lease),
+            ).wait
+            .then((results) {
+              if (mounted &&
+                  identical(request, _refreshing) &&
+                  identical(lease, auth.libraryLease) &&
+                  !results.$2) {
+                setState(() => fetchError = true);
+              }
+            })
+            .whenComplete(() {
+              if (identical(request, _refreshing)) _refreshing = null;
+            });
+    return _refreshing = request;
+  }
+
+  Future<bool> _refreshEntry(LibraryCacheLease lease) async {
+    try {
+      await _libraryService.fetchAuthoritativeLibraryEntry(
+        widget.series.id,
+        lease: lease,
+      );
+      return true;
+    } catch (error) {
+      _logger.warning('Series Library refresh failed (${error.runtimeType})');
+      return false;
+    }
   }
 
   void _onTabChanged(String tab) {
@@ -253,13 +292,40 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final auth = getIt<ProfileAuthService>();
     return ListenableBuilder(
       listenable: Listenable.merge([
         LocalizationService(),
-        getIt<ProfileAuthService>(),
+        auth,
         _filterDrawer,
       ]),
       builder: (context, _) {
+        final rating = series.contentRating;
+        final allowed = SettingsManager().contentPreferences;
+        final unavailable =
+            series.state == 'merged' ||
+            series.state == 'deleted' ||
+            series.mergedWith != null;
+        if (unavailable ||
+            (rating.isNotEmpty &&
+                allowed.isNotEmpty &&
+                !allowed.contains(rating))) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: Text(
+                LocalizationService().translate(
+                  unavailable
+                      ? 'stack_series_unavailable'
+                      : 'content_restricted_heading',
+                ),
+              ),
+            ),
+          );
+        }
+        final lease = auth.libraryLease;
+        bool isCurrent() =>
+            lease != null && identical(lease, auth.libraryLease);
         return PopScope(
           // Back closes the filter drawer before it leaves the page.
           canPop: !_filterDrawer.isOpen,
@@ -281,8 +347,10 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
                   children: [
                     Positioned.fill(
                       child: SeriesDetailBody(
+                        key: ObjectKey(lease),
                         state: this,
                         entryStream: _entryStream,
+                        isTrackingSessionCurrent: isCurrent,
                         settings: SettingsManager(),
                         l10n: LocalizationService(),
                         onRetry: _retryFetch,
@@ -306,9 +374,12 @@ class SeriesDetailScreenState extends State<SeriesDetailScreen>
                 floatingActionButton: isWide
                     ? null
                     : SeriesDetailFAB(
+                        key: ObjectKey(lease),
                         entryStream: _entryStream,
-                        isAdding: _isAdding,
-                        onAdd: addSeriesToLibrary,
+                        editorOpen: libraryEditorOpen,
+                        onAdd: () {
+                          if (isCurrent()) addSeriesToLibrary();
+                        },
                       ),
               );
             },

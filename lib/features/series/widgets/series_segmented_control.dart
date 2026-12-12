@@ -1,19 +1,23 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_segmented_selector.dart';
 
 class SeriesSegmentedControl extends StatefulWidget {
   final String selectedTab;
   final ValueChanged<String> onTabChanged;
   final double horizontalPadding;
+  final ValueNotifier<double>? position;
 
   const SeriesSegmentedControl({
     super.key,
     required this.selectedTab,
     required this.onTabChanged,
     this.horizontalPadding = 16.0,
+    this.position,
   });
 
   static const tabs = [
@@ -32,31 +36,35 @@ class SeriesSegmentedControl extends StatefulWidget {
 
 class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
     with SingleTickerProviderStateMixin {
-  late final TabController _controller;
+  late final MbTabController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = TabController(
+    _controller = MbTabController(
       length: SeriesSegmentedControl.tabs.length,
       vsync: this,
       initialIndex: _indexFor(widget.selectedTab),
     );
-    _controller.addListener(_onTabChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void didUpdateWidget(covariant SeriesSegmentedControl old) {
     super.didUpdateWidget(old);
     final newIndex = _indexFor(widget.selectedTab);
-    if (!_controller.indexIsChanging && _controller.index != newIndex) {
+    if (_controller.index != newIndex) {
       _controller.animateTo(newIndex);
     }
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onTabChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -66,14 +74,24 @@ class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
     return i < 0 ? 0 : i;
   }
 
-  void _onTabChanged() {
-    if (!_controller.indexIsChanging) {
-      widget.onTabChanged(SeriesSegmentedControl.tabs[_controller.index]);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    if (widget.position case final position?) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
+        child: MbSegmentedSelector(
+          alignment: AlignmentDirectional.centerStart,
+          labels: [
+            for (final tab in SeriesSegmentedControl.tabs) tab.toUpperCase(),
+          ],
+          style: AppTypography.display(fontSize: 13),
+          selected: _indexFor(widget.selectedTab),
+          position: position,
+          onChanged: (index) =>
+              widget.onTabChanged(SeriesSegmentedControl.tabs[index]),
+        ),
+      );
+    }
     final colors = context.colors;
     // Same pill strip as the library tabs, so a "one of many" choice looks
     // identical wherever it appears.
@@ -102,7 +120,9 @@ class _SeriesSegmentedControlState extends State<SeriesSegmentedControl>
           vertical: 6,
         ),
         labelPadding: EdgeInsets.zero,
-        labelColor: colors.accentOn(colors.accent),
+        labelColor: colors.usesCanonicalYellow
+            ? colors.onAccent
+            : colors.accentOn(colors.accent),
         unselectedLabelColor: MbPalette.ensureContrast(
           colors.text,
           colors.background,

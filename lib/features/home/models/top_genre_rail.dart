@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// One of the user's top genres, from their taste profile.
 ///
@@ -15,18 +15,22 @@ class TopGenre {
     required this.affinity,
   });
 
-  /// Parses an item of the `results` array. Null when the item is unusable,
-  /// so one bad row does not drop the rest.
+  /// Parses an item of the `results` array. Null marks an unusable record.
   static TopGenre? tryParse(Object? item) {
     if (item is! Map) return null;
     final id = item['tag_id'];
-    final name = item['tag_name']?.toString() ?? '';
-    if (id is! num || name.isEmpty) return null;
-    return TopGenre(
-      tagId: id.toInt(),
-      name: name,
-      affinity: (item['affinity_score'] as num?)?.toDouble() ?? 0,
-    );
+    final name = item['tag_name'];
+    final score = item['affinity_score'];
+    if (id is! int ||
+        id < 1 ||
+        id > 2147483647 ||
+        name is! String ||
+        name.trim().isEmpty ||
+        score is! num ||
+        !score.isFinite) {
+      return null;
+    }
+    return TopGenre(tagId: id, name: name.trim(), affinity: score.toDouble());
   }
 }
 

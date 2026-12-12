@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/navigation/screens/onboarding_screen.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/camera_permission_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/content_preferences_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/language_page.dart';
-import 'package:mangabaka_app/features/navigation/widgets/onboarding/login_page.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/navigation/screens/onboarding_screen.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/camera_permission_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/content_preferences_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/language_page.dart';
+import 'package:eirenyu/features/navigation/widgets/onboarding/login_page.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Auth extends Fake implements ProfileAuthService {
@@ -37,6 +35,12 @@ Container _card(WidgetTester tester, String label) => tester.widget<Container>(
 
 Color _fill(Container card) => (card.decoration! as BoxDecoration).color!;
 
+Finder _includeRating(String category) {
+  final label = LocalizationService().translate('content_rating_$category');
+  final row = find.ancestor(of: find.text(label), matching: find.byType(Row));
+  return find.descendant(of: row.first, matching: find.byType(Checkbox));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
@@ -50,10 +54,8 @@ void main() {
     getIt.registerSingleton<LoggingService>(LoggingService());
     auth = _Auth();
     getIt.registerSingleton<ProfileAuthService>(auth);
-    DesktopLayout.debugOverride = false;
   });
   tearDown(() async {
-    DesktopLayout.debugOverride = null;
     await resetServiceLocator();
   });
 
@@ -104,39 +106,43 @@ void main() {
     expect(LocalizationService().currentLanguage, 'de');
   });
 
-  testWidgets('content cards and checkboxes retain minimum selection', (
+  testWidgets('content controls stay readable and retain minimum selection', (
     tester,
   ) async {
-    final safe = LocalizationService().translate('safe');
-    final erotica = LocalizationService().translate('erotica');
+    final safe = LocalizationService().translate('content_rating_safe');
     for (final colors in palettes) {
       await tester.pumpWidget(_app(colors, const ContentPreferencesPage()));
-      final selected = _card(tester, safe);
-      final unselected = _card(tester, erotica);
-      final tinted = Color.alphaBlend(
-        colors.accent.withValues(alpha: 0.1),
-        colors.background,
-      );
-      expect(_fill(selected), tinted);
-      expect(_fill(unselected), colors.surface);
-      final selectedText = tester.widget<Text>(find.text(safe));
+      final context = tester.element(find.text(safe));
+      final label = tester.widget<Text>(find.text(safe));
       expect(
-        MbPalette.contrastRatio(selectedText.style!.color!, tinted),
+        MbPalette.contrastRatio(
+          label.style?.color ?? DefaultTextStyle.of(context).style.color!,
+          colors.background,
+        ),
         greaterThanOrEqualTo(4.5),
       );
-      final selectedBox = tester.widget<Checkbox>(find.byType(Checkbox).first);
+      final selectedBox = tester.widget<Checkbox>(_includeRating('safe'));
       expect(selectedBox.value, isTrue);
+      expect(tester.widget<Checkbox>(_includeRating('erotica')).value, isFalse);
+      final theme = Theme.of(context);
       expect(
-        MbPalette.contrastRatio(selectedBox.activeColor!, tinted),
+        MbPalette.contrastRatio(
+          selectedBox.activeColor ??
+              theme.checkboxTheme.fillColor?.resolve({WidgetState.selected}) ??
+              theme.colorScheme.primary,
+          colors.background,
+        ),
         greaterThanOrEqualTo(3),
       );
       expect(tester.takeException(), isNull);
     }
-    await tester.tap(find.text(safe));
+    await tester.tap(_includeRating('safe'));
     await tester.pump();
     expect(SettingsManager().contentPreferences, ['suggestive']);
-    await tester.tap(find.text(LocalizationService().translate('suggestive')));
-    await tester.pump();
+    expect(
+      tester.widget<Checkbox>(_includeRating('suggestive')).onChanged,
+      isNull,
+    );
     expect(SettingsManager().contentPreferences, ['suggestive']);
   });
 
@@ -270,7 +276,7 @@ void main() {
     await tester.tap(find.text(next));
     await tester.pumpAndSettle();
     expect(find.byType(ContentPreferencesPage), findsOneWidget);
-    await tester.tap(find.text(l10n.translate('safe')));
+    await tester.tap(_includeRating('safe'));
     await tester.pump();
     expect(SettingsManager().contentPreferences, ['suggestive']);
 
@@ -297,55 +303,6 @@ void main() {
 
     tester.view.physicalSize = const Size(700, 320);
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('desktop step colors update with camera step omitted', (
-    tester,
-  ) async {
-    DesktopLayout.debugOverride = true;
-    tester.view.physicalSize = const Size(1040, 720);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final palette = ValueNotifier<MbPalette>(EirenYuPalette.dark);
-    addTearDown(palette.dispose);
-    await tester.pumpWidget(
-      ValueListenableBuilder<MbPalette>(
-        valueListenable: palette,
-        builder: (_, colors, _) => MaterialApp(
-          theme: AppTheme.build(showTooltips: true, palette: colors),
-          themeAnimationDuration: Duration.zero,
-          home: const OnboardingScreen(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(CameraPermissionPage), findsNothing);
-    expect(find.byType(DesktopSidePanel), findsOneWidget);
-    final indicators = find.descendant(
-      of: find.byType(DesktopSidePanel),
-      matching: find.byType(AnimatedContainer),
-    );
-    expect(indicators, findsNWidgets(4));
-    expect(
-      (tester.widget<AnimatedContainer>(indicators.first).decoration!
-              as BoxDecoration)
-          .color,
-      EirenYuPalette.dark.accentOn(EirenYuPalette.dark.background, minimum: 3),
-    );
-    palette.value = EirenYuPalette.light;
-    await tester.pumpAndSettle();
-    expect(
-      (tester.widget<AnimatedContainer>(indicators.first).decoration!
-              as BoxDecoration)
-          .color,
-      EirenYuPalette.light.accentOn(
-        EirenYuPalette.light.background,
-        minimum: 3,
-      ),
-    );
-    expect(find.byType(CameraPermissionPage), findsNothing);
-    expect(auth.loginCalls, 0);
     expect(tester.takeException(), isNull);
   });
 }

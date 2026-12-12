@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Draws the reference's hand-cut amber starburst: a closed polygon whose
 /// radius alternates between an outer spike and an inner valley, with a small

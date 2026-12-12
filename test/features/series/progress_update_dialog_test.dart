@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
-import 'package:mangabaka_app/features/series/widgets/rating_icon_button.dart';
-import 'package:mangabaka_app/features/series/widgets/rating_selection_dialog.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/widgets/design/rating_star.dart';
+import 'package:eirenyu/core/widgets/guarded_draggable_sheet.dart';
+import 'package:eirenyu/features/library/models/library_entry_edit.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/series/widgets/progress_update_dialog.dart';
+import 'package:eirenyu/features/series/widgets/rating_icon_button.dart';
+import 'package:eirenyu/features/series/widgets/rating_selection_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -24,7 +28,7 @@ void main() {
 
   Future<void> openDialog(
     WidgetTester tester,
-    Future<void> Function(int) onUpdate,
+    Future<void> Function(num) onUpdate,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -92,7 +96,7 @@ void main() {
   testWidgets('manual progress input accepts digits but not a minus sign', (
     tester,
   ) async {
-    int? submitted;
+    num? submitted;
     await openDialog(tester, (value) async => submitted = value);
 
     await tester.enterText(find.byType(TextField), '-3');
@@ -120,6 +124,7 @@ void main() {
   final palettes = <String, MbPalette>{
     'EirenYu Dark': EirenYuPalette.dark,
     'EirenYu Light': EirenYuPalette.light,
+    'Light yellow': EirenYuPalette.light.withAccent(const Color(0xFFFBD24B)),
     'Nord': ThemePresets.byId('nord')!.dark!,
     'custom accent': EirenYuPalette.dark.withAccent(const Color(0xFF808080)),
   };
@@ -197,6 +202,8 @@ void main() {
       );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
 
       await tester.pumpWidget(
         MaterialApp(
@@ -217,34 +224,29 @@ void main() {
       expect((ratingButton.decoration as BoxDecoration).color, palette.surface);
       await tester.tap(find.byType(IconButton));
       await tester.pumpAndSettle();
-      final ratingSheet = tester.widget<Container>(
-        find
-            .descendant(
-              of: find.byType(RatingSelectionDialog),
-              matching: find.byType(Container),
-            )
-            .first,
+      final dialog = find.byType(RatingSelectionDialog);
+      final ratingSheet = tester.widget<Material>(
+        find.descendant(of: dialog, matching: find.byType(Material)).first,
       );
-      expect((ratingSheet.decoration as BoxDecoration).color, palette.surface);
-      final star = tester.widget<Icon>(find.byIcon(Icons.star_rounded));
-      final starBackground = Color.alphaBlend(
-        palette.star.withValues(alpha: 0.1),
-        palette.surface,
+      expect(ratingSheet.color, palette.surface);
+      final starFinder = find.byIcon(Icons.star_rounded);
+      final star = tester.widget<Icon>(starFinder);
+      expect(star.color, AppConstants.starColor);
+      final starWidget = find.ancestor(
+        of: starFinder,
+        matching: find.byType(RatingStar),
       );
-      expect(
-        MbPalette.contrastRatio(star.color!, starBackground),
-        greaterThanOrEqualTo(3),
-      );
-      final sliderTheme = tester.widget<SliderTheme>(
-        find.byType(SliderTheme).last,
-      );
-      expect(
-        MbPalette.contrastRatio(
-          sliderTheme.data.activeTrackColor!,
-          palette.surface,
-        ),
-        greaterThanOrEqualTo(3),
-      );
+      expect(tester.getRect(starWidget), tester.getRect(starFinder));
+      expect(tester.getSize(starFinder), const Size.square(24));
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      if (palette.usesCanonicalYellow) {
+        expect(slider.activeColor, const Color(0xFFFBD24B));
+      } else {
+        expect(
+          MbPalette.contrastRatio(slider.activeColor!, palette.surface),
+          greaterThanOrEqualTo(3),
+        );
+      }
       expect(tester.takeException(), isNull);
     });
   }
@@ -373,6 +375,8 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).value, 75);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
     expect(calls, 0);
     await tester.tap(find.byType(IconButton));
     await tester.pumpAndSettle();
@@ -383,6 +387,66 @@ void main() {
     expect(calls, 1);
     expect(saved, 80);
   });
+
+  testWidgets(
+    'quick rating awaits one write and checks uncertain results read-only',
+    (tester) async {
+      final pending = Completer<LibrarySaveOutcome>();
+      final writes = <int>[];
+      final checks = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  enableDrag: false,
+                  isScrollControlled: true,
+                  builder: (context) => RatingSelectionDialog(
+                    initialRating: 45,
+                    onRatingChanged: (rating) {
+                      writes.add(rating);
+                      return pending.future;
+                    },
+                    onCheckEntry: (rating) async {
+                      checks.add(rating);
+                      return true;
+                    },
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      tester.widget<Slider>(find.byType(Slider)).onChanged!(0);
+      await tester.pump();
+      await tester.tap(find.text('Update'));
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.tapAt(const Offset(3, 3));
+      await tester.pump();
+      expect(find.byType(RatingSelectionDialog), findsOneWidget);
+      expect(writes, [0]);
+      pending.complete(LibrarySaveOutcome.uncertain);
+      await tester.pumpAndSettle();
+      expect(find.text('Update'), findsNothing);
+      await tester.tap(
+        find.text(
+          LocalizationService().translate('library_editor_check_entry'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(checks, [0]);
+      expect(writes, [0]);
+      expect(find.byType(RatingSelectionDialog), findsOneWidget);
+    },
+  );
 
   for (final size in [const Size(320, 640), const Size(640, 320)]) {
     testWidgets('tracking sheets fit $size without overflow', (tester) async {
@@ -409,6 +473,96 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('Update'));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final form in ['chapters', 'volumes', 'rating']) {
+    testWidgets('$form mobile sheet fits content and scrolls above insets', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scale = ValueNotifier(1.0);
+      addTearDown(scale.dispose);
+      final submitted = <num>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          builder: (context, child) => ValueListenableBuilder<double>(
+            valueListenable: scale,
+            builder: (context, value, _) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(value)),
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  useSafeArea: true,
+                  isScrollControlled: true,
+                  enableDrag: false,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => Padding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: form == 'rating'
+                        ? RatingSelectionDialog(
+                            mobileSheet: true,
+                            initialRating: 40,
+                            onRatingChanged: (value) async {
+                              submitted.add(value);
+                              return LibrarySaveOutcome.saved;
+                            },
+                          )
+                        : ProgressUpdateDialog(
+                            mobileSheet: true,
+                            initialValue: 2,
+                            title: 'Update $form',
+                            maxValue: '12',
+                            onUpdate: (value) async => submitted.add(value),
+                          ),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(GuardedDraggableSheet);
+      expect(tester.widget<GuardedDraggableSheet>(sheet).fitContent, isTrue);
+      expect(tester.getSize(sheet).height, lessThan(385));
+      expect(tester.getBottomRight(sheet).dy, 844);
+      final handle = find.byKey(const ValueKey('editor_sheet_drag_handle'));
+      expect(tester.getCenter(handle).dx, closeTo(195, 1));
+
+      if (form == 'rating') {
+        tester.widget<Slider>(find.byType(Slider)).onChanged!(75);
+      } else {
+        await tester.enterText(find.byType(TextField), '7');
+      }
+      scale.value = 2;
+      tester.view.physicalSize = const Size(320, 600);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 345);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomRight(sheet).dy, 255);
+      expect(handle, findsNothing);
+      final submit = find.text(form == 'rating' ? 'Update' : 'Save');
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(submit, warnIfMissed: true);
+      await tester.pumpAndSettle();
+      expect(submitted, [form == 'rating' ? 75 : 7]);
+      expect(sheet, findsNothing);
     });
   }
 }

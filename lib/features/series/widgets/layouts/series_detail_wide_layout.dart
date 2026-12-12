@@ -1,19 +1,18 @@
+import 'package:eirenyu/features/series/widgets/series_alternative_titles.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_fab.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_section_header.dart';
-import 'package:mangabaka_app/features/series/widgets/description_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_genres_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_skeleton.dart';
-import 'package:mangabaka_app/features/series/widgets/series_my_list_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_information_card.dart';
-import 'package:mangabaka_app/features/series/widgets/external_ratings_section.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_fab.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/series_section_header.dart';
+import 'package:eirenyu/features/series/widgets/description_section.dart';
+import 'package:eirenyu/features/series/widgets/series_genres_section.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_skeleton.dart';
+import 'package:eirenyu/features/series/widgets/series_my_list_card.dart';
+import 'package:eirenyu/features/series/widgets/series_information_card.dart';
+import 'package:eirenyu/features/series/widgets/external_ratings_section.dart';
 
 class SeriesDetailWideLayout extends StatelessWidget {
   final Series series;
@@ -24,12 +23,13 @@ class SeriesDetailWideLayout extends StatelessWidget {
   final String selectedTab;
   final ValueChanged<String> onTabChanged;
   final Function(String) onStateChanged;
-  final Function(int) onRatingChanged;
-  final bool isAdding;
+  final bool editorOpen;
+  final bool canAdd;
   final VoidCallback onAdd;
   final VoidCallback onUpdateChapter;
   final VoidCallback onUpdateVolume;
   final VoidCallback onUpdateRating;
+  final VoidCallback? onEditEntry;
   final Function(String)? onAuthorTap;
   final Function(String)? onPublisherTap;
   final Widget Function(
@@ -49,12 +49,13 @@ class SeriesDetailWideLayout extends StatelessWidget {
     required this.selectedTab,
     required this.onTabChanged,
     required this.onStateChanged,
-    required this.onRatingChanged,
-    required this.isAdding,
+    required this.editorOpen,
+    this.canAdd = false,
     required this.onAdd,
     required this.onUpdateChapter,
     required this.onUpdateVolume,
     required this.onUpdateRating,
+    this.onEditEntry,
     this.onAuthorTap,
     this.onPublisherTap,
     required this.buildTabContent,
@@ -105,9 +106,15 @@ class SeriesDetailWideLayout extends StatelessWidget {
                     onUpdateChapter: onUpdateChapter,
                     onUpdateVolume: onUpdateVolume,
                     onUpdateRating: onUpdateRating,
+                    onEdit: onEditEntry,
                   ),
                   const SizedBox(height: 18),
                 ],
+                SeriesAlternativeTitles(
+                  key: ValueKey(series.id),
+                  series: series,
+                  currentTitle: title,
+                ),
                 SeriesInformationCard(
                   series: series,
                   l10n: l10n,
@@ -116,10 +123,12 @@ class SeriesDetailWideLayout extends StatelessWidget {
                 ),
                 // Only a signed-in user can add, and only what is not yet in
                 // their library — the same gate the phone's FAB applies.
-                if (entry == null &&
-                    getIt<ProfileAuthService>().isLoggedIn) ...[
+                if (entry == null && canAdd) ...[
                   const SizedBox(height: 18),
-                  SeriesAddToLibraryButton(isAdding: isAdding, onAdd: onAdd),
+                  SeriesAddToLibraryButton(
+                    editorOpen: editorOpen,
+                    onAdd: onAdd,
+                  ),
                 ],
               ],
             ),

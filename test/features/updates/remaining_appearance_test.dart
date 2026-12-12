@@ -1,25 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/collections/screens/collection_detail_screen.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/features/series/models/series_work.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
-import 'package:mangabaka_app/features/staff/widgets/staff_list_item.dart';
-import 'package:mangabaka_app/features/updates/models/app_release.dart';
-import 'package:mangabaka_app/features/updates/services/update_service.dart';
-import 'package:mangabaka_app/features/updates/widgets/update_dialog.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/collections/screens/collection_detail_screen.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/features/series/models/series_work.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
+import 'package:eirenyu/features/staff/widgets/staff_list_item.dart';
+import 'package:eirenyu/features/updates/models/app_release.dart';
+import 'package:eirenyu/features/updates/widgets/update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _UpdateService extends Fake implements UpdateService {
-  @override
-  bool get supportsInAppUpdate => true;
-}
 
 class _CollectionService extends Fake implements CollectionService {
   int calls = 0;
@@ -48,7 +43,7 @@ const _release = AppRelease(
   tagName: 'v2.0.0',
   name: 'Version 2',
   body: 'Release notes',
-  htmlUrl: 'https://github.com/example/release',
+  htmlUrl: 'https://github.com/Brainer-00/EirenYu/releases/tag/v2.0.0',
   draft: false,
   prerelease: false,
   assets: [],
@@ -71,6 +66,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     SettingsManager.resetForTesting();
     await SettingsManager().init();
+    await LocalizationService().init();
     await resetServiceLocator();
   });
   tearDown(() async => resetServiceLocator());
@@ -86,32 +82,36 @@ void main() {
   for (var index = 0; index < palettes.length; index++) {
     final palette = palettes[index];
     testWidgets('update dialog uses readable palette $index', (tester) async {
-      getIt.registerSingleton<UpdateService>(_UpdateService());
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.build(showTooltips: true, palette: palette),
           home: const Scaffold(body: UpdateDialog(release: _release)),
         ),
       );
-      final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      final dialog = tester.widget<Dialog>(find.byType(Dialog));
       expect(dialog.backgroundColor, palette.surface);
       final icon = tester.widget<Icon>(
-        find.byIcon(Icons.system_update_rounded),
+        find.byIcon(Icons.download_rounded).first,
       );
-      final badge = tester.widget<Container>(
+      final badge = tester.widget<DecoratedBox>(
         find
             .ancestor(
-              of: find.byIcon(Icons.system_update_rounded),
-              matching: find.byType(Container),
+              of: find.byIcon(Icons.download_rounded).first,
+              matching: find.byType(DecoratedBox),
             )
             .first,
       );
-      final badgeColor = (badge.decoration! as BoxDecoration).color!;
+      final badgeColor = (badge.decoration as BoxDecoration).color!;
       expect(
         MbPalette.contrastRatio(icon.color!, badgeColor),
         greaterThanOrEqualTo(3),
       );
-      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      final button = tester.widget<FilledButton>(
+        find.descendant(
+          of: find.byType(GetIpaButton),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        ),
+      );
       final fill = button.style!.backgroundColor!.resolve({})!;
       final foreground = button.style!.foregroundColor!.resolve({})!;
       expect(

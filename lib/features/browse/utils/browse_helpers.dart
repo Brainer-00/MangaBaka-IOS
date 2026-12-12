@@ -1,5 +1,5 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 class BrowseHelpers {
   static String cleanTitle(String title) {
@@ -24,20 +24,20 @@ class BrowseHelpers {
       authors: [],
       artists: [],
       description: '',
-      year: '',
+      year: result.year?.toString() ?? '',
       status: '',
       isLicensed: '',
       hasAnime: '',
-      contentRating: '',
-      type: '',
+      contentRating: result.contentRating,
+      type: result.type,
       rating: '',
       finalVolume: '',
       totalChapters: '',
       links: [],
       publishers: [],
-      genres: [],
+      genres: result.genres,
       tags: [],
-      lastUpdated: DateTime.now().toIso8601String(),
+      lastUpdated: '',
     );
   }
 }

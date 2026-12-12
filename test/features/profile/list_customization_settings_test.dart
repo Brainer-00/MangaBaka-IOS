@@ -1,21 +1,22 @@
+import '../../support/library_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_settings.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_item.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_settings.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_item.dart';
 
-class _FakeAuth extends Fake implements ProfileAuthService {
+class _FakeAuth extends Fake with WidgetLibraryIdentity {
   @override
   bool get isLoggedIn => false;
   @override
@@ -27,6 +28,10 @@ class _FakeAuth extends Fake implements ProfileAuthService {
 }
 
 class _FakeLibraryService extends Fake implements LibraryService {
+  @override
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      watchEntryFromDb(seriesId).map((entry) => (entry: entry));
+
   @override
   Stream<LibraryEntry?> watchEntryFromDb(String seriesId) =>
       Stream<LibraryEntry?>.value(null);
@@ -68,6 +73,7 @@ Future<void> _tapStyle(WidgetTester tester, AppListStyle style) async {
 }
 
 void main() {
+  setUpAll(prepareWidgetLibraryIdentity);
   setUp(() async {
     await resetServiceLocator();
     getIt.registerSingleton<LoggingService>(LoggingService());
@@ -76,9 +82,9 @@ void main() {
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (MethodCall methodCall) async => '.',
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => '.',
+        );
 
     SharedPreferences.setMockInitialValues({});
     SettingsManager.resetForTesting();
@@ -98,19 +104,18 @@ void main() {
     },
   );
 
-  testWidgets(
-    'with separation on, the Library tab writes the library style',
-    (tester) async {
-      final settings = SettingsManager();
-      await settings.setSeparateListStyles(true);
+  testWidgets('with separation on, the Library tab writes the library style', (
+    tester,
+  ) async {
+    final settings = SettingsManager();
+    await settings.setSeparateListStyles(true);
 
-      await _pumpPanel(tester);
-      await _tapStyle(tester, AppListStyle.minimalList);
+    await _pumpPanel(tester);
+    await _tapStyle(tester, AppListStyle.minimalList);
 
-      expect(settings.libraryListStyle, AppListStyle.minimalList);
-      expect(settings.browseListStyle, isNot(AppListStyle.minimalList));
-    },
-  );
+    expect(settings.libraryListStyle, AppListStyle.minimalList);
+    expect(settings.browseListStyle, isNot(AppListStyle.minimalList));
+  });
 
   testWidgets(
     'the tab selector only appears once a list is configured separately',

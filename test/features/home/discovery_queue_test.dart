@@ -1,19 +1,19 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/home/controllers/discovery_queue_controller.dart';
-import 'package:mangabaka_app/features/home/screens/discovery_queue_screen.dart';
-import 'package:mangabaka_app/features/home/services/home_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/database/database.dart' show LibraryCacheLease;
+import 'package:eirenyu/features/home/controllers/discovery_queue_controller.dart';
+import 'package:eirenyu/features/home/screens/discovery_queue_screen.dart';
+import 'package:eirenyu/features/home/services/home_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 Series _makeSeries(String id, String title) => Series(
   id: id,
@@ -44,6 +44,10 @@ Series _makeSeries(String id, String title) => Series(
 );
 
 class FakeAuthService extends Fake implements ProfileAuthService {
+  @override
+  int get sessionGeneration => 0;
+  @override
+  LibraryCacheLease? get libraryLease => null;
   bool loggedIn = true;
   @override
   bool get isLoggedIn => loggedIn;
@@ -105,7 +109,6 @@ void main() {
   });
 
   setUp(() {
-    DesktopLayout.debugOverride = false;
     auth = FakeAuthService();
     home = FakeHomeService();
     library = FakeLibraryService();
@@ -115,8 +118,6 @@ void main() {
     }
     getIt.registerSingleton<ProfileAuthService>(auth);
   });
-
-  tearDown(() => DesktopLayout.debugOverride = null);
 
   group('DiscoveryQueueController', () {
     test('reports not ready if user is logged out', () async {

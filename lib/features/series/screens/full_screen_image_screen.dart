@@ -1,11 +1,9 @@
-﻿import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
 
 class FullScreenImageScreen extends StatefulWidget {
   final List<String> imageUrls;
@@ -13,6 +11,9 @@ class FullScreenImageScreen extends StatefulWidget {
   final String? heroTag;
   final List<String>? titles;
   final List<String?>? notes;
+  final Widget Function(BuildContext context, String url)? imageBuilder;
+  final HeroFlightShuttleBuilder? flightShuttleBuilder;
+  final bool closeButton;
 
   const FullScreenImageScreen({
     super.key,
@@ -21,6 +22,9 @@ class FullScreenImageScreen extends StatefulWidget {
     this.heroTag,
     this.titles,
     this.notes,
+    this.imageBuilder,
+    this.flightShuttleBuilder,
+    this.closeButton = false,
   });
 
   @override
@@ -35,8 +39,6 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
 
   bool _isZoomed = false;
   TapDownDetails? _doubleTapDetails;
-
-  bool get _isMacOS => !kIsWeb && Platform.isMacOS;
 
   @override
   void initState() {
@@ -53,7 +55,8 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
   }
 
   void _handleTransformationChanged() {
-    final scale = _transformationControllers[_currentIndex].value.getMaxScaleOnAxis();
+    final scale = _transformationControllers[_currentIndex].value
+        .getMaxScaleOnAxis();
     if (scale > 1.0 != _isZoomed) {
       setState(() {
         _isZoomed = scale > 1.0;
@@ -99,7 +102,7 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
         : null;
 
     return PopScope(
-      canPop: !_isMacOS, // Disable system back gesture on macOS to prevent interference with cover swiping
+      canPop: true,
       child: Scaffold(
         backgroundColor: Colors.black,
         extendBodyBehindAppBar: true,
@@ -108,10 +111,15 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                 backgroundColor: Colors.black.withValues(alpha: 0.7),
                 elevation: 0,
                 scrolledUnderElevation: 0,
-                leading: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  onPressed: () => Navigator.pop(context),
-                ),
+                leading: widget.closeButton
+                    ? CloseButton(
+                        color: Colors.white,
+                        onPressed: () => Navigator.pop(context),
+                      )
+                    : BackButton(
+                        color: Colors.white,
+                        onPressed: () => Navigator.pop(context),
+                      ),
                 title: title != null
                     ? Text(
                         title,
@@ -129,7 +137,10 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                         padding: const EdgeInsets.only(right: 16),
                         child: Text(
                           '${_currentIndex + 1} / ${widget.imageUrls.length}',
-                          style: AppTypography.sans(color: Colors.white70, fontSize: 14),
+                          style: AppTypography.sans(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ),
@@ -153,26 +164,33 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                   controller: _pageController,
                   physics: _isZoomed
                       ? const NeverScrollableScrollPhysics()
-                      : (_isMacOS
-                          ? const ClampingScrollPhysics()
-                          : const BouncingScrollPhysics()),
+                      : const BouncingScrollPhysics(),
                   itemCount: widget.imageUrls.length,
                   onPageChanged: (index) {
                     // Remove listener from old page
-                    _transformationControllers[_currentIndex].removeListener(_handleTransformationChanged);
-                    
+                    _transformationControllers[_currentIndex].removeListener(
+                      _handleTransformationChanged,
+                    );
+
                     setState(() {
                       _currentIndex = index;
                       _isZoomed = false;
                     });
-  
+
                     // Add listener to new page
-                    _transformationControllers[index].addListener(_handleTransformationChanged);
-  
+                    _transformationControllers[index].addListener(
+                      _handleTransformationChanged,
+                    );
+
                     // Reset zoom of other pages
-                    for (int i = 0; i < _transformationControllers.length; i++) {
+                    for (
+                      int i = 0;
+                      i < _transformationControllers.length;
+                      i++
+                    ) {
                       if (i != index) {
-                        _transformationControllers[i].value = Matrix4.identity();
+                        _transformationControllers[i].value =
+                            Matrix4.identity();
                       }
                     }
                   },
@@ -187,24 +205,36 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                           final position = _doubleTapDetails!.localPosition;
                           // Zoom in to 3x at the tapped position
                           controller.value = Matrix4.identity()
-                            ..translateByVector3(Vector3(-position.dx * 2, -position.dy * 2, 0.0))
+                            ..translateByVector3(
+                              Vector3(-position.dx * 2, -position.dy * 2, 0.0),
+                            )
                             ..scaleByVector3(Vector3(3.0, 3.0, 1.0));
                         }
                       },
                       child: InteractiveViewer(
-                        transformationController: _transformationControllers[index],
+                        transformationController:
+                            _transformationControllers[index],
                         minScale: 1.0,
                         maxScale: 5.0,
                         child: Center(
                           child: Hero(
+                            transitionOnUserGestures: true,
+                            flightShuttleBuilder: widget.flightShuttleBuilder,
                             tag: index == widget.initialIndex
                                 ? (widget.heroTag ?? widget.imageUrls[index])
                                 : widget.imageUrls[index],
-                            child: WidgetUtils.networkImage(
-                              url: widget.imageUrls[index],
-                              fit: BoxFit.contain,
-                              placeholder: const Center(child: CircularProgressIndicator()),
-                            ),
+                            child:
+                                widget.imageBuilder?.call(
+                                  context,
+                                  widget.imageUrls[index],
+                                ) ??
+                                WidgetUtils.networkImage(
+                                  url: widget.imageUrls[index],
+                                  fit: BoxFit.contain,
+                                  placeholder: const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                ),
                           ),
                         ),
                       ),
@@ -227,7 +257,11 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                             color: Colors.black.withValues(alpha: 0.4),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 24),
+                          child: const Icon(
+                            Icons.arrow_back_ios_new,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
                         onPressed: _previousPage,
                       ),
@@ -247,7 +281,11 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                             color: Colors.black.withValues(alpha: 0.4),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 24),
+                          child: const Icon(
+                            Icons.arrow_forward_ios,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
                         onPressed: _nextPage,
                       ),
@@ -261,7 +299,10 @@ class _FullScreenImageScreenState extends State<FullScreenImageScreen> {
                   right: 32,
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.7),
                         borderRadius: BorderRadius.circular(12),

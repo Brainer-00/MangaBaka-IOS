@@ -1,46 +1,98 @@
-import 'dart:convert';
 import 'dart:async';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/database/database.dart' as db;
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/library/constants/library_constants.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/mixins/library_crud_mixin.dart';
-import 'package:mangabaka_app/features/library/services/mixins/library_sync_mixin.dart';
+import 'package:eirenyu/core/database/database.dart' as db;
+import 'package:eirenyu/features/library/models/library_entry.dart' as api;
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/mixins/library_crud_mixin.dart';
+import 'package:eirenyu/features/library/services/mixins/library_sync_mixin.dart';
 
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:flutter/foundation.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:flutter/widgets.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+
+export 'mixins/library_crud_mixin.dart'
+    show
+        LibraryCollections,
+        LibraryCollection,
+        CollectionWriteOutcome,
+        CollectionMembershipResult;
+export 'mixins/library_crud_mixin.dart'
+    show LibraryBulkInsert, LibraryBulkInsertResult, LibraryBulkInsertOutcome;
+
+typedef LibraryCardBinding = (db.LibraryCacheLease, int);
+typedef LibraryCardSnapshot = ({api.LibraryEntry? entry});
+
+db.LibraryCacheLease? _readableLease(ProfileAuthService? auth) {
+  final lease = auth?.libraryLease;
+  return lease != null && auth!.canReadLibrary ? lease : null;
+}
+
+LibraryCardBinding? libraryCardBinding(ProfileAuthService? auth) {
+  final lease = _readableLease(auth);
+  return lease == null ? null : (lease, auth!.libraryAuthorizationGeneration);
+}
 
 abstract class LibraryServiceBase {
+  static final libraryAuthorizationZoneKey = Object();
   db.AppDatabase get database;
   http.Client get httpClient;
   ProfileAuthService get auth;
   dynamic get logger;
 
   ValueNotifier<LibrarySyncStatus> get syncStatus;
-  bool get isSyncCancelled;
-  void setIsSyncCancelled(bool val);
-
-  Future<void> syncLibrary({String? state});
-  Future<FetchPageResult> fetchPage(
-    String token,
-    int page, {
-    String? state,
-    String? type,
-    String? sortBy,
-  });
-  Future<void> saveEntries(List<api.LibraryEntry> entries);
-  DateTime? parseAsUtc(String dateStr);
   RateLimitCoordinator get rateLimitCoordinator;
+  BackendHealthService? get backendHealth;
 
-  void resetInitialSyncTask();
+  db.LibraryCacheLease? get currentLease => _readableLease(auth);
+
+  db.OwnedLibraryDao get owned => database.ownedLibraryDao;
+
+  db.LibraryCacheLease requireLease() {
+    final lease = currentLease;
+    if (lease == null) {
+      throw AuthException(
+        message: 'Library account unavailable',
+        code: 'LIBRARY_OWNER_REQUIRED',
+      );
+    }
+    return lease;
+  }
+
+  void checkLease(db.LibraryCacheLease lease) {
+    final captured = Zone.current[libraryAuthorizationZoneKey];
+    if (!identical(currentLease, lease) ||
+        (captured != null && captured != auth.libraryAuthorizationGeneration)) {
+      throw AuthException(
+        message: 'Library session changed',
+        code: 'SESSION_CHANGED',
+      );
+    }
+  }
+
+  Future<String> tokenFor(db.LibraryCacheLease lease) async {
+    checkLease(lease);
+    final token = await auth.getValidAccessToken();
+    checkLease(lease);
+    return token;
+  }
+
+  Future<String> recoverFor(db.LibraryCacheLease lease, String token) async {
+    checkLease(lease);
+    final recovered = await auth.recoverAfterUnauthorized(token);
+    checkLease(lease);
+    return recovered;
+  }
+
+  Future<void> syncFor(db.LibraryCacheLease lease);
+  void cancelSync();
+  void scheduleMutationCatchUp(db.LibraryCacheLease lease);
+  void Function() pauseSyncForReconciliation(db.LibraryCacheLease lease);
+  Future<bool> confirmLibraryEntryExists(db.LibraryCacheLease lease, String id);
 }
 
 class LibraryService extends LibraryServiceBase
@@ -49,6 +101,9 @@ class LibraryService extends LibraryServiceBase
   final ProfileAuthService _auth;
   final db.AppDatabase _db;
   final http.Client _httpClient;
+
+  @override
+  final BackendHealthService? backendHealth;
 
   @visibleForTesting
   final LibraryWatchInstrumentation? watchInstrumentation;
@@ -71,42 +126,30 @@ class LibraryService extends LibraryServiceBase
   @override
   ValueNotifier<LibrarySyncStatus> get syncStatus => _syncStatus;
 
-  @override
-  bool get isSyncCancelled => _isSyncCancelled;
+  final _syncStatus = ValueNotifier(const LibrarySyncStatus());
 
-  @override
-  void setIsSyncCancelled(bool val) => _isSyncCancelled = val;
+  Future<void> saveEntries(List<api.LibraryEntry> entries) async {
+    final lease = requireLease();
+    final authorization = auth.libraryAuthorizationGeneration;
+    void checkWrite() {
+      checkLease(lease);
+      if (auth.libraryAuthorizationGeneration != authorization) {
+        throw AuthException(
+          message: 'Library session changed',
+          code: 'SESSION_CHANGED',
+        );
+      }
+    }
 
-  @override
-  Future<FetchPageResult> fetchPage(
-    String token,
-    int page, {
-    String? state,
-    String? type,
-    String? sortBy,
-  }) => _fetchPage(token, page, state: state, type: type, sortBy: sortBy);
-
-  @override
-  Future<void> saveEntries(List<api.LibraryEntry> entries) =>
-      _saveEntries(entries);
-
-  @override
-  DateTime? parseAsUtc(String dateStr) => _parseAsUtc(dateStr);
-
-  final ValueNotifier<LibrarySyncStatus> _syncStatus = ValueNotifier(
-    LibrarySyncStatus(),
-  );
-
-  bool _isSyncCancelled = false;
-
-  void cancelSync() {
-    _isSyncCancelled = true;
-    resetInitialSyncTask();
-    _syncStatus.value = _syncStatus.value.copyWith(
-      isSyncing: false,
-      clearError: true,
-      clearInfo: true,
-    );
+    final release = pauseSyncForReconciliation(lease);
+    try {
+      await owned.invalidateFeedBootstrap(lease, beforeCommit: checkWrite);
+      checkWrite();
+      await owned.upsertEntries(lease, entries, beforeCommit: checkWrite);
+      checkWrite();
+    } finally {
+      release();
+    }
   }
 
   LibraryService({
@@ -114,175 +157,232 @@ class LibraryService extends LibraryServiceBase
     db.AppDatabase? database,
     http.Client? httpClient,
     RateLimitCoordinator? rateLimitCoordinator,
+    bool observeLifecycle = false,
     this.watchInstrumentation,
   }) : _auth = auth,
        _db = database ?? getIt<db.AppDatabase>(),
        _httpClient = httpClient ?? http.Client(),
+       backendHealth = getIt.isRegistered<BackendHealthService>()
+           ? getIt<BackendHealthService>()
+           : null,
        rateLimitCoordinator =
-           rateLimitCoordinator ?? RateLimitCoordinator.shared;
-
-  Stream<api.LibraryEntry?> watchEntryFromDb(String seriesId) {
-    return _db.libraryEntriesDao
-        .watchEntryWithSeries(seriesId)
-        .map(
-          (dbEntry) => dbEntry != null
-              ? DbToApiMapper.libraryEntryFromDb(dbEntry)
-              : null,
-        )
-        .handleError((error, stackTrace) {
-          _logger.severe('Error watching entry from db (${error.runtimeType})');
-          return null;
-        }, test: (error) => true);
+           rateLimitCoordinator ?? RateLimitCoordinator.shared {
+    _observedLease = currentLease;
+    if (_observedLease != null) {
+      _observedAuthorization = _auth.libraryAuthorizationGeneration;
+    }
+    if (observeLifecycle) {
+      _lifecycle = AppLifecycleListener(onResume: _automaticRefresh);
+    }
+    _auth.addListener(_sessionChanged);
+    backendHealth?.status.addListener(_onBackendHealthChanged);
   }
 
+  void _onBackendHealthChanged() {
+    if (backendHealth?.status.value == BackendHealthStatus.healthy) {
+      unawaited(retryInterruptedSync());
+    }
+  }
+
+  db.LibraryCacheLease? _observedLease;
+  int? _observedAuthorization;
+  AppLifecycleListener? _lifecycle;
+
+  void _automaticRefresh() {
+    unawaited(
+      performInitialSyncIfNeeded().catchError((Object error) {
+        _logger.warning('Automatic Library sync failed (${error.runtimeType})');
+      }),
+    );
+  }
+
+  void _sessionChanged() {
+    final lease = currentLease;
+    final authorization = lease == null
+        ? null
+        : _auth.libraryAuthorizationGeneration;
+    if (identical(lease, _observedLease) &&
+        authorization == _observedAuthorization) {
+      return;
+    }
+    _observedLease = lease;
+    _observedAuthorization = authorization;
+    resetSyncForAccount();
+    if (lease != null && _lifecycle != null) _automaticRefresh();
+  }
+
+  void dispose() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _auth.removeListener(_sessionChanged);
+    backendHealth?.status.removeListener(_onBackendHealthChanged);
+    resetSyncForAccount();
+    _httpClient.close();
+    collectionsRevision.dispose();
+    _syncStatus.dispose();
+  }
+
+  Future<Set<String>> existingSeriesIds(
+    db.LibraryCacheLease lease,
+    Iterable<String> ids,
+  ) async {
+    checkLease(lease);
+    final authorization = auth.libraryAuthorizationGeneration;
+    final state = await owned.readState(lease.owner);
+    checkLease(lease);
+    if (state?.initialized != true ||
+        state?.active != true ||
+        state?.generation != lease.generation) {
+      throw AuthException(
+        message: 'Library cache unavailable',
+        code: 'LIBRARY_CACHE_REQUIRED',
+      );
+    }
+    final result = await owned.existingSeriesIds(lease.owner, ids);
+    checkLease(lease);
+    if (auth.libraryAuthorizationGeneration != authorization) {
+      throw AuthException(
+        message: 'Library session changed',
+        code: 'SESSION_CHANGED',
+      );
+    }
+    return result;
+  }
+
+  Stream<api.LibraryEntry?> watchEntryFromDb(String seriesId) => _watchOwned(
+    (owner) => owned
+        .watchEntry(owner, seriesId)
+        .map((row) => row == null ? null : DbToApiMapper.ownedEntryFromDb(row)),
+    followSession: true,
+    onInvalidated: (stream) => stream.addSync(null),
+  );
+
+  /// A null event invalidates tracking. An empty snapshot proves absence.
+  Stream<LibraryCardSnapshot?> watchCardEntryFromDb(String seriesId) =>
+      _watchOwned<LibraryCardSnapshot?>(
+        (owner) => owned
+            .watchEntry(owner, seriesId)
+            .map(
+              (row) => (
+                entry: row == null ? null : DbToApiMapper.ownedEntryFromDb(row),
+              ),
+            ),
+        followSession: true,
+        settledBaselineOnly: true,
+        onInvalidated: (stream) => stream.addSync(null),
+      );
+
   Stream<List<api.LibraryEntry>> watchEntriesFromDb() {
-    final stream = _db.libraryEntriesDao
-        .watchAllEntriesWithSeries()
-        .map((dbEntries) {
-          watchInstrumentation?.queryExecutions++;
-          watchInstrumentation?.mappingPasses++;
-          return dbEntries.map(DbToApiMapper.libraryEntryFromDb).toList();
-        })
-        .handleError((error, stackTrace) {
-          _logger.severe(
-            'Error watching entries from db (${error.runtimeType})',
-          );
-          return <api.LibraryEntry>[];
-        }, test: (error) => true);
+    final stream = _watchOwned(
+      (owner) => owned.watchEntries(owner).map((rows) {
+        watchInstrumentation?.queryExecutions++;
+        watchInstrumentation?.mappingPasses++;
+        return rows.map(DbToApiMapper.ownedEntryFromDb).toList();
+      }),
+    );
     final instrumentation = watchInstrumentation;
     return instrumentation == null
         ? stream
         : _SubscriptionCountingStream(stream, instrumentation);
   }
 
-  Future<FetchPageResult> _fetchPage(
-    String token,
-    int page, {
-    String? state,
-    String? type,
-    String? sortBy,
-  }) async {
-    final queryParams = <String, String>{
-      'page': page.toString(),
-      'limit': LibraryConstants.pageLimit.toString(),
-    };
-    if (state != null) queryParams['state'] = state;
-    if (type != null) queryParams['type'] = type;
-    if (sortBy != null) queryParams['sort_by'] = sortBy;
-
-    final uri = Uri.parse(
-      LibraryConstants.baseUrl,
-    ).replace(queryParameters: queryParams);
-    _logger.info('Fetching library page $page');
-
-    try {
-      var currentToken = token;
-      var unauthorizedRecoveryAttempted = false;
-      var admissionRequired = false;
-      for (var retries = 0; ;) {
-        final waitedForCooldown = await rateLimitCoordinator.waitForCooldown();
-        if (waitedForCooldown || admissionRequired) {
-          await rateLimitCoordinator.waitForRetryAdmission();
-        }
-        admissionRequired = false;
-        final response = await _httpClient
-            .get(
-              uri,
-              headers: {
-                'Authorization': 'Bearer $currentToken',
-                'User-Agent': LibraryConstants.userAgent,
-              },
-            )
-            .timeout(Duration(seconds: AppConstants.networkTimeoutSeconds));
-
-        _logger.fine(
-          'Library page $page fetch completed with status ${response.statusCode}',
-        );
-
-        if (response.statusCode == 429) {
-          rateLimitCoordinator.updateFromRetryAfter(
-            RateLimitCoordinator.retryAfterHeader(response.headers),
-          );
-          if (retries >= AppConstants.maxRetries) {
-            _logger.severe(
-              'Rate limited while fetching library page $page after bounded retries',
-            );
-            throw ApiException(
-              message: 'Too many requests. Please try again later.',
-              statusCode: 429,
-              code: 'RATE_LIMITED',
-            );
-          }
-          retries++;
-          admissionRequired = true;
-          _logger.warning(
-            'Rate limited while fetching library page $page; retrying after cooldown',
-          );
-          continue;
-        }
-
-        if (response.statusCode == 401) {
-          _logger.severe('Unauthorized fetch request for library page $page');
-          if (!unauthorizedRecoveryAttempted) {
-            unauthorizedRecoveryAttempted = true;
-            currentToken = await _auth.recoverAfterUnauthorized(currentToken);
-            continue;
-          }
-          throw AuthException(message: 'Auth failed', code: 'AUTH_FAILED');
-        }
-        if (response.statusCode == 400) {
-          _logger.warning('Bad request for library page $page (HTTP 400)');
-          return FetchPageResult(entries: [], isError: true);
-        }
-        if (response.statusCode != 200) {
-          _logger.severe(
-            'Failed to fetch library page $page '
-            '(HTTP ${response.statusCode})',
-          );
-          throw ApiException(
-            message: 'Fetch failed',
-            statusCode: response.statusCode,
-          );
-        }
-
-        final result = await compute(_parseLibraryPage, response.body);
-        _logger.info(
-          'Successfully parsed ${result.entries.length} entries for library page $page',
-        );
-        return result;
+  // No rows are advertised until the cache has a complete baseline. A
+  // detached Drift subscription may still have events queued, so guard delivery.
+  Stream<T> _watchOwned<T>(
+    Stream<T> Function(db.VerifiedLibraryOwner) query, {
+    bool followSession = false,
+    bool settledBaselineOnly = false,
+    void Function(MultiStreamController<T>)? onInvalidated,
+  }) {
+    final initial = currentLease;
+    return Stream.multi((out) {
+      StreamSubscription<db.LibraryCacheState?>? stateSubscription;
+      StreamSubscription<T>? rows;
+      db.LibraryCacheLease? bound;
+      int? boundAuthorization;
+      var started = false;
+      var rowGeneration = 0;
+      void detach() {
+        unawaited(stateSubscription?.cancel());
+        rowGeneration++;
+        unawaited(rows?.cancel());
+        stateSubscription = null;
+        rows = null;
       }
-    } catch (e) {
-      _logger.severe(
-        'Exception occurred while fetching library page $page '
-        '(${e.runtimeType})',
-      );
-      rethrow;
-    }
-  }
 
-  Future<void> _saveEntries(List<api.LibraryEntry> entries) async {
-    if (entries.isEmpty) return;
-    await _db.transaction(() async {
-      await _db.seriesDao.upsertSeries(entries.map((e) => e.series).toList());
-      await _db.libraryEntriesDao.upsertLibraryEntries(entries);
+      void update() {
+        final lease = currentLease;
+        final authorization = lease == null
+            ? null
+            : _auth.libraryAuthorizationGeneration;
+        if (started &&
+            identical(lease, bound) &&
+            authorization == boundAuthorization) {
+          return;
+        }
+        final changed = started;
+        started = true;
+        bound = lease;
+        boundAuthorization = authorization;
+        detach();
+        if (!followSession && (lease == null || !identical(lease, initial))) {
+          out.closeSync();
+          return;
+        }
+        if (changed || lease == null) onInvalidated?.call(out);
+        if (lease == null) return;
+        bool live() =>
+            identical(currentLease, lease) &&
+            identical(bound, lease) &&
+            _auth.libraryAuthorizationGeneration == authorization;
+        void error(Object error, StackTrace stack) {
+          if (live()) out.addErrorSync(error, stack);
+        }
+
+        stateSubscription = owned.watchState(lease.owner).listen((state) {
+          if (!live()) return;
+          if (state?.active != true || state?.generation != lease.generation) {
+            // A newly attached subscriber can receive Drift's earlier cached
+            // state before the activation update is reflected in the query.
+            if (rows == null) return;
+            detach();
+            if (followSession) {
+              onInvalidated?.call(out);
+            } else {
+              out.closeSync();
+            }
+            return;
+          }
+          if (state?.initialized != true ||
+              (settledBaselineOnly && state!.bootstrapPending)) {
+            if (rows != null) {
+              rowGeneration++;
+              unawaited(rows?.cancel());
+              rows = null;
+            }
+            if (settledBaselineOnly) onInvalidated?.call(out);
+            return;
+          }
+          if (rows != null) return;
+          final subscription = ++rowGeneration;
+          rows = query(lease.owner).listen(
+            (value) {
+              if (live() && subscription == rowGeneration) out.addSync(value);
+            },
+            onError: (Object failure, StackTrace trace) {
+              if (subscription == rowGeneration) error(failure, trace);
+            },
+          );
+        }, onError: error);
+      }
+
+      _auth.addListener(update);
+      out.onCancel = () {
+        _auth.removeListener(update);
+        detach();
+      };
+      update();
     });
-  }
-
-  DateTime? _parseAsUtc(String dateStr) {
-    if (dateStr.isEmpty) return null;
-    final numValue = int.tryParse(dateStr);
-    if (numValue != null) {
-      if (dateStr.length == 10) {
-        return DateTime.fromMillisecondsSinceEpoch(
-          numValue * 1000,
-          isUtc: true,
-        );
-      }
-      if (dateStr.length == 13) {
-        return DateTime.fromMillisecondsSinceEpoch(numValue, isUtc: true);
-      }
-    }
-    return DateTime.tryParse(dateStr)?.toUtc();
   }
 }
 
@@ -314,19 +414,4 @@ class _SubscriptionCountingStream<T> extends Stream<T> {
       cancelOnError: cancelOnError,
     );
   }
-}
-
-class FetchPageResult {
-  final List<api.LibraryEntry> entries;
-  final bool isError;
-  FetchPageResult({required this.entries, this.isError = false});
-}
-
-FetchPageResult _parseLibraryPage(String responseBody) {
-  final body = jsonDecode(responseBody) as Map<String, dynamic>;
-  final data = (body['data'] as List<dynamic>? ?? const []);
-  final entries = data
-      .map((item) => api.LibraryEntry.fromJson(item as Map<String, dynamic>))
-      .toList();
-  return FetchPageResult(entries: entries);
 }

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
+import 'package:eirenyu/features/news/models/news.dart';
 
 void main() {
   group('News', () {

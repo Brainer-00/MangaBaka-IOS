@@ -5,8 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
-import 'package:mangabaka_app/features/library/import/import_sources.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_sources.dart';
 
 List<int> _varint(int v) {
   final out = <int>[];
@@ -228,13 +228,13 @@ void main() {
 
   group('AniListImporter', () {
     const body = '''
-{"data": {"MediaListCollection": {"lists": [
+{"data": {"MediaListCollection": {"hasNextChunk": false, "user": {"id": 1}, "lists": [
   {"entries": [
-    {"status": "CURRENT", "media": {"title": {"romaji": "Sousou no Frieren", "english": "Frieren"}}},
-    {"status": "PLANNING", "media": {"title": {"romaji": null, "english": "Berserk"}}}
+    {"status": "CURRENT", "media": {"id": 1, "title": {"romaji": "Sousou no Frieren", "english": "Frieren"}}},
+    {"status": "PLANNING", "media": {"id": 2, "title": {"romaji": null, "english": "Berserk"}}}
   ]},
   {"entries": [
-    {"status": "PAUSED", "media": {"title": {"romaji": "Monster", "english": null}}}
+    {"status": "PAUSED", "media": {"id": 3, "title": {"romaji": "Monster", "english": null}}}
   ]}
 ]}}}''';
 
@@ -266,9 +266,10 @@ void main() {
         sent = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(body, 200);
       });
-      final json = await AniListImporter(client: client).fetch('  someone ');
+      final result = await AniListImporter(client: client).fetch('  someone ');
       expect((sent['variables'] as Map)['user'], 'someone');
-      expect(ImportParser.parse(json), hasLength(3));
+      expect(result.username, 'someone');
+      expect(result.entries, hasLength(3));
     });
 
     test('a missing user and a dead server are told apart', () async {
@@ -285,7 +286,102 @@ void main() {
       }
 
       expect(await key(404), 'import_user_not_found');
+      expect(await key(403), 'anilist_private_library');
       expect(await key(500), 'import_source_unreachable');
     });
+
+    test(
+      'fetches chunks and merges membership by provider series ID',
+      () async {
+        var sent = 0;
+        final client = MockClient((request) async {
+          sent++;
+          final variables = (jsonDecode(request.body) as Map)['variables'];
+          expect(variables, {'user': 'reader', 'chunk': sent, 'size': 100});
+          Map<String, Object?> entry(int id) => {
+            'status': 'CURRENT',
+            'progress': 3,
+            'private': true,
+            'media': {
+              'id': id,
+              'title': {'english': 'Same title'},
+            },
+          };
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'MediaListCollection': {
+                  'hasNextChunk': sent == 1,
+                  'user': {'id': 4},
+                  'lists': [
+                    if (sent == 1)
+                      {
+                        'entries': [entry(17)],
+                      },
+                    {
+                      'name': sent == 1 ? 'Weekends' : 'Favorites',
+                      'isCustomList': true,
+                      'entries': [entry(17), if (sent == 2) entry(18)],
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+          );
+        });
+        final importer = AniListImporter(client: client);
+        addTearDown(importer.dispose);
+        final result = (await importer.fetch('reader')).entries;
+        expect(sent, 2);
+        expect(result.map((entry) => entry.reference?.id), ['17', '18']);
+        expect(result.first.sourceLists, {'Weekends', 'Favorites'});
+        expect(result.last.sourceLists, {'Favorites'});
+        expect(result.first.tracking?.isPrivate, isTrue);
+      },
+    );
+
+    test(
+      'rejects partial data and stops obsolete reads between chunks',
+      () async {
+        for (final cancel in [false, true]) {
+          var sent = 0;
+          var active = true;
+          final client = MockClient((_) async {
+            sent++;
+            if (cancel) active = false;
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'MediaListCollection': {
+                    'hasNextChunk': true,
+                    'user': {'id': 4},
+                    'lists': [],
+                  },
+                },
+                if (sent == 2)
+                  'errors': [
+                    {'message': 'fixture partial error'},
+                  ],
+              }),
+              200,
+            );
+          });
+          final importer = AniListImporter(client: client);
+          addTearDown(importer.dispose);
+          await expectLater(
+            importer.fetch('reader', current: () => active),
+            throwsA(
+              isA<ImportSourceException>().having(
+                (error) => error.key,
+                'key',
+                cancel ? 'import_source_cancelled' : 'anilist_incomplete',
+              ),
+            ),
+          );
+          expect(sent, cancel ? 1 : 2);
+        }
+      },
+    );
   });
 }

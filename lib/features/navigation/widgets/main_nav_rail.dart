@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
 
 /// The vertical navigation rail used on tablet-width landscape windows,
 /// complete with its logo and settings button.
@@ -78,10 +79,10 @@ class _RailLogo extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: context.colors.accent.withValues(alpha: 0.12),
+            color: context.logoColor.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(AppConstants.denseRadius),
           ),
-          child: Image.asset('assets/mangabaka512.png', width: 36, height: 36),
+          child: const EirenYuMark(size: 36),
         ),
         const SizedBox(height: 32),
       ],

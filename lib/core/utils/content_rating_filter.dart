@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 
 /// Turns the user's content-rating preference into request parameters.
 ///
@@ -17,6 +17,22 @@ abstract final class ContentRatingFilter {
     'pornographic',
   ];
 
+  /// Intersects the page's include/exclude lists with the global policy.
+  static Set<String> allowed(
+    Iterable<String> global, {
+    Iterable<String> included = const [],
+    Iterable<String> excluded = const [],
+  }) {
+    final globalChoices = global.where((value) => value.isNotEmpty).toSet();
+    return {
+      for (final value in all)
+        if ((globalChoices.isEmpty || globalChoices.contains(value)) &&
+            (included.isEmpty || included.contains(value)) &&
+            !excluded.contains(value))
+          value,
+    };
+  }
+
   /// The ratings the user has not opted into. Empty when no preference has
   /// been recorded (which permits everything) or when every rating is allowed.
   static List<String> excluded(Iterable<String> allowed) {
@@ -26,6 +42,21 @@ abstract final class ContentRatingFilter {
       for (final rating in all)
         if (!allow.contains(rating)) rating,
     ];
+  }
+
+  static Set<String> blockedExplicit(
+    Iterable<String> global, {
+    required Iterable<String> included,
+    Iterable<String> excluded = const [],
+  }) {
+    final permitted = allowed(global);
+    return {
+      for (final rating in all)
+        if (included.contains(rating) &&
+            !excluded.contains(rating) &&
+            !permitted.contains(rating))
+          rating,
+    };
   }
 
   /// [excluded] for the current preference.

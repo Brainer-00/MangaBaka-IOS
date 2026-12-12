@@ -1,16 +1,18 @@
+import 'package:eirenyu/features/series/widgets/series_alternative_titles.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_section_header.dart';
-import 'package:mangabaka_app/features/series/widgets/description_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_genres_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_skeleton.dart';
-import 'package:mangabaka_app/features/series/widgets/series_my_list_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_information_card.dart';
-import 'package:mangabaka_app/features/series/widgets/external_ratings_section.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/series_section_header.dart';
+import 'package:eirenyu/features/series/widgets/description_section.dart';
+import 'package:eirenyu/features/series/widgets/series_genres_section.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_skeleton.dart';
+import 'package:eirenyu/features/series/widgets/series_my_list_card.dart';
+import 'package:eirenyu/features/series/widgets/series_information_card.dart';
+import 'package:eirenyu/features/series/widgets/external_ratings_section.dart';
 
 class SeriesDetailMobileLayout extends StatelessWidget {
   final Series series;
@@ -19,12 +21,13 @@ class SeriesDetailMobileLayout extends StatelessWidget {
   final LocalizationService l10n;
   final bool isDataLoaded;
   final String selectedTab;
+  final bool showTabs;
   final ValueChanged<String> onTabChanged;
   final Function(String) onStateChanged;
-  final Function(int) onRatingChanged;
   final VoidCallback onUpdateChapter;
   final VoidCallback onUpdateVolume;
   final VoidCallback onUpdateRating;
+  final VoidCallback? onEditEntry;
   final Function(String)? onAuthorTap;
   final Function(String)? onPublisherTap;
   final Widget Function(double hPadding) buildTabContent;
@@ -37,12 +40,13 @@ class SeriesDetailMobileLayout extends StatelessWidget {
     required this.l10n,
     required this.isDataLoaded,
     required this.selectedTab,
+    this.showTabs = true,
     required this.onTabChanged,
     required this.onStateChanged,
-    required this.onRatingChanged,
     required this.onUpdateChapter,
     required this.onUpdateVolume,
     required this.onUpdateRating,
+    this.onEditEntry,
     this.onAuthorTap,
     this.onPublisherTap,
     required this.buildTabContent,
@@ -53,7 +57,7 @@ class SeriesDetailMobileLayout extends StatelessWidget {
     const hPadding = 16.0;
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 350),
+      duration: AppMotion.durationOf(context, AppMotion.slow),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (Widget child, Animation<double> animation) {
@@ -64,12 +68,18 @@ class SeriesDetailMobileLayout extends StatelessWidget {
               key: const ValueKey('mobile_content'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SeriesSegmentedControl(
-                  selectedTab: selectedTab,
-                  onTabChanged: onTabChanged,
-                  horizontalPadding: hPadding,
-                ),
-                Divider(height: 1, thickness: 1, color: context.colors.border),
+                if (showTabs) ...[
+                  SeriesSegmentedControl(
+                    selectedTab: selectedTab,
+                    onTabChanged: onTabChanged,
+                    horizontalPadding: hPadding,
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: context.colors.border,
+                  ),
+                ],
                 if (selectedTab == 'Info') ...[
                   const SizedBox(height: 22),
                   Padding(
@@ -86,9 +96,15 @@ class SeriesDetailMobileLayout extends StatelessWidget {
                             onUpdateChapter: onUpdateChapter,
                             onUpdateVolume: onUpdateVolume,
                             onUpdateRating: onUpdateRating,
+                            onEdit: onEditEntry,
                           ),
                           const SizedBox(height: 22),
                         ],
+                        SeriesAlternativeTitles(
+                          key: ValueKey(series.id),
+                          series: series,
+                          currentTitle: title,
+                        ),
                         ExternalRatingsSection(series: series),
                         if (series.description.isNotEmpty) ...[
                           SeriesSectionHeader(

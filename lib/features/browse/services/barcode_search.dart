@@ -1,7 +1,7 @@
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/browse/services/book_lookup_service.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/browse/services/book_lookup_service.dart';
+import 'package:eirenyu/features/browse/utils/browse_helpers.dart';
 
 /// Why a barcode scan did not end on a series.
 ///
@@ -39,7 +39,7 @@ class BarcodeSearch {
   final BookLookupService? _injectedLookup;
 
   BarcodeSearch({BookLookupService? lookupService})
-      : _injectedLookup = lookupService;
+    : _injectedLookup = lookupService;
 
   /// Resolved per call rather than in the constructor: scanning is rare, and
   /// constructing a BrowseController must not require the lookup service to be
@@ -77,7 +77,7 @@ class BarcodeSearch {
 
     final cleaned = BrowseHelpers.cleanTitle(title);
     if (cleaned != title && cleaned.isNotEmpty) {
-    _logger.info('No results for resolved title; retrying normalized title');
+      _logger.info('No results for resolved title; retrying normalized title');
       if (await search(cleaned)) return null;
     }
 

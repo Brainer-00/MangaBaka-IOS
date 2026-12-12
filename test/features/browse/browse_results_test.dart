@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_results.dart';
-import 'package:mangabaka_app/features/browse/services/browse_search_gateway.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/browse/controllers/browse_results.dart';
+import 'package:eirenyu/features/browse/services/browse_search_gateway.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 Series _series(String id) => Series.fromJson({'id': id, 'title': id});
 

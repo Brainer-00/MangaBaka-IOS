@@ -1,10 +1,18 @@
 # Changelog
 
-All notable changes to MangaBaka iOS are documented in this file.
+This changelog covers EirenYu and the original MangaBaka iOS release.
 
-## Unreleased
+## EirenYu 2.0.0 (unreleased)
 
-No changes currently recorded.
+EirenYu is an independent iPhone and iPad app for the [MangaBaka](https://mangabaka.org/) catalogue, library, and reading tracker.
+
+EirenYu installs alongside MangaBaka iOS v1 as a separate app. Sign in again with your MangaBaka account and check your library before removing v1. Local-only data and preferences do not transfer automatically.
+
+- Organize your library with collections and Stacks, edit progress and ratings, and review reading statistics.
+- Browse publisher pages, recommendations, and Mix. Filter the catalogue and try a surprise pick.
+- Choose light or dark appearance, accent presets, reduced motion, and alternate iOS icons.
+- Review and match imports from supported files or AniList, and export library data.
+- Use App Update to check releases and read release notes. Get IPA opens the selected release on GitHub.
 
 ## [1.0.0]
 

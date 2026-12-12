@@ -1,17 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/library/import/import_parser.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 void main() {
   group('detect', () {
-    test('a plain list stays plain, even with commas or brackets in titles', () {
-      expect(ImportParser.detect('Frieren\nBerserk'), ImportFormat.plain);
-      expect(
-        ImportParser.detect('Oshi no Ko, Vol. 1\nBerserk'),
-        ImportFormat.plain,
-      );
-      // A title that merely starts like JSON is still a title.
-      expect(ImportParser.detect('[Oshi no Ko]\nBerserk'), ImportFormat.plain);
-    });
+    test(
+      'a plain list stays plain, even with commas or brackets in titles',
+      () {
+        expect(ImportParser.detect('Frieren\nBerserk'), ImportFormat.plain);
+        expect(
+          ImportParser.detect('Oshi no Ko, Vol. 1\nBerserk'),
+          ImportFormat.plain,
+        );
+        // A title that merely starts like JSON is still a title.
+        expect(
+          ImportParser.detect('[Oshi no Ko]\nBerserk'),
+          ImportFormat.plain,
+        );
+      },
+    );
 
     test('recognises each structured format', () {
       expect(
@@ -78,10 +84,10 @@ void main() {
 
   group('json', () {
     test('accepts an array of strings', () {
-      expect(
-        ImportParser.parse('["Frieren", "Berserk"]').map((e) => e.title),
-        ['Frieren', 'Berserk'],
-      );
+      expect(ImportParser.parse('["Frieren", "Berserk"]').map((e) => e.title), [
+        'Frieren',
+        'Berserk',
+      ]);
     });
 
     test('accepts objects, and an object wrapping the array', () {
@@ -149,9 +155,7 @@ void main() {
   group('detect extended', () {
     test('recognises MangaBaka and MangaUpdates formats', () {
       expect(
-        ImportParser.detect(
-          '{"schema_version": 2, "entries": []}',
-        ),
+        ImportParser.detect('{"schema_version": 2, "entries": []}'),
         ImportFormat.mangaBaka,
       );
       expect(
@@ -161,9 +165,7 @@ void main() {
         ImportFormat.mangaBaka,
       );
       expect(
-        ImportParser.detect(
-          '[{"id": 123, "title": "Berserk", "volume": 1}]',
-        ),
+        ImportParser.detect('[{"id": 123, "title": "Berserk", "volume": 1}]'),
         ImportFormat.mangaUpdates,
       );
     });
@@ -264,9 +266,7 @@ void main() {
 }
 ''';
       final entries = ImportParser.parse(v2Json, useStates: false);
-      expect(entries, const [
-        ImportEntry('Sousou no Frieren'),
-      ]);
+      expect(entries, const [ImportEntry('Sousou no Frieren')]);
     });
   });
 }

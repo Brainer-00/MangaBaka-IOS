@@ -1,14 +1,36 @@
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/progress_update_dialog.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/progress_update_dialog.dart';
+
+/// Constrains both the poster and any positioned progress badges in a Column.
+class EntryCoverFrame extends StatelessWidget {
+  const EntryCoverFrame({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.children,
+  });
+
+  final double width;
+  final double height;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: Stack(children: children),
+  );
+}
 
 /// The badges laid over a grid cover: how far the reader has got, and how much
 /// is left.
@@ -26,7 +48,7 @@ class EntryProgressOverlay extends StatelessWidget {
 
   /// Progress to display instead of the entry's own — used while an optimistic
   /// update is in flight.
-  final int? progressOverride;
+  final num? progressOverride;
 
   final SettingsManager settings;
   final LocalizationService l10n;
@@ -64,12 +86,12 @@ class EntryProgressOverlay extends StatelessWidget {
   bool get _isChapter =>
       settings.libraryProgressType == LibraryProgressType.chapters;
 
-  int get _total {
+  num get _total {
     final raw = _isChapter ? series.totalChapters : series.finalVolume;
-    return int.tryParse(raw) ?? 0;
+    return num.tryParse(raw) ?? 0;
   }
 
-  int get _progress {
+  num get _progress {
     if (progressOverride != null) return progressOverride!;
     final value = _isChapter ? entry?.progressChapter : entry?.progressVolume;
     return value ?? 0;
@@ -90,6 +112,38 @@ class EntryProgressOverlay extends StatelessWidget {
 
     if (!showProgress && !showRemaining) return const SizedBox.shrink();
 
+    final scaled = MediaQuery.textScalerOf(context).scale(11) > 11;
+    if (scaled) {
+      return PositionedDirectional(
+        top: 8,
+        start: 8,
+        end: 8,
+        child: Wrap(
+          alignment: showRemaining
+              ? WrapAlignment.spaceBetween
+              : WrapAlignment.end,
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            if (showRemaining)
+              Container(
+                padding: _badgePadding,
+                decoration: _badge,
+                child: _remainingText(remaining),
+              ),
+            if (showProgress)
+              _tappable(
+                context,
+                child: Container(
+                  padding: _badgePadding,
+                  decoration: _badge,
+                  child: _progressText(total),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     if (showProgress && showRemaining && cardWidth < _combineBelowWidth) {
       return _combined(context, remaining: remaining, total: total);
     }
@@ -105,8 +159,8 @@ class EntryProgressOverlay extends StatelessWidget {
   /// One pill spanning the cell, remaining and progress divided by a hairline.
   Widget _combined(
     BuildContext context, {
-    required int remaining,
-    required int total,
+    required num remaining,
+    required num total,
   }) {
     return Positioned(
       top: 8,
@@ -147,8 +201,8 @@ class EntryProgressOverlay extends StatelessWidget {
     BuildContext context, {
     required bool showProgress,
     required bool showRemaining,
-    required int remaining,
-    required int total,
+    required num remaining,
+    required num total,
   }) {
     return Stack(
       children: [
@@ -180,70 +234,107 @@ class EntryProgressOverlay extends StatelessWidget {
   }
 
   Widget _tappable(BuildContext context, {required Widget child}) {
+    final auth = getIt.isRegistered<ProfileAuthService>()
+        ? getIt<ProfileAuthService>()
+        : null;
+    final binding = libraryCardBinding(auth);
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => _openUpdateDialog(context),
+        onTap: binding == null
+            ? null
+            : () => _openUpdateDialog(
+                context,
+                auth!,
+                () => binding == libraryCardBinding(auth),
+              ),
         borderRadius: _badgeRadius,
         child: child,
       ),
     );
   }
 
-  Widget _progressText(int total) {
+  static String _format(num value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toString();
+
+  Widget _progressText(num total) {
     final prefix = _isChapter ? 'Ch. ' : 'Vol. ';
     return Text(
-      '$prefix$_progress${total > 0 ? '/$total' : ''}',
+      '$prefix${_format(_progress)}${total > 0 ? '/${_format(total)}' : ''}',
       style: AppTypography.sans(
-        color: Colors.white,
+        // Completed and unknown use neutral ink on the always-dark pill.
+        color: switch (entry!.state) {
+          'completed' => Colors.white,
+          final state when AppConstants.libraryStates.contains(state) =>
+            AppConstants.getColorForState(state),
+          _ => Colors.white,
+        },
         fontWeight: FontWeight.bold,
         fontSize: 11,
       ),
     );
   }
 
-  Widget _remainingText(int remaining) {
+  Widget _remainingText(num remaining) {
     return Text(
-      '$remaining',
+      _format(remaining),
       style: AppTypography.sans(
-        color: AppConstants.warningColor,
+        color: AppConstants.semanticYellow,
         fontWeight: FontWeight.bold,
         fontSize: 11,
       ),
     );
   }
 
-  void _openUpdateDialog(BuildContext context) {
+  void _openUpdateDialog(
+    BuildContext context,
+    ProfileAuthService auth,
+    bool Function() current,
+  ) {
+    if (!current()) return;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (sheetContext) => Padding(
-        // Lifts the sheet above the keyboard when the field is focused.
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: ProgressUpdateDialog(
-          initialValue: _progress,
-          title: l10n.translate(
-            _isChapter ? 'update_chapters' : 'update_volumes',
-          ),
-          maxValue: _isChapter ? series.totalChapters : series.finalVolume,
-          onUpdate: (value) async {
-            final library = getIt<LibraryService>();
-            if (_isChapter) {
-              await library.updateLibraryEntryProgress(
-                series.id,
-                progressChapter: value,
-              );
-            } else {
-              await library.updateLibraryEntryProgress(
-                series.id,
-                progressVolume: value,
-              );
-            }
-          },
-        ),
+      enableDrag: false,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 540),
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: auth,
+        builder: (sheetContext, _) => !current()
+            ? const SizedBox.shrink()
+            : Padding(
+                // Lifts the sheet above the keyboard when the field is focused.
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+                ),
+                child: ProgressUpdateDialog(
+                  mobileSheet: true,
+                  initialValue: _progress,
+                  title: l10n.translate(
+                    _isChapter ? 'update_chapters' : 'update_volumes',
+                  ),
+                  maxValue: _isChapter
+                      ? series.totalChapters
+                      : series.finalVolume,
+                  onUpdate: (value) async {
+                    if (!current()) return;
+                    final library = getIt<LibraryService>();
+                    if (_isChapter) {
+                      await library.updateLibraryEntryProgress(
+                        series.id,
+                        progressChapter: value,
+                      );
+                    } else {
+                      await library.updateLibraryEntryProgress(
+                        series.id,
+                        progressVolume: value,
+                      );
+                    }
+                  },
+                ),
+              ),
       ),
     );
   }

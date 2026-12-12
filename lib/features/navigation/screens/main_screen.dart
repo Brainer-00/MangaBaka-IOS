@@ -1,25 +1,23 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/mock_series_data.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/backend_health_banner.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/shell/desktop_shell.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/features/home/screens/home_screen.dart';
-import 'package:mangabaka_app/features/library/screens/library_screen.dart';
-import 'package:mangabaka_app/features/library/widgets/sync_progress_overlay.dart';
-import 'package:mangabaka_app/features/navigation/models/nav_destinations.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_nav_rail.dart';
-import 'package:mangabaka_app/features/navigation/widgets/main_top_nav_bar.dart';
-import 'package:mangabaka_app/features/news/screens/news_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
+import 'package:eirenyu/core/widgets/app_keyboard.dart';
+import 'package:eirenyu/core/constants/mock_series_data.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/backend_health_banner.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/home/screens/home_screen.dart';
+import 'package:eirenyu/features/library/screens/library_screen.dart';
+import 'package:eirenyu/features/library/widgets/sync_progress_overlay.dart';
+import 'package:eirenyu/features/navigation/models/nav_destinations.dart';
+import 'package:eirenyu/features/navigation/widgets/main_nav_rail.dart';
+import 'package:eirenyu/features/navigation/widgets/main_top_nav_bar.dart';
+import 'package:eirenyu/features/navigation/screens/forum_screen.dart';
+import 'package:eirenyu/features/profile/screens/profile_screen.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 /// The app shell: the five top-level tabs and whichever navigation chrome the
 /// window shape and the user's preference call for.
@@ -34,12 +32,11 @@ class MainScreen extends StatefulWidget {
 
   /// Switches tabs from anywhere — used when a chip on one screen starts a
   /// search that belongs on another.
+  static void popContentRoute() {
+    mainScreenKey.currentState?._contentNavigatorKey.currentState?.maybePop();
+  }
+
   static void setTabIndex(int index) {
-    final desktop = DesktopShell.current;
-    if (desktop != null) {
-      desktop.select(index);
-      return;
-    }
     mainScreenKey.currentState?._onItemTapped(index);
   }
 
@@ -76,11 +73,16 @@ class MainScreenState extends State<MainScreen> {
 
   /// Cached once so [IndexedStack] never recreates its children.
   late final List<Widget> _pages;
+  final _homeKey = GlobalKey<HomeScreenState>();
 
   /// Nested navigator for non-bottom landscape layouts, so the navbar stays
   /// visible while series detail (or any pushed route) is open.
+  final _contentRoutes = _ContentRouteObserver();
   final GlobalKey<NavigatorState> _contentNavigatorKey =
       GlobalKey<NavigatorState>();
+  bool get hasOpenContentRoute =>
+      _contentNavigatorKey.currentState?.canPop() ?? false;
+  bool _returningToLibrary = false;
 
   /// Drives the nested navigator's [IndexedStack] without rebuilding the route
   /// itself, which would drop the pushed stack on every tab change.
@@ -92,10 +94,10 @@ class MainScreenState extends State<MainScreen> {
     _selectedIndex = SettingsManager().defaultStartPage.index;
     _selectedIndexNotifier = ValueNotifier<int>(_selectedIndex);
     _pages = [
-      const HomeScreen(),
+      HomeScreen(key: _homeKey),
       LibraryScreen(key: LibraryScreen.libraryScreenKey),
       _browsePage(),
-      const NewsScreen(),
+      const ForumScreen(),
       const ProfileScreen(),
     ];
     _logger.info('MainScreen initialized with tab index: $_selectedIndex');
@@ -112,7 +114,7 @@ class MainScreenState extends State<MainScreen> {
     // it on first paint is what made the preview pop in, so decode it now and
     // let the preview hit the image cache synchronously.
     precacheImage(
-      AssetImage(mockSeries222.coverUrl),
+      AssetImage(customizationsPreviewSeries.coverUrl),
       context,
     ).catchError((_) {});
   }
@@ -125,11 +127,7 @@ class MainScreenState extends State<MainScreen> {
 
   /// BrowseScreen needs ExcludeSemantics on Windows to suppress a platform
   /// accessibility warning triggered by the web-view component.
-  Widget _browsePage() {
-    final browse = BrowseScreen(key: BrowseScreen.browseScreenKey);
-    if (!Platform.isWindows) return browse;
-    return ExcludeSemantics(child: browse);
-  }
+  Widget _browsePage() => BrowseScreen(key: BrowseScreen.browseScreenKey);
 
   /// Rebuilds the chrome so the top nav bar can pick up a search field from a
   /// screen that has only just mounted.
@@ -138,14 +136,74 @@ class MainScreenState extends State<MainScreen> {
     setState(() {});
   }
 
-  void _onItemTapped(int index) {
+  bool _changingTab = false;
+  int? _pendingTab;
+
+  Future<void> _onItemTapped(int index) async {
+    if (ModalRoute.isCurrentOf(context) == false || _returningToLibrary) return;
+    if (_changingTab) {
+      _pendingTab = index;
+      return;
+    }
     if (_selectedIndex == index) return;
-    _logger.info('Tab switched to: $index');
-    setState(() => _selectedIndex = index);
-    _selectedIndexNotifier.value = index;
-    // Pop series detail (or any nested route) so switching tabs always
-    // returns to the tab root within the nested navigator.
-    _contentNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    _changingTab = true;
+    try {
+      final navigator = _contentNavigatorKey.currentState;
+      if (navigator != null) {
+        while (navigator.canPop()) {
+          final route = _contentRoutes.top;
+          if (route == null || !await navigator.maybePop()) return;
+          if (!mounted || !navigator.mounted || route.isActive) return;
+        }
+      }
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      final destination = _pendingTab ?? index;
+      if (destination == _selectedIndex) return;
+      AppKeyboard.dismiss();
+      _logger.info('Tab switched to: $destination');
+      setState(() => _selectedIndex = destination);
+      _selectedIndexNotifier.value = destination;
+    } finally {
+      _changingTab = false;
+      _pendingTab = null;
+    }
+  }
+
+  Future<void> _onDestinationTapped(int index) async {
+    if (index != _selectedIndex || _changingTab) {
+      await _onItemTapped(index);
+      return;
+    }
+    if (ModalRoute.isCurrentOf(context) == false) return;
+    final navigator = _contentNavigatorKey.currentState;
+    if (index == NavTabs.home && navigator?.canPop() != true) {
+      _homeKey.currentState?.reselect();
+    }
+    if (index != NavTabs.library || _returningToLibrary) return;
+    if (navigator == null || !navigator.canPop()) {
+      LibraryScreen.libraryScreenKey.currentState?.reselect();
+      return;
+    }
+    _returningToLibrary = true;
+    try {
+      while (navigator.canPop()) {
+        final route = _contentRoutes.top;
+        if (route == null || !await navigator.maybePop()) return;
+        // A PopScope or a local history entry can consume the request
+        // without removing the route. Leave the current surface in control.
+        if (!mounted ||
+            !navigator.mounted ||
+            _selectedIndex != index ||
+            route.isActive) {
+          return;
+        }
+      }
+      LibraryScreen.libraryScreenKey.currentState?.reselect(
+        returningFromRoute: true,
+      );
+    } finally {
+      _returningToLibrary = false;
+    }
   }
 
   @override
@@ -157,15 +215,6 @@ class MainScreenState extends State<MainScreen> {
 
         // A wide desktop window gets the desktop presentation layer; the
         // phone and tablet layouts below are for everything else.
-        if (DesktopLayout.isActive(context)) {
-          return DesktopShell(
-            initialIndex: _selectedIndex,
-            onIndexChanged: (index) {
-              _selectedIndex = index;
-              _selectedIndexNotifier.value = index;
-            },
-          );
-        }
 
         final isTablet = MediaQuery.sizeOf(context).width >= _tabletWidth;
 
@@ -200,9 +249,9 @@ class MainScreenState extends State<MainScreen> {
           backgroundColor: context.colors.background,
           appBar: MainTopNavBar(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: _onItemTapped,
+            onDestinationSelected: _onDestinationTapped,
             l10n: l10n,
-            showSearchField: MainScreen.showSearchBarInTopNavBar(context),
+            showSearchField: false,
           ),
           body: _withHealthBanner(_nestedContent()),
         );
@@ -228,7 +277,7 @@ class MainScreenState extends State<MainScreen> {
   Widget _railLayout(LocalizationService l10n, NavRailSide side) {
     final rail = MainNavRail(
       selectedIndex: _selectedIndex,
-      onDestinationSelected: _onItemTapped,
+      onDestinationSelected: _onDestinationTapped,
       l10n: l10n,
       side: side,
     );
@@ -246,7 +295,7 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _bottomNav(LocalizationService l10n) => MbBottomNav(
     selectedIndex: _selectedIndex,
-    onDestinationSelected: _onItemTapped,
+    onDestinationSelected: _onDestinationTapped,
     destinations: navDestinations(l10n),
   );
 
@@ -257,7 +306,19 @@ class MainScreenState extends State<MainScreen> {
   Widget _flatContent() {
     return Stack(
       children: [
-        IndexedStack(index: _selectedIndex, children: _pages),
+        IndexedStack(
+          index: _selectedIndex,
+          children: [
+            for (var i = 0; i < _pages.length; i++)
+              ExcludeFocus(
+                excluding: i != _selectedIndex,
+                child: MbRefreshVisibility(
+                  visible: i == _selectedIndex,
+                  child: _pages[i],
+                ),
+              ),
+          ],
+        ),
         const SyncProgressOverlay(),
       ],
     );
@@ -271,13 +332,25 @@ class MainScreenState extends State<MainScreen> {
       children: [
         Navigator(
           key: _contentNavigatorKey,
+          observers: [_contentRoutes],
           onGenerateInitialRoutes: (_, _) => [
             PageRouteBuilder<void>(
               opaque: true,
               pageBuilder: (_, _, _) => ValueListenableBuilder<int>(
                 valueListenable: _selectedIndexNotifier,
-                builder: (_, index, _) =>
-                    IndexedStack(index: index, children: _pages),
+                builder: (_, index, _) => IndexedStack(
+                  index: index,
+                  children: [
+                    for (var i = 0; i < _pages.length; i++)
+                      ExcludeFocus(
+                        excluding: i != index,
+                        child: MbRefreshVisibility(
+                          visible: i == index,
+                          child: _pages[i],
+                        ),
+                      ),
+                  ],
+                ),
               ),
               // The tab root never animates in; only routes pushed on top of
               // it do.
@@ -300,5 +373,14 @@ class MainScreenState extends State<MainScreen> {
         Expanded(child: child),
       ],
     );
+  }
+}
+
+class _ContentRouteObserver extends KeyboardRouteObserver {
+  Route<dynamic>? top;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    top = topRoute;
   }
 }

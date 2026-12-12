@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_list_dialog.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_components.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/widgets/filters/filter_list_dialog.dart';
 
 class SearchFilterCategoriesSection extends StatelessWidget {
   final SearchFilters filters;
@@ -11,6 +11,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
   final LocalizationService l10n;
   final List<Map<String, dynamic>> genres;
   final List<Map<String, dynamic>> tags;
+  final ({Listenable changes, bool Function() isCurrent})? scope;
 
   const SearchFilterCategoriesSection({
     super.key,
@@ -19,6 +20,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
     required this.l10n,
     required this.genres,
     required this.tags,
+    this.scope,
   });
 
   void _showFilterDialog(
@@ -36,7 +38,7 @@ class SearchFilterCategoriesSection extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return Container(
+        Widget content() => Container(
           decoration: BoxDecoration(
             color: context.colors.background,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -50,6 +52,13 @@ class SearchFilterCategoriesSection extends StatelessWidget {
             initialExcludes: excludes,
             onApply: onApply,
           ),
+        );
+        final guard = scope;
+        if (guard == null) return content();
+        return ListenableBuilder(
+          listenable: guard.changes,
+          builder: (_, _) =>
+              guard.isCurrent() ? content() : const SizedBox.shrink(),
         );
       },
     );
@@ -79,11 +88,11 @@ class SearchFilterCategoriesSection extends StatelessWidget {
                 includes: filters.genre,
                 excludes: filters.genreNot,
                 onApply: (inc, exc) => onFiltersChanged(
-                  filters.copyWith(genre: inc, genreNot: exc),
+                  filters.copyWith(genre: List.of(inc), genreNot: List.of(exc)),
                 ),
               ),
             ),
-            const SettingsDivider(),
+            const SettingsDivider(indent: 54, endIndent: 14),
             SettingsItem(
               icon: Icons.label_outline,
               title: l10n.translate('tags'),
@@ -99,10 +108,26 @@ class SearchFilterCategoriesSection extends StatelessWidget {
                 nameKey: 'name',
                 includes: filters.tag,
                 excludes: filters.tagNot,
-                onApply: (inc, exc) =>
-                    onFiltersChanged(filters.copyWith(tag: inc, tagNot: exc)),
+                onApply: (inc, exc) => onFiltersChanged(
+                  filters.copyWith(tag: List.of(inc), tagNot: List.of(exc)),
+                ),
               ),
             ),
+            if (filters.tag.length > 1) ...[
+              const SettingsDivider(indent: 54, endIndent: 14),
+              SettingsItem(
+                icon: Icons.rule_rounded,
+                title: l10n.translate('filter_tag_matching'),
+                subtitle: l10n.translate(
+                  filters.tagMode == 'or' ? 'filter_tag_any' : 'filter_tag_all',
+                ),
+                onTap: () => onFiltersChanged(
+                  filters.copyWith(
+                    tagMode: filters.tagMode == 'or' ? 'and' : 'or',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ],

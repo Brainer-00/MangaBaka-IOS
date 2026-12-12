@@ -1,29 +1,30 @@
+import '../../support/library_identity.dart';
 import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/screens/profile_screen.dart';
-import 'package:mangabaka_app/features/profile/screens/statistics_screen.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
-import 'package:mangabaka_app/features/profile/widgets/login/browser_sign_in_prompt.dart';
-import 'package:mangabaka_app/features/profile/widgets/snapshot/profile_snapshot_section.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/profile_statistics_section.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/standout_pick_card.dart';
-import 'package:mangabaka_app/features/profile/widgets/statistics/statistic_card.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/screens/profile_screen.dart';
+import 'package:eirenyu/features/profile/screens/statistics_screen.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/services/snapshot_service.dart';
+import 'package:eirenyu/features/profile/widgets/snapshot/profile_snapshot_section.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/profile_statistics_section.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/profile_dashboard.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/standout_pick_card.dart';
+import 'package:eirenyu/features/profile/widgets/statistics/statistic_card.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _profile = MbProfile(
@@ -35,18 +36,18 @@ final _profile = MbProfile(
 final _entry = LibraryEntry(
   id: 'entry-1',
   state: 'reading',
-  series: Series.fromJson({'id': 'series-1', 'title': 'Cached Series'}),
+  series: Series.fromJson({
+    'id': 'series-1',
+    'title': 'Cached Series',
+    'content_rating': 'safe',
+  }),
 );
 
-class _FakeAuth extends Fake implements ProfileAuthService {
+class _FakeAuth extends Fake with WidgetLibraryIdentity {
   bool loggedIn = false;
   MbProfile? profile;
   Future<MbProfile> Function()? response;
   int fetchCount = 0;
-  int cancelCount = 0;
-  int reopenCount = 0;
-  @override
-  final ValueNotifier<bool> awaitingBrowser = ValueNotifier(false);
 
   @override
   bool get isLoggedIn => loggedIn;
@@ -61,11 +62,6 @@ class _FakeAuth extends Fake implements ProfileAuthService {
     fetchCount++;
     return response != null ? response!() : Future.value(profile ?? _profile);
   }
-
-  @override
-  void cancelLogin() => cancelCount++;
-  @override
-  Future<void> reopenBrowser() async => reopenCount++;
 }
 
 class _FakeLibrary extends Fake implements LibraryService {
@@ -75,6 +71,10 @@ class _FakeLibrary extends Fake implements LibraryService {
   );
   @override
   Future<void> performInitialSyncIfNeeded() async {}
+  @override
+  Stream<List<LibraryEntry>> watchEntriesFromDb() => Stream.value([_entry]);
+  @override
+  Future<bool> isLibraryIncomplete() async => false;
 }
 
 class _FakeSnapshot extends Fake implements SnapshotService {
@@ -91,6 +91,7 @@ class _FakeSnapshot extends Fake implements SnapshotService {
 }
 
 void main() {
+  setUpAll(prepareWidgetLibraryIdentity);
   late _FakeAuth auth;
   late _FakeLibrary library;
   late _FakeSnapshot snapshot;
@@ -113,7 +114,6 @@ void main() {
   tearDown(() async {
     await resetServiceLocator();
     await database.close();
-    auth.awaitingBrowser.dispose();
     library.syncStatus.dispose();
   });
 
@@ -182,7 +182,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     final error = tester.widget<Text>(
-      find.textContaining('Failed to load profile'),
+      find.text(LocalizationService().translate('profile_refresh_failed')),
     );
     expect(
       MbPalette.contrastRatio(error.style!.color!, palette.value.background),
@@ -205,7 +205,7 @@ void main() {
     final profileFetches = auth.fetchCount;
     final snapshotFetches = snapshot.fetchCount;
     expect(find.text('Cached Series'), findsWidgets);
-    expect(find.byType(StatisticCard), findsNWidgets(4));
+    expect(find.byType(ProfileNumbers), findsOneWidget);
     for (final colors in [
       EirenYuPalette.light,
       ThemePresets.byId('nord')!.dark!,
@@ -214,7 +214,7 @@ void main() {
       await tester.pump();
       expect(tester.state(find.byType(ProfileScreen)), same(state));
       expect(find.text('Cached Series'), findsWidgets);
-      expect(find.byType(StatisticCard), findsNWidgets(4));
+      expect(find.byType(ProfileNumbers), findsOneWidget);
       expect(auth.fetchCount, profileFetches);
       expect(snapshot.fetchCount, snapshotFetches);
       expect(tester.takeException(), isNull);
@@ -224,6 +224,7 @@ void main() {
   testWidgets('statistics screen headings and cards follow live theme', (
     tester,
   ) async {
+    auth.loggedIn = true;
     final palette = ValueNotifier<MbPalette>(EirenYuPalette.dark);
     addTearDown(palette.dispose);
     await pumpWithPalette(tester, palette, const StatisticsScreen());
@@ -321,83 +322,6 @@ void main() {
       expect(find.text('Cached Series'), findsWidgets);
       expect(tester.takeException(), isNull);
     }
-  });
-
-  testWidgets('browser sign-in prompt is readable and keeps its actions', (
-    tester,
-  ) async {
-    auth.awaitingBrowser.value = true;
-    final palette = ValueNotifier<MbPalette>(EirenYuPalette.dark);
-    addTearDown(palette.dispose);
-    for (final size in [const Size(280, 640), const Size(620, 300)]) {
-      await tester.binding.setSurfaceSize(size);
-      await pumpWithPalette(
-        tester,
-        palette,
-        const Scaffold(body: BrowserSignInPrompt(child: SizedBox.expand())),
-      );
-      for (final colors in [
-        EirenYuPalette.dark,
-        EirenYuPalette.light,
-        ThemePresets.byId('nord')!.dark!,
-        EirenYuPalette.dark.withAccent(const Color(0xFF808080)),
-      ]) {
-        palette.value = colors;
-        await tester.pump();
-        final title = tester.widget<Text>(
-          find.text(
-            LocalizationService().translate('auth_waiting_title').toUpperCase(),
-          ),
-        );
-        expect(
-          MbPalette.contrastRatio(title.style!.color!, colors.surface),
-          greaterThanOrEqualTo(4.5),
-        );
-        final promptCard = tester.widget<Container>(
-          find
-              .ancestor(
-                of: find.text(
-                  LocalizationService()
-                      .translate('auth_waiting_title')
-                      .toUpperCase(),
-                ),
-                matching: find.byType(Container),
-              )
-              .first,
-        );
-        expect((promptCard.decoration! as BoxDecoration).color, colors.surface);
-        final spinner = tester.widget<CircularProgressIndicator>(
-          find.byType(CircularProgressIndicator).first,
-        );
-        expect(
-          MbPalette.contrastRatio(spinner.color!, colors.surface),
-          greaterThanOrEqualTo(3),
-        );
-        final cancel = tester.widget<TextButton>(find.byType(TextButton));
-        final cancelColor = cancel.style!.foregroundColor!.resolve({})!;
-        expect(
-          MbPalette.contrastRatio(cancelColor, colors.surface),
-          greaterThanOrEqualTo(4.5),
-        );
-        final reopen = tester.widget<ElevatedButton>(
-          find.byType(ElevatedButton),
-        );
-        expect(reopen.onPressed, isNotNull);
-        expect(
-          MbPalette.contrastRatio(colors.onAccent, colors.accent),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(tester.takeException(), isNull);
-      }
-    }
-    await tester.binding.setSurfaceSize(const Size(620, 500));
-    await tester.tap(find.text(LocalizationService().translate('cancel')));
-    await tester.tap(
-      find.text(LocalizationService().translate('auth_reopen_browser')),
-    );
-    expect(auth.cancelCount, 1);
-    expect(auth.reopenCount, 1);
-    await tester.binding.setSurfaceSize(null);
   });
 
   testWidgets('statistics and snapshots fit narrow and short viewports', (

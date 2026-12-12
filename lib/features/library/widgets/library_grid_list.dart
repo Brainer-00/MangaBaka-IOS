@@ -1,19 +1,20 @@
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryGridList extends StatelessWidget {
   final List<LibraryEntry> items;
@@ -21,6 +22,7 @@ class LibraryGridList extends StatelessWidget {
   final ScrollController scrollController;
   final RefreshCallback onRefresh;
   final Function(api.Series) onItemTap;
+  final GlobalKey<MbPullToRefreshState>? refreshKey;
 
   const LibraryGridList({
     super.key,
@@ -29,48 +31,54 @@ class LibraryGridList extends StatelessWidget {
     required this.scrollController,
     required this.onRefresh,
     required this.onItemTap,
+    this.refreshKey,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
 
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: items.isEmpty
-          ? CustomScrollView(
-              controller: scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 48,
-                          color: context.colors.textMuted,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          l10n.translate('no_results'),
-                          style: AppTypography.sans(
-                            color: MbPalette.ensureContrast(
-                              context.colors.textMuted,
-                              context.colors.background,
-                              minimum: 4.5,
-                            ),
-                            fontSize: 16,
+    return ScrollToTopViewport(
+      controller: scrollController,
+      enabled: items.isNotEmpty,
+      child: MbPullToRefresh(
+        key: refreshKey,
+        onRefresh: onRefresh,
+        child: items.isEmpty
+            ? CustomScrollView(
+                controller: scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 48,
+                            color: context.colors.textMuted,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.translate('no_results'),
+                            style: AppTypography.sans(
+                              color: MbPalette.ensureContrast(
+                                context.colors.textMuted,
+                                context.colors.background,
+                                minimum: 4.5,
+                              ),
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )
-          : _buildList(context),
+                ],
+              )
+            : _buildList(context),
+      ),
     );
   }
 
@@ -87,14 +95,15 @@ class LibraryGridList extends StatelessWidget {
         // Use a library-scoped hero tag so the cover does NOT share the
         // 'series_cover_<id>' tag with the detail screen. That match would
         // trigger a Hero flight on top of the slideUp transition; the two
-        // animations fight and drop frames (worst for top-of-list items,
-        // whose flight overlaps the heavy app-bar region the whole way).
+        // animations fight and drop frames. Include the tab key because All
+        // and a status page can mount the same entry during a swipe.
         // The slideUp already animates the cover into place on its own.
         child: EntryListItem(
           key: ValueKey('${activeStyle.name}_${entry.series.id}'),
           series: entry.series,
           isLibrary: true,
-          heroTagPrefix: 'library',
+          onCoverDetails: () => onItemTap(entry.series),
+          heroTagPrefix: 'library_$tabKey',
           listStyle: activeStyle,
         ),
       ),
@@ -120,7 +129,12 @@ class LibraryGridList extends StatelessWidget {
               return DynamicRowHeightGrid(
                 controller: scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  FloatingSearchAction.clearance,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -139,7 +153,12 @@ class LibraryGridList extends StatelessWidget {
             return GridView.builder(
               controller: scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                FloatingSearchAction.clearance,
+              ),
               gridDelegate: columns > 0
                   ? SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
@@ -192,7 +211,12 @@ class LibraryGridList extends StatelessWidget {
         final list = ListView.builder(
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(
+            12,
+            0,
+            12,
+            FloatingSearchAction.clearance,
+          ),
           itemCount: items.length,
           itemBuilder: (context, index) => MbEntrance(
             index: index,
@@ -201,16 +225,7 @@ class LibraryGridList extends StatelessWidget {
         );
 
         // On desktop the list styles are tables, so they get column labels.
-        if (!DesktopLayout.isActive(context)) return list;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: DesktopSeriesListHeader(style: activeStyle),
-            ),
-            Expanded(child: list),
-          ],
-        );
+        return list;
       },
     );
   }

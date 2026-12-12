@@ -3,20 +3,29 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
-import 'package:mangabaka_app/features/library/helpers/library_filter_helper.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_autocomplete_service.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/services/mappers/db_to_api_mapper.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/library/constants/library_screen_constants.dart';
+import 'package:eirenyu/features/library/helpers/library_filter_helper.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_autocomplete_service.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/services/mappers/db_to_api_mapper.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+
+class _BenchAuth extends ProfileAuthService {
+  _BenchAuth(this.libraryLease);
+  @override
+  final LibraryCacheLease libraryLease;
+  @override
+  bool get canReadLibrary => true;
+}
 
 void main() {
   setUpAll(() {
@@ -31,19 +40,22 @@ void main() {
       addTearDown(db.close);
       final entries = List.generate(size, _entry);
 
-      await db.seriesDao.upsertSeries(entries.map((e) => e.series).toList());
-      await db.libraryEntriesDao.upsertLibraryEntries(entries);
+      final dao = db.ownedLibraryDao;
+      final lease = await dao.activate(
+        VerifiedLibraryOwner.fromVerifiedAccountId('benchmark'),
+      );
+      await dao.upsertEntries(lease, entries);
 
       final readWatch = Stopwatch()..start();
-      final rows = await db.libraryEntriesDao.watchAllEntriesWithSeries().first;
+      final rows = await dao.watchEntries(lease.owner).first;
       readWatch.stop();
 
       final mappingWatch = Stopwatch()..start();
-      final mapped = rows.map(DbToApiMapper.libraryEntryFromDb).toList();
+      final mapped = rows.map(DbToApiMapper.ownedEntryFromDb).toList();
       mappingWatch.stop();
       final jsonDecodes = rows.fold<int>(
         0,
-        (count, row) => count + _jsonDecodeFieldCount(row.series),
+        (count, row) => count + _jsonDecodeFieldCount(row.series!),
       );
 
       final filterWatch = Stopwatch()..start();
@@ -89,6 +101,11 @@ void main() {
       expect(mapped, hasLength(size));
       expect(jsonDecodes, size * 11);
       expect(filtered.every((entry) => entry.series.type == 'manga'), isTrue);
+      // All is the aggregate view. Only the status tabs form a partition.
+      expect(tabCounts.remove('all'), size);
+      expect(tabCounts, {
+        for (final tab in tabCounts.keys) tab: directCounts[tab] ?? 0,
+      });
       expect(tabCounts.values.fold<int>(0, (sum, count) => sum + count), size);
       expect(
         directCounts.values.fold<int>(0, (sum, count) => sum + count),
@@ -121,11 +138,19 @@ void main() {
     });
 
     final initial = List.generate(100, _entry);
-    await db.seriesDao.upsertSeries(initial.map((e) => e.series).toList());
-    await db.libraryEntriesDao.upsertLibraryEntries(initial);
+    final dao = db.ownedLibraryDao;
+    final lease = await dao.activate(
+      VerifiedLibraryOwner.fromVerifiedAccountId('benchmark'),
+    );
+    await dao.finishFullImport(
+      lease,
+      entries: initial,
+      completeSeriesIds: {for (final entry in initial) entry.series.id},
+      watermark: null,
+    );
 
     final service = LibraryService(
-      auth: ProfileAuthService(),
+      auth: _BenchAuth(lease),
       database: db,
       httpClient: client,
       watchInstrumentation: LibraryWatchInstrumentation(),
@@ -142,25 +167,26 @@ void main() {
     await firstEmission.future;
 
     final beforeProgress = emissions;
-    await db.libraryEntriesDao.updateEntryProgress(
+    await dao.updateQuickFields(
+      lease,
       'series-0',
-      progressChapter: 2,
+      progressChapter: const Value(2),
     );
     await _waitForQuiescence(() => emissions);
     final progressEmissions = emissions - beforeProgress;
-    final progressed = await db.libraryEntriesDao
-        .watchEntryWithSeries('series-0')
-        .first;
-    expect(progressed?.libraryEntry.progressChapter, 2);
+    final progressed = await dao.watchEntry(lease.owner, 'series-0').first;
+    expect(progressed?.entry.progressChapter, 2);
 
     final beforeState = emissions;
-    await db.libraryEntriesDao.updateEntryState('series-1', 'paused');
+    await dao.updateQuickFields(
+      lease,
+      'series-1',
+      state: const Value('paused'),
+    );
     await _waitForQuiescence(() => emissions);
     final stateEmissions = emissions - beforeState;
-    final paused = await db.libraryEntriesDao
-        .watchEntryWithSeries('series-1')
-        .first;
-    expect(paused?.libraryEntry.state, 'paused');
+    final paused = await dao.watchEntry(lease.owner, 'series-1').first;
+    expect(paused?.entry.state, 'paused');
 
     final syncPage = List.generate(100, (index) {
       final old = initial[index];
@@ -205,12 +231,20 @@ void main() {
     });
 
     final entries = List.generate(100, _entry);
-    await db.seriesDao.upsertSeries(entries.map((e) => e.series).toList());
-    await db.libraryEntriesDao.upsertLibraryEntries(entries);
+    final dao = db.ownedLibraryDao;
+    final lease = await dao.activate(
+      VerifiedLibraryOwner.fromVerifiedAccountId('benchmark'),
+    );
+    await dao.finishFullImport(
+      lease,
+      entries: entries,
+      completeSeriesIds: {for (final entry in entries) entry.series.id},
+      watermark: null,
+    );
 
     final instrumentation = LibraryWatchInstrumentation();
     final service = LibraryService(
-      auth: ProfileAuthService(),
+      auth: _BenchAuth(lease),
       database: db,
       httpClient: client,
       watchInstrumentation: instrumentation,

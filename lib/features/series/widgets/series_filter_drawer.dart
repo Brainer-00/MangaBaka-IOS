@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/dotted_border_painter.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_categories_section.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_details_section.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_sort_section.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/search_filter_type_status_section.dart';
-import 'package:mangabaka_app/features/series/controllers/series_filter_drawer_controller.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/dotted_border_painter.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_categories_section.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_details_section.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_sort_section.dart';
+import 'package:eirenyu/features/browse/widgets/filters/search_filter_type_status_section.dart';
+import 'package:eirenyu/features/series/controllers/series_filter_drawer_controller.dart';
 
 /// The filter sheet that long-pressing a chip on the series detail screen
 /// raises, together with the marching-ants frame that marks the mode.

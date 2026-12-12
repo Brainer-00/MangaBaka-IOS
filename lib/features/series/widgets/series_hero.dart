@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/series_alternative_titles.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/rating_star.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 /// Kicker (mono) + serif title + alternate titles + byline. Sits beside the
 /// cover in the banner hero.
@@ -30,11 +31,6 @@ class SeriesTitleBlock extends StatelessWidget {
     }
     if (series.status.isNotEmpty && series.status.toLowerCase() != 'null') {
       parts.add(series.status.toUpperCase());
-    }
-    final rating = series.rating;
-    final parsed = double.tryParse(rating);
-    if (parsed != null && parsed > 0) {
-      parts.add('★ ${parsed.toStringAsFixed(1)}');
     }
     return parts.join(' · ');
   }
@@ -69,17 +65,8 @@ class SeriesTitleBlock extends StatelessWidget {
       minimum: 4.5,
     );
     final kicker = _buildKicker();
+    final rating = double.tryParse(series.rating) ?? 0;
     final byline = _buildByline(l10n);
-
-    final otherTitles = <String>[];
-    void addTitle(String t) {
-      if (t.isNotEmpty && t != title && !otherTitles.contains(t)) {
-        otherTitles.add(t);
-      }
-    }
-
-    addTitle(series.nativeTitle);
-    addTitle(series.romanizedTitle);
 
     final textAlign = crossAxisAlignment == CrossAxisAlignment.center
         ? TextAlign.center
@@ -89,9 +76,22 @@ class SeriesTitleBlock extends StatelessWidget {
       crossAxisAlignment: crossAxisAlignment,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (kicker.isNotEmpty) ...[
-          Text(
-            kicker,
+        if (kicker.isNotEmpty || rating > 0) ...[
+          Text.rich(
+            TextSpan(
+              children: [
+                if (kicker.isNotEmpty) TextSpan(text: kicker),
+                if (kicker.isNotEmpty && rating > 0)
+                  const TextSpan(text: ' · '),
+                if (rating > 0) ...[
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: RatingStar(size: isWide ? 13 : 12),
+                  ),
+                  TextSpan(text: ' ${rating.toStringAsFixed(1)}'),
+                ],
+              ],
+            ),
             textAlign: textAlign,
             style: AppTypography.monoLabel(
               color: colors.accentOn(colors.background),
@@ -100,35 +100,26 @@ class SeriesTitleBlock extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        GestureDetector(
-          onTap: () => Clipboard.setData(ClipboardData(text: title)),
-          child: Text(
-            title.toUpperCase(),
-            textAlign: textAlign,
-            style: AppTypography.display(
-              color: colors.text,
-              fontSize: isWide ? 38 : 25,
-              height: 1.08,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title.toUpperCase(),
+                textAlign: textAlign,
+                style: AppTypography.display(
+                  color: colors.text,
+                  fontSize: isWide ? 38 : 25,
+                  height: 1.08,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
+            SeriesCopyTitleButton(title),
+          ],
         ),
-        if (otherTitles.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            otherTitles.first,
-            textAlign: textAlign,
-            style: AppTypography.sans(
-              color: mutedText,
-              fontSize: isWide ? 16 : 13.5,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
         if (byline.isNotEmpty) ...[
-          SizedBox(height: otherTitles.isNotEmpty ? 8 : 10),
+          const SizedBox(height: 10),
           Text(
             byline,
             textAlign: textAlign,

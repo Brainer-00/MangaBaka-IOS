@@ -1,7 +1,7 @@
-import 'package:flutter/widgets.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_icons.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_nav.dart';
+import 'package:flutter/material.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/widgets/design/mb_icons.dart';
+import 'package:eirenyu/core/widgets/design/mb_nav.dart';
 
 /// One top-level destination: its outline and filled glyphs, and the key its
 /// label is translated from.
@@ -26,8 +26,7 @@ class NavItem {
 ///
 /// Phosphor rather than Material: the reference's nav is a thin, rounded,
 /// geometric family with a matched solid weight for the active state, which
-/// Material's icons do not provide. Compass and user match the reference
-/// directly; the bookmark stands in for the library. See [MbIcons].
+/// Material's icons do not provide. See [MbIcons].
 const List<NavItem> navItems = [
   NavItem(
     icon: MbIcons.house,
@@ -35,19 +34,19 @@ const List<NavItem> navItems = [
     labelKey: 'home',
   ),
   NavItem(
-    icon: MbIcons.bookmark,
-    selectedIcon: MbIcons.bookmarkFill,
+    icon: MbIcons.books,
+    selectedIcon: MbIcons.booksFill,
     labelKey: 'library',
   ),
   NavItem(
-    icon: MbIcons.compass,
-    selectedIcon: MbIcons.compassFill,
+    icon: Icons.search_outlined,
+    selectedIcon: Icons.search_rounded,
     labelKey: 'browse',
   ),
   NavItem(
-    icon: MbIcons.newspaper,
-    selectedIcon: MbIcons.newspaperFill,
-    labelKey: 'news',
+    icon: Icons.forum_outlined,
+    selectedIcon: Icons.forum_rounded,
+    labelKey: 'forum',
   ),
   NavItem(
     icon: MbIcons.user,
@@ -64,17 +63,18 @@ class NavTabs {
   static const int home = 0;
   static const int library = 1;
   static const int browse = 2;
-  static const int news = 3;
+  static const int forum = 3;
   static const int profile = 4;
 }
 
 /// [navItems] as the destinations the rail and bottom bar take, with labels
 /// resolved through [l10n].
 List<MbNavDestination> navDestinations(LocalizationService l10n) => [
-      for (final item in navItems)
-        MbNavDestination(
-          icon: item.icon,
-          selectedIcon: item.selectedIcon,
-          label: l10n.translate(item.labelKey),
-        ),
-    ];
+  for (final item in navItems)
+    MbNavDestination(
+      icon: item.icon,
+      selectedIcon: item.selectedIcon,
+      label: l10n.translate(item.labelKey),
+      useBrowseIcon: item.labelKey == 'browse',
+    ),
+];

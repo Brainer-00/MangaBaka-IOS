@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
 class SettingsKeys {
   static const String themeMode =
@@ -9,6 +9,10 @@ class SettingsKeys {
       '${AppConstants.prefixStorageKey}light_theme_id';
   static const String accentOverride =
       '${AppConstants.prefixStorageKey}accent_override';
+  static const String matchLogoToAccent =
+      '${AppConstants.prefixStorageKey}logo_match_accent';
+  static const String manualLogoColor =
+      '${AppConstants.prefixStorageKey}logo_manual_color';
   static const String legacyAccentTheme =
       '${AppConstants.prefixStorageKey}accent_theme';
   static const String hideLibrarySeriesInBrowse =
@@ -23,6 +27,8 @@ class SettingsKeys {
       '${AppConstants.prefixStorageKey}rating_slider_step';
   static const String addLibraryDefaultTab =
       '${AppConstants.prefixStorageKey}add_library_default_tab';
+  static const String titlePriorities =
+      '${AppConstants.prefixStorageKey}title_priorities';
   static const String defaultTitleLanguage =
       '${AppConstants.prefixStorageKey}default_title_language';
   static const String separateListStyles =
@@ -35,12 +41,15 @@ class SettingsKeys {
       '${AppConstants.prefixStorageKey}push_notifications';
   static const String autoSuggestBrowse =
       '${AppConstants.prefixStorageKey}auto_suggest_browse';
-  static const String autoSuggestLibrary =
-      '${AppConstants.prefixStorageKey}auto_suggest_library';
+  static const String discoveryStackStyle =
+      '${AppConstants.prefixStorageKey}discovery_stack_style';
   static const String listStylePref =
       '${AppConstants.prefixStorageKey}list_style_pref';
   static const String newsListColumns =
       '${AppConstants.prefixStorageKey}news_list_columns';
+  static const String reduceMotion =
+      '${AppConstants.prefixStorageKey}reduce_motion';
+  static const String haptics = '${AppConstants.prefixStorageKey}haptics';
   static const String showTooltips =
       '${AppConstants.prefixStorageKey}show_tooltips';
   static const String blurredContentRatings =

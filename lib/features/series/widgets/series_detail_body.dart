@@ -1,15 +1,21 @@
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_mobile_layout.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_wide_layout.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_app_bar.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_error_banner.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_tab_content.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_mobile_layout.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_wide_layout.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_app_bar.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_error_banner.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_tab_content.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/shared/widgets/sibling_tab_swipe.dart';
+import 'package:eirenyu/features/stacks/stack_ui.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 /// The scrolling content of the series detail page: app bar, an error banner
 /// when the refresh failed, and the width-appropriate layout.
@@ -25,10 +31,11 @@ class SeriesDetailBody extends StatelessWidget {
   final SeriesDetailScreenState state;
 
   final Stream<LibraryEntry?>? entryStream;
+  final bool Function() isTrackingSessionCurrent;
   final SettingsManager settings;
   final LocalizationService l10n;
 
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
   final ValueChanged<String> onTabChanged;
   final ValueChanged<String> onAuthorTap;
   final ValueChanged<String> onPublisherTap;
@@ -45,6 +52,7 @@ class SeriesDetailBody extends StatelessWidget {
     super.key,
     required this.state,
     required this.entryStream,
+    required this.isTrackingSessionCurrent,
     required this.settings,
     required this.l10n,
     required this.onRetry,
@@ -58,8 +66,7 @@ class SeriesDetailBody extends StatelessWidget {
     // The space this page actually has, not the window: on desktop it sits
     // beside the sidebar, and the window width overstated it by the sidebar.
     return LayoutBuilder(
-      builder: (context, constraints) =>
-          _build(context, constraints.maxWidth),
+      builder: (context, constraints) => _build(context, constraints.maxWidth),
     );
   }
 
@@ -92,43 +99,142 @@ class SeriesDetailBody extends StatelessWidget {
       child: StreamBuilder<LibraryEntry?>(
         stream: entryStream,
         builder: (context, snapshot) {
+          final header = <Widget>[
+            SeriesDetailAppBar(
+              series: series,
+              title: series.getDisplayTitle(settings.defaultTitleLanguage),
+              entry: snapshot.data,
+              isWide: isWide || isTablet,
+              horizontalPadding: isWide ? 40 : 16,
+              onBack: () => Navigator.pop(context),
+              onShare: state.shareLink,
+              onDelete: () {
+                if (isTrackingSessionCurrent()) {
+                  state.showDeleteConfirmationDialog();
+                }
+              },
+              onCopy: state.copyToClipboard,
+              heroTagPrefix: state.widget.heroTagPrefix,
+            ),
+            if (state.fetchError) SeriesDetailErrorBanner(onRetry: onRetry),
+            SliverToBoxAdapter(child: AddToStackAction(series: series)),
+          ];
+          final canAdd =
+              isTrackingSessionCurrent() &&
+              snapshot.connectionState == ConnectionState.active &&
+              !snapshot.hasError;
+          const physics = BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          );
+          final sectionPages = !isWide && isLoaded;
+          final tabs = SeriesSegmentedControl.tabs;
+          Widget content({String? section}) => _layout(
+            series: series,
+            entry: snapshot.data,
+            isLoaded: isLoaded,
+            isWide: isWide,
+            canAdd: canAdd,
+            section: section,
+          );
           return RepaintBoundary(
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SeriesDetailAppBar(
-                  series: series,
-                  title: series.getDisplayTitle(settings.defaultTitleLanguage),
-                  entry: snapshot.data,
-                  isWide: isWide || isTablet,
-                  horizontalPadding: isWide ? 40.0 : 16.0,
-                  onBack: () => Navigator.pop(context),
-                  onShare: state.shareLink,
-                  onDelete: state.showDeleteConfirmationDialog,
-                  onCopy: state.copyToClipboard,
-                  heroTagPrefix: state.widget.heroTagPrefix,
-                ),
-                if (state.fetchError)
-                  SeriesDetailErrorBanner(onRetry: onRetry),
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(maxWidth: _maxContentWidth),
-                      child: _layout(
-                        series: series,
-                        entry: snapshot.data,
-                        isLoaded: isLoaded,
-                        isWide: isWide,
+            child: ScrollToTopViewport(
+              bottom: isWide ? 12 : 76,
+              child: MbPullToRefresh(
+                onRefresh: onRetry,
+                notificationPredicate: (notification) =>
+                    notification.metrics.axis == Axis.vertical &&
+                    (sectionPages
+                        ? notification.depth <= 2
+                        : notification.depth == 0),
+                child: sectionPages
+                    ? NestedScrollView(
+                        physics: physics,
+                        headerSliverBuilder: (context, _) => [
+                          SliverOverlapAbsorber(
+                            handle:
+                                NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                  context,
+                                ),
+                            sliver: header.first,
+                          ),
+                          ...header.skip(1),
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _SeriesSectionsHeader(
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ColoredBox(
+                                    color: context.colors.background,
+                                    child: SeriesSegmentedControl(
+                                      selectedTab: state.selectedTab,
+                                      onTabChanged: onTabChanged,
+                                      position: state.sectionPosition,
+                                      horizontalPadding: 16,
+                                    ),
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: context.colors.border,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        body: SiblingTabSwipe.pages(
+                          index: tabs
+                              .indexOf(state.selectedTab)
+                              .clamp(0, tabs.length - 1),
+                          length: tabs.length,
+                          position: state.sectionPosition,
+                          enabled: !state.libraryEditorOpen,
+                          onChanged: (index) => onTabChanged(tabs[index]),
+                          pageBuilder: (context, index) => CustomScrollView(
+                            key: PageStorageKey((
+                              'series-section',
+                              series.id,
+                              tabs[index],
+                            )),
+                            physics: physics,
+                            slivers: [
+                              SliverOverlapInjector(
+                                handle:
+                                    NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                      context,
+                                    ),
+                              ),
+                              SliverToBoxAdapter(
+                                child: content(section: tabs[index]),
+                              ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 132),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : CustomScrollView(
+                        physics: physics,
+                        slivers: [
+                          ...header,
+                          SliverToBoxAdapter(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: _maxContentWidth,
+                                ),
+                                child: content(),
+                              ),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: isWide ? 80 : 132),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                ),
-                // Clears the floating action button.
-                const SliverToBoxAdapter(child: SizedBox(height: 80)),
-              ],
+              ),
             ),
           );
         },
@@ -141,72 +247,103 @@ class SeriesDetailBody extends StatelessWidget {
     required LibraryEntry? entry,
     required bool isLoaded,
     required bool isWide,
+    required bool canAdd,
+    String? section,
   }) {
+    final tab = section ?? state.selectedTab;
     final title = series.getDisplayTitle(settings.defaultTitleLanguage);
-    final id = series.id;
-
-    final library = state.libraryService;
-    void setState(String value) => library.updateLibraryEntryState(id, value);
-    void setRating(int rating) => library.updateLibraryEntryRating(id, rating);
+    void setState(String value) {
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.changeLibraryStatus(entry, value);
+      }
+    }
 
     // Progress and rating dialogs need an entry to edit; without one in the
     // library there is nothing to update, so the callbacks are inert.
-    void updateChapter() => entry == null
-        ? null
-        : state.showUpdateProgressDialog(entry, isChapter: true);
-    void updateVolume() => entry == null
-        ? null
-        : state.showUpdateProgressDialog(entry, isChapter: false);
-    void updateRating() =>
-        entry == null ? null : state.showUpdateRatingDialog(entry);
+    void updateChapter() {
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.showUpdateProgressDialog(entry, isChapter: true);
+      }
+    }
+
+    void updateVolume() {
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.showUpdateProgressDialog(entry, isChapter: false);
+      }
+    }
+
+    void updateRating() {
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.showUpdateRatingDialog(entry);
+      }
+    }
+
+    void editEntry() {
+      if (entry != null && isTrackingSessionCurrent()) {
+        state.editSeriesLibraryEntry();
+      }
+    }
 
     SeriesDetailTabContent tabContent({
       required double hPadding,
       bool isWide = false,
       bool wideRightPaddingOnly = false,
-    }) =>
-        SeriesDetailTabContent(
-          series: series,
-          entry: entry,
-          l10n: l10n,
-          selectedTab: state.selectedTab,
-          covers: state.covers,
-          related: state.related,
-          similar: state.similar,
-          readersAlsoLike: state.readersAlsoLike,
-          news: state.news,
-          collections: state.collections,
-          works: state.works,
-          enrichedLinks: state.enrichedLinks,
-          isWide: isWide,
-          hPadding: hPadding,
-          wideRightPaddingOnly: wideRightPaddingOnly,
-        );
+    }) => SeriesDetailTabContent(
+      series: series,
+      entry: entry,
+      l10n: l10n,
+      selectedTab: tab,
+      covers: state.covers,
+      related: state.related,
+      similar: state.similar,
+      readersAlsoLike: state.readersAlsoLike,
+      news: state.news,
+      collections: state.collections,
+      works: state.works,
+      enrichedLinks: state.enrichedLinks,
+      isWide: isWide,
+      hPadding: hPadding,
+      wideRightPaddingOnly: wideRightPaddingOnly,
+    );
+
+    final tabs = SeriesSegmentedControl.tabs;
+    Widget swipe(Widget child) => SiblingTabSwipe(
+      index: tabs.indexOf(state.selectedTab).clamp(0, tabs.length - 1),
+      length: tabs.length,
+      onChanged: (index) => onTabChanged(tabs[index]),
+      enabled: isLoaded && !state.libraryEditorOpen,
+      child: child,
+    );
 
     if (isWide) {
-      return SeriesDetailWideLayout(
-        series: series,
-        title: title,
-        entry: entry,
-        l10n: l10n,
-        isDataLoaded: isLoaded,
-        selectedTab: state.selectedTab,
-        onAuthorTap: onAuthorTap,
-        onPublisherTap: onPublisherTap,
-        onTabChanged: onTabChanged,
-        onStateChanged: setState,
-        onRatingChanged: setRating,
-        isAdding: state.isAdding,
-        onAdd: state.addSeriesToLibrary,
-        onUpdateChapter: updateChapter,
-        onUpdateVolume: updateVolume,
-        onUpdateRating: updateRating,
-        buildTabContent: (hPadding,
-                {isWide = false, wideRightPaddingOnly = false}) =>
-            tabContent(
-          hPadding: hPadding,
-          isWide: isWide,
-          wideRightPaddingOnly: wideRightPaddingOnly,
+      return swipe(
+        SeriesDetailWideLayout(
+          series: series,
+          title: title,
+          entry: entry,
+          l10n: l10n,
+          isDataLoaded: isLoaded,
+          selectedTab: state.selectedTab,
+          onAuthorTap: onAuthorTap,
+          onPublisherTap: onPublisherTap,
+          onTabChanged: onTabChanged,
+          onStateChanged: setState,
+          editorOpen: state.libraryEditorOpen,
+          canAdd: canAdd,
+          onAdd: () {
+            if (isTrackingSessionCurrent()) state.addSeriesToLibrary();
+          },
+          onUpdateChapter: updateChapter,
+          onUpdateVolume: updateVolume,
+          onUpdateRating: updateRating,
+          onEditEntry: editEntry,
+          buildTabContent:
+              (hPadding, {isWide = false, wideRightPaddingOnly = false}) =>
+                  tabContent(
+                    hPadding: hPadding,
+                    isWide: isWide,
+                    wideRightPaddingOnly: wideRightPaddingOnly,
+                  ),
         ),
       );
     }
@@ -217,16 +354,40 @@ class SeriesDetailBody extends StatelessWidget {
       entry: entry,
       l10n: l10n,
       isDataLoaded: isLoaded,
-      selectedTab: state.selectedTab,
+      selectedTab: tab,
+      showTabs: section == null,
       onTabChanged: onTabChanged,
       onStateChanged: setState,
-      onRatingChanged: setRating,
       onUpdateChapter: updateChapter,
       onUpdateVolume: updateVolume,
       onUpdateRating: updateRating,
+      onEditEntry: editEntry,
       onAuthorTap: onAuthorTap,
       onPublisherTap: onPublisherTap,
       buildTabContent: (hPadding) => tabContent(hPadding: hPadding),
     );
   }
+}
+
+class _SeriesSectionsHeader extends SliverPersistentHeaderDelegate {
+  const _SeriesSectionsHeader(this.child);
+
+  final Widget child;
+
+  @override
+  double get minExtent => 51;
+
+  @override
+  double get maxExtent => minExtent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => child;
+
+  @override
+  bool shouldRebuild(_SeriesSectionsHeader oldDelegate) =>
+      child != oldDelegate.child;
 }

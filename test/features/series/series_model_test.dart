@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
 
 void main() {
   group('Series Model', () {
@@ -9,9 +9,7 @@ void main() {
       'title': 'Test Manga',
       'native_title': 'テスト漫画',
       'romanized_title': 'Test Manga Romanized',
-      'secondary_titles': {
-        'en': 'Secondary Title',
-      },
+      'secondary_titles': {'en': 'Secondary Title'},
       'authors': ['Author 1'],
       'artists': ['Artist 1'],
       'description': 'Description with <br> and <b>HTML</b>',
@@ -41,17 +39,33 @@ void main() {
 
       expect(series.getDisplayTitle(TitleLanguage.defaultLang), 'Test Manga');
       expect(series.getDisplayTitle(TitleLanguage.native), 'テスト漫画');
-      expect(series.getDisplayTitle(TitleLanguage.romanized), 'Test Manga Romanized');
+      expect(
+        series.getDisplayTitle(TitleLanguage.romanized),
+        'Test Manga Romanized',
+      );
     });
 
     test('Series.fromJson parses titles array correctly', () {
       final mockJsonWithTitles = {
         'id': '124',
         'titles': [
-          {'title': 'The Apothecary Diaries', 'language': 'en', 'is_primary': true},
+          {
+            'title': 'The Apothecary Diaries',
+            'language': 'en',
+            'is_primary': true,
+          },
           {'title': '薬屋のひとりごと', 'language': 'ja', 'is_primary': true},
-          {'title': 'Kusuriya no Hitorigoto', 'language': 'ja-ro', 'is_primary': true, 'traits': ['romanized']},
-          {'title': 'Alternative Title 1', 'language': 'en', 'is_primary': false},
+          {
+            'title': 'Kusuriya no Hitorigoto',
+            'language': 'ja-ro',
+            'is_primary': true,
+            'traits': ['romanized'],
+          },
+          {
+            'title': 'Alternative Title 1',
+            'language': 'en',
+            'is_primary': false,
+          },
         ],
         'authors': ['Author 1'],
         'artists': ['Artist 1'],

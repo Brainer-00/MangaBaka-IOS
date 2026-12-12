@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../generated/app_version.dart';
 
 class AppConstants {
-  static const String appName = 'MangaBaka iOS';
+  static const String appName = 'EirenYu';
   static const String appVersion = GeneratedAppVersion.version;
   static const String baseApiUrl = 'https://api.mangabaka.org/v1';
   static const String baseApiUrlV2 = 'https://api.mangabaka.org/v2';
 
   static const String githubOwner = 'Brainer-00';
-  static const String githubRepo = 'MangaBaka-IOS';
+  static const String githubRepo = 'EirenYu';
   static const String githubRepoUrl =
       'https://github.com/$githubOwner/$githubRepo';
   static const String githubReleasesApi =
@@ -24,10 +24,11 @@ class AppConstants {
       'https://mangabaka.org/about/privacy';
   static const String mangaBakaTermsUrl = 'https://mangabaka.org/about/terms';
   static const String authBaseUrl = 'https://mangabaka.org/auth/oauth2';
+  static const String bundleIdentifier = 'io.github.brainer00.eirenyu';
+  static const String oauthClientId = 'LgWhZIkuYlJEUmgJfCNlmtkQNRTgAGgN';
   static const String oauthRedirectUri =
-      'io.github.brainer00.mangabaka-ios://oauthredirect';
-  static const String userAgent =
-      '$appName/$appVersion (https://github.com/$githubOwner/$githubRepo)';
+      'io.github.brainer00.eirenyu://oauthredirect';
+  static const String userAgent = '$appName/$appVersion ($githubRepoUrl)';
   static const int networkTimeoutSeconds = 30;
   static const int maxRetries = 3;
   static const int rateLimitRetryDelaySeconds = 5;
@@ -50,11 +51,13 @@ class AppConstants {
 
   /// Ink used on top of [accentColor] fills (buttons, active nav, badges).
   static const Color onAccent = Color(0xFF0B140D);
-  static const Color starColor = Color(0xFFFBD24B);
+  static const Color semanticYellow = Color(0xFFFBD24B);
+  static const Color starColor = semanticYellow;
+  static const Color pausedColor = semanticYellow;
 
   static const Color borderColor = Color(0xFF262626);
   static const Color successColor = Color(0xFF4ADE80);
-  static const Color warningColor = Color(0xFFFBD24B);
+  static const Color warningColor = semanticYellow;
   static const Color errorColor = Color(0xFFF87171);
   static const Color infoColor = Color(0xFF60A5FA);
   static const Color rereadingColor = Color(0xFF4FA6C8);
@@ -91,10 +94,12 @@ class AppConstants {
     'profile',
     'library.read',
     'library.write',
+    'stack.read',
+    'stack.write',
     'offline_access',
   ];
 
-  static const String prefixStorageKey = 'mangabaka_app_';
+  static const String prefixStorageKey = 'eirenyu_';
   static const String lastSyncKey = '${prefixStorageKey}last_sync';
   static const String userPreferencesKey = '${prefixStorageKey}preferences';
 
@@ -112,7 +117,7 @@ class AppConstants {
       case 'completed':
         return textColor;
       case 'paused':
-        return warningColor;
+        return pausedColor;
       case 'dropped':
         return errorColor;
       case 'plan_to_read':

@@ -1,13 +1,16 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/theme_miniature_preview.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/ios_home_icon.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/design/eirenyu_mark.dart';
+import 'package:eirenyu/features/profile/widgets/settings/theme_miniature_preview.dart';
 
 /// One settings surface shared by portrait, landscape dialog, and desktop.
 /// The application root remains the sole owner of ThemeController.
@@ -70,7 +73,10 @@ class AppearanceSettings extends StatelessWidget {
                   key: Key('appearance_mode_${mode.name}'),
                   label: Text(_t('appearance_mode_${mode.name}')),
                   selected: settings.themeMode == mode,
-                  onSelected: (_) => settings.setThemeMode(mode),
+                  onSelected: (_) {
+                    settings.setThemeMode(mode);
+                    IosHomeIconScope.request(context);
+                  },
                 ),
             ],
           ),
@@ -91,10 +97,134 @@ class AppearanceSettings extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _accents(context, settings),
+          const SizedBox(height: 26),
+          _heading(_t('appearance_logo'), colors.text),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            key: const Key('appearance_logo_match'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(_t('appearance_logo_match_accent')),
+            secondary: const ExcludeSemantics(
+              child: EirenYuMark(key: Key('appearance_logo_preview'), size: 56),
+            ),
+            value: settings.matchLogoToAccent,
+            onChanged: (value) {
+              settings.setMatchLogoToAccent(value);
+              IosHomeIconScope.request(context);
+            },
+          ),
+          if (!settings.matchLogoToAccent) ...[
+            const SizedBox(height: 12),
+            Text(
+              _t('appearance_logo_colour'),
+              style: TextStyle(color: colors.text, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            _logoGallery(context, settings),
+          ],
+          if (Theme.of(context).platform == TargetPlatform.iOS) ...[
+            const SizedBox(height: 20),
+            Text(
+              _t('home_screen_icon_title'),
+              style: TextStyle(color: colors.text, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _t('home_screen_icon_description'),
+              style: TextStyle(color: colors.textMuted),
+            ),
+          ],
         ],
       );
     },
   );
+
+  Widget _logoGallery(BuildContext context, SettingsManager settings) {
+    final selected = settings.manualLogoColor;
+    return SingleChildScrollView(
+      key: const PageStorageKey('appearance_logo_gallery'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        spacing: 10,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (index, (argb, _)) in iosIconVariants.indexed)
+            _logoOption(
+              context,
+              index,
+              Color(argb),
+              selected: selected == argb,
+              onPressed: () {
+                settings.setManualLogoColor(argb);
+                IosHomeIconScope.request(context);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _logoOption(
+    BuildContext context,
+    int index,
+    Color color, {
+    required bool selected,
+    required VoidCallback onPressed,
+  }) {
+    final colors = context.colors;
+    return SizedBox(
+      width: 128,
+      child: ChoiceChip(
+        key: Key('appearance_logo_swatch_$index'),
+        selected: selected,
+        onSelected: (_) => onPressed(),
+        padding: const EdgeInsets.all(10),
+        labelPadding: EdgeInsets.zero,
+        labelStyle: TextStyle(color: colors.text),
+        color: WidgetStatePropertyAll(colors.surface),
+        showCheckmark: false,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: selected
+            ? BorderSide(color: colors.text, width: 2)
+            : BorderSide(color: colors.border),
+        label: Column(
+          children: [
+            Stack(
+              children: [
+                Center(
+                  child: ExcludeSemantics(
+                    child: EirenYuMark(size: 56, color: color),
+                  ),
+                ),
+                if (selected)
+                  const PositionedDirectional(
+                    top: 0,
+                    end: 0,
+                    child: Icon(Icons.check_circle, size: 16),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(_logoLabel(index, color), textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _logoLabel(int index, Color color) {
+    if (index < _accentNameKeys.length) return _t(_accentNameKeys[index]);
+    for (final preset in ThemePresets.all) {
+      if (preset.light?.accent == color) {
+        return '${_names[preset.id]} · ${_t('appearance_mode_light')}';
+      }
+      if (preset.dark?.accent == color) {
+        return '${_names[preset.id]} · ${_t('appearance_mode_dark')}';
+      }
+    }
+    return _t('appearance_logo_colour');
+  }
 
   Widget _heading(String label, Color color) => Text(
     label.toUpperCase(),
@@ -154,9 +284,14 @@ class AppearanceSettings extends StatelessWidget {
                                       ? presets[index].dark!
                                       : presets[index].light!)
                                   .accent,
-                        () => dark
-                            ? settings.setDarkThemeId(presets[index].id)
-                            : settings.setLightThemeId(presets[index].id),
+                        () {
+                          if (dark) {
+                            settings.setDarkThemeId(presets[index].id);
+                          } else {
+                            settings.setLightThemeId(presets[index].id);
+                          }
+                          IosHomeIconScope.request(context);
+                        },
                         brightness,
                       ),
                     ),
@@ -180,6 +315,9 @@ class AppearanceSettings extends StatelessWidget {
     Brightness brightness,
   ) {
     final colors = context.colors;
+    final selectionColor = colors.usesCanonicalYellow
+        ? colors.accent
+        : colors.accentForeground;
     return Semantics(
       button: true,
       selected: selected,
@@ -194,7 +332,7 @@ class AppearanceSettings extends StatelessWidget {
             color: palette.background,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? colors.accentForeground : palette.border,
+              color: selected ? selectionColor : palette.border,
               width: selected ? 2 : 1,
             ),
           ),
@@ -211,8 +349,6 @@ class AppearanceSettings extends StatelessWidget {
                   Expanded(
                     child: Text(
                       _names[preset.id] ?? preset.id,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.text,
                         fontSize: 12,
@@ -239,11 +375,13 @@ class AppearanceSettings extends StatelessWidget {
                     Icon(
                       Icons.check_circle,
                       size: 16,
-                      color: MbPalette.ensureContrast(
-                        colors.accentForeground,
-                        palette.background,
-                        minimum: 3,
-                      ),
+                      color: colors.usesCanonicalYellow
+                          ? selectionColor
+                          : MbPalette.ensureContrast(
+                              selectionColor,
+                              palette.background,
+                              minimum: 3,
+                            ),
                     ),
                 ],
               ),
@@ -269,7 +407,10 @@ class AppearanceSettings extends StatelessWidget {
           key: const Key('appearance_accent_default'),
           label: Text(_t('appearance_theme_default')),
           selected: selected == null,
-          onSelected: (_) => settings.setAccentOverride(null),
+          onSelected: (_) {
+            settings.setAccentOverride(null);
+            IosHomeIconScope.request(context);
+          },
         ),
         for (var i = 0; i < ThemePresets.accentSwatches.length; i++)
           _swatch(
@@ -312,7 +453,10 @@ class AppearanceSettings extends StatelessWidget {
       button: true,
       child: InkWell(
         key: Key(key),
-        onTap: () => settings.setAccentOverride(swatch.toARGB32()),
+        onTap: () {
+          settings.setAccentOverride(swatch.toARGB32());
+          IosHomeIconScope.request(context);
+        },
         borderRadius: BorderRadius.circular(24),
         child: Container(
           width: 48,
@@ -354,7 +498,10 @@ class AppearanceSettings extends StatelessWidget {
         ),
       ),
     );
-    if (color != null) await settings.setAccentOverride(color.toARGB32());
+    if (color != null && context.mounted) {
+      settings.setAccentOverride(color.toARGB32());
+      IosHomeIconScope.request(context);
+    }
   }
 }
 
@@ -447,31 +594,45 @@ class _AccentPickerState extends State<_AccentPicker> {
     );
   }
 
-  Widget _channelSlider(String channel) => Row(
-    children: [
-      SizedBox(
-        width: 80,
-        child: Text(LocalizationService().translate('appearance_$channel')),
+  Widget _channelSlider(String channel) {
+    final label = Text(LocalizationService().translate('appearance_$channel'));
+    final slider = Slider(
+      key: Key('appearance_picker_$channel'),
+      value: switch (channel) {
+        'hue' => hsv.hue,
+        'saturation' => hsv.saturation,
+        _ => hsv.value,
+      },
+      min: 0,
+      max: channel == 'hue' ? 360 : 1,
+      onChanged: (v) => setState(
+        () => hsv = switch (channel) {
+          'hue' => hsv.withHue(v),
+          'saturation' => hsv.withSaturation(v),
+          _ => hsv.withValue(v),
+        },
       ),
-      Expanded(
-        child: Slider(
-          key: Key('appearance_picker_$channel'),
-          value: switch (channel) {
-            'hue' => hsv.hue,
-            'saturation' => hsv.saturation,
-            _ => hsv.value,
-          },
-          min: 0,
-          max: channel == 'hue' ? 360 : 1,
-          onChanged: (v) => setState(
-            () => hsv = switch (channel) {
-              'hue' => hsv.withHue(v),
-              'saturation' => hsv.withSaturation(v),
-              _ => hsv.withValue(v),
-            },
-          ),
-        ),
-      ),
-    ],
-  );
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelWidth = MediaQuery.textScalerOf(context).scale(80);
+        if (constraints.maxWidth < labelWidth + 120) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              label,
+              SizedBox(width: double.infinity, child: slider),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            SizedBox(width: labelWidth, child: label),
+            Expanded(child: slider),
+          ],
+        );
+      },
+    );
+  }
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class SeriesListSkeleton extends StatelessWidget {
   final bool isGrid;

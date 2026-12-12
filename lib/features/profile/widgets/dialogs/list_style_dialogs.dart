@@ -1,12 +1,12 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_item.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_item.dart';
 
 class ListStyleDialogs {
   static String getListStyleName(AppListStyle style) {
@@ -79,8 +79,8 @@ class ListStyleDialogs {
     final settingsManager = SettingsManager();
 
     showModalBottomSheet(
+      showDragHandle: true,
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (BuildContext dialogContext) {
         return ListenableBuilder(
@@ -101,17 +101,6 @@ class ListStyleDialogs {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 32,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: context.colors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Text(
@@ -147,11 +136,12 @@ class ListStyleDialogs {
                         child: ListView.separated(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           scrollDirection: Axis.horizontal,
-                          itemCount: AppListStyle.values.length,
+                          itemCount: AppListStyleExtension.selectable.length,
                           separatorBuilder: (context, index) =>
                               const SizedBox(width: 8),
                           itemBuilder: (context, index) {
-                            final style = AppListStyle.values[index];
+                            final style =
+                                AppListStyleExtension.selectable[index];
                             final isSelected = currentValue == style;
 
                             return ListStylePreviewItem(

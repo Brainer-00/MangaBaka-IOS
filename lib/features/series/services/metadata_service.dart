@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/features/series/services/metadata_cache.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/features/series/services/metadata_cache.dart';
 
 /// The genre and tag vocabularies, used to turn the raw keys on a series into
 /// display labels and to resolve a tag name back to the id the search endpoint

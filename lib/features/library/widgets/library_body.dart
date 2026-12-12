@@ -1,41 +1,47 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/helpers/library_filter_helper.dart';
-import 'package:mangabaka_app/features/library/widgets/library_grid_list.dart';
-import 'package:mangabaka_app/features/profile/widgets/login/mb_login_prompt.dart';
-import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
-import 'package:mangabaka_app/features/series/models/series.dart' as api;
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/constants/library_screen_constants.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/helpers/library_filter_helper.dart';
+import 'package:eirenyu/features/library/widgets/library_grid_list.dart';
+import 'package:eirenyu/features/profile/widgets/login/mb_login_prompt.dart';
+import 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';
+import 'package:eirenyu/features/series/models/series.dart' as api;
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class LibraryBody extends StatelessWidget {
   final bool loggedIn;
-  final Stream<List<LibraryEntry>>? entriesStream;
-  final String query;
-  final SearchFilters filters;
+  final bool hasEntriesStream;
+  final AsyncSnapshot<List<LibraryEntry>> snapshot;
+  final LibraryFilterResult? result;
   final TabController tabController;
   final Map<String, ScrollController> scrollControllers;
   final RefreshCallback onRefresh;
+  final GlobalKey<MbPullToRefreshState>? emptyRefreshKey;
+  final Map<String, GlobalKey<MbPullToRefreshState>>? refreshKeys;
   final VoidCallback onLogin;
   final Function(api.Series) onItemTap;
+  final NotificationListenerCallback<ScrollNotification>? onResultsScroll;
 
   const LibraryBody({
     super.key,
     required this.loggedIn,
-    required this.entriesStream,
-    required this.query,
-    required this.filters,
+    required this.hasEntriesStream,
+    required this.snapshot,
+    required this.result,
     required this.tabController,
     required this.scrollControllers,
     required this.onRefresh,
+    this.emptyRefreshKey,
+    this.refreshKeys,
     required this.onLogin,
     required this.onItemTap,
+    this.onResultsScroll,
   });
 
   Widget _buildErrorState(
@@ -76,7 +82,8 @@ class LibraryBody extends StatelessWidget {
     BuildContext context,
     LocalizationService l10n,
   ) {
-    return RefreshIndicator(
+    return MbPullToRefresh(
+      key: emptyRefreshKey,
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -123,49 +130,66 @@ class LibraryBody extends StatelessWidget {
       );
     }
 
-    if (entriesStream == null) {
-      return const Center(child: CircularProgressIndicator());
+    if (!hasEntriesStream) {
+      return MbPullToRefresh(
+        key: emptyRefreshKey,
+        onRefresh: onRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [Center(child: CircularProgressIndicator())],
+        ),
+      );
     }
 
-    return StreamBuilder<List<LibraryEntry>>(
-      stream: entriesStream,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          final settings = SettingsManager();
-          final isGrid = settings.resolvedLibraryListStyle.isGrid;
-          return SeriesListSkeleton(isGrid: isGrid);
+    if (snapshot.hasError) {
+      return _buildErrorState(context, l10n, snapshot.error!);
+    }
+    if (!snapshot.hasData) {
+      return SeriesListSkeleton(
+        isGrid: SettingsManager().resolvedLibraryListStyle.isGrid,
+      );
+    }
+    if (snapshot.data!.isEmpty) {
+      return _buildEmptyLibraryState(context, l10n);
+    }
+
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (notification) {
+        final source = notification.context;
+        if (notification.depth == 0 &&
+            notification.metrics.axis == Axis.horizontal &&
+            notification.dragDetails != null &&
+            source != null) {
+          // Keep the page's own drag and settle. A new touch must also hit
+          // the vertical Library list while the horizontal page is settling.
+          Scrollable.maybeOf(
+            source,
+            axis: Axis.horizontal,
+          )?.position.context.setIgnorePointer(false);
         }
-
-        if (snapshot.hasError) {
-          return _buildErrorState(context, l10n, snapshot.error!);
-        }
-
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return _buildEmptyLibraryState(context, l10n);
-        }
-
-        final filterHelper = LibraryFilterHelper(
-          allEntries: snapshot.data!,
-          query: query,
-          filters: filters,
-          contentPreferences: SettingsManager().contentPreferences,
-        );
-
-        return TabBarView(
-          controller: tabController,
-          children: LibraryScreenConstants.tabs.map((tab) {
-            final items = filterHelper.getByTab(tab.key);
-            return LibraryGridList(
-              items: items,
-              tabKey: tab.key,
-              scrollController: scrollControllers[tab.key]!,
-              onRefresh: onRefresh,
-              onItemTap: onItemTap,
-            );
-          }).toList(),
-        );
+        return false;
       },
+      child: TabBarView(
+        controller: tabController,
+        children: [
+          for (final (index, tab) in LibraryScreenConstants.tabs.indexed)
+            NotificationListener<ScrollNotification>(
+              key: ValueKey(tab.key),
+              onNotification: (notification) =>
+                  tabController.index == index &&
+                  (onResultsScroll?.call(notification) ?? false),
+              child: LibraryGridList(
+                key: PageStorageKey(tab.key),
+                items: result!.getByTab(tab.key),
+                tabKey: tab.key,
+                scrollController: scrollControllers[tab.key]!,
+                onRefresh: onRefresh,
+                refreshKey: refreshKeys?[tab.key],
+                onItemTap: onItemTap,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

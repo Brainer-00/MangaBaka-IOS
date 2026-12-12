@@ -1,20 +1,21 @@
+import '../../support/library_identity.dart';
 import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/database/database.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/profile/mixins/profile_data_mixin.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/profile/services/snapshot_service.dart';
-import 'package:mangabaka_app/features/profile/services/statistics_service.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/profile/mixins/profile_data_mixin.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/profile/services/snapshot_service.dart';
+import 'package:eirenyu/features/profile/services/statistics_service.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 // ─── Fakes ───────────────────────────────────────────────────────────────────
 
@@ -25,7 +26,12 @@ MbProfile _profile() => MbProfile(
   preferredUsername: 'testuser',
 );
 
-class _FakeAuth extends Fake implements ProfileAuthService {
+class _FakeAuth extends Fake with WidgetLibraryIdentity {
+  @override
+  void addListener(void Function() listener) {}
+  @override
+  void removeListener(void Function() listener) {}
+
   @override
   bool get isLoggedIn => false;
 
@@ -64,6 +70,19 @@ class _FakeStats extends Fake implements StatisticsService {
 
   @override
   Future<double> getMeanScore({List<String>? contentPreferences}) async => 78.5;
+}
+
+class _DelayedStats extends _FakeStats {
+  final result = Completer<int>();
+
+  @override
+  Future<int> getTotalSeries({List<String>? contentPreferences}) =>
+      result.future;
+}
+
+class _SwitchableAuth extends _FakeAuth {
+  @override
+  int sessionGeneration = 1;
 }
 
 class _FakeSnapshotService extends Fake implements SnapshotService {
@@ -168,6 +187,7 @@ class _TestWidgetState extends State<_TestWidget>
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 void main() {
+  setUpAll(prepareWidgetLibraryIdentity);
   late AppDatabase db;
   late LibraryService libraryService;
 
@@ -203,6 +223,32 @@ void main() {
   }
 
   group('ProfileDataMixin.fetchStatistics', () {
+    testWidgets(
+      'late statistics and snapshot results from an earlier session are discarded',
+      (tester) async {
+        final auth = _SwitchableAuth();
+        final stats = _DelayedStats();
+        final snapshot = Completer<List<LibraryEntry>>();
+        await tester.pumpWidget(
+          buildTestWidget(
+            auth: auth,
+            stats: stats,
+            snapshot: _ScriptedSnapshotService((_, _) => snapshot.future),
+          ),
+        );
+        final state = tester.state<_TestWidgetState>(find.byType(_TestWidget));
+        final pendingStats = state.fetchStatistics();
+        final pendingSnapshot = state.fetchRecentlyChanged(initial: true);
+        auth.sessionGeneration++;
+        state.clearPrivateProfileData();
+        stats.result.complete(75);
+        snapshot.complete([_entry('old-account')]);
+        await Future.wait([pendingStats, pendingSnapshot]);
+        await tester.pump();
+        expect(state.totalSeries, 0);
+        expect(state.recentlyChanged, isEmpty);
+      },
+    );
     testWidgets('populates totalSeries, chaptersRead, volumesRead, meanScore', (
       tester,
     ) async {

@@ -1,16 +1,18 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
+import 'package:eirenyu/core/widgets/guarded_draggable_sheet.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 
 class ProgressUpdateDialog extends StatefulWidget {
-  final int initialValue;
+  final bool mobileSheet;
+  final num initialValue;
   final String title;
   final String maxValue;
-  final Future<void> Function(int) onUpdate;
+  final Future<void> Function(num) onUpdate;
 
   const ProgressUpdateDialog({
     super.key,
@@ -18,14 +20,22 @@ class ProgressUpdateDialog extends StatefulWidget {
     required this.title,
     required this.maxValue,
     required this.onUpdate,
+    this.mobileSheet = false,
   });
 
   @override
   State<ProgressUpdateDialog> createState() => _ProgressUpdateDialogState();
 }
 
-class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
-  int? _currentValue;
+class _ProgressUpdateDialogState extends State<ProgressUpdateDialog>
+    with EditorDismissal<ProgressUpdateDialog> {
+  @override
+  bool get exitLocked => _isSubmitting;
+
+  @override
+  bool get hasPendingEdits =>
+      _controller.text != widget.initialValue.toString();
+  num? _currentValue;
   late TextEditingController _controller;
   bool _isSubmitting = false;
 
@@ -42,7 +52,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
     super.dispose();
   }
 
-  void _updateValue(int newValue) {
+  void _updateValue(num newValue) {
     if (newValue < 0 || _isSubmitting) return;
     setState(() {
       _currentValue = newValue;
@@ -53,10 +63,13 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
   Future<void> _save() async {
     final value = _currentValue;
     if (_isSubmitting || value == null) return;
+    FocusScope.of(context).unfocus();
     setState(() => _isSubmitting = true);
     try {
       await widget.onUpdate(value);
-      if (mounted) Navigator.pop(context);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -73,7 +86,7 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
     final l10n = LocalizationService();
     final colors = context.colors;
 
-    return Container(
+    Widget content([ScrollController? scroll]) => Container(
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.vertical(
@@ -87,21 +100,25 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
         24 + MediaQuery.of(context).padding.bottom,
       ),
       child: SingleChildScrollView(
+        controller: scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 32,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.border,
-                  borderRadius: BorderRadius.circular(2),
+            if (!widget.mobileSheet)
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
+            SizedBox(height: widget.mobileSheet ? 4 : 24),
             Row(
               children: [
                 Container(
@@ -151,56 +168,76 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
               ],
             ),
             const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.background,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border, width: 1.5),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _IconButton(
-                    icon: Icons.remove,
-                    onPressed: () => _updateValue((_currentValue ?? 0) - 1),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      enabled: !_isSubmitting,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      style: AppTypography.display(
-                        color: colors.text,
-                        fontSize: 22,
-                      ),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        isDense: true,
-                      ),
-                      onChanged: (value) {
-                        final parsed = int.tryParse(value);
-                        setState(() => _currentValue = parsed);
-                      },
+            TextFieldTapRegion(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.background,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: colors.border, width: 1.5),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _IconButton(
+                      icon: Icons.remove,
+                      onPressed: () => _updateValue((_currentValue ?? 0) - 1),
                     ),
-                  ),
-                  _IconButton(
-                    icon: Icons.add,
-                    onPressed: () => _updateValue((_currentValue ?? 0) + 1),
-                  ),
-                ],
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        enabled: !_isSubmitting,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            return RegExp(
+                                  r'^\d*(?:[.,]\d*)?$',
+                                ).hasMatch(newValue.text)
+                                ? newValue
+                                : oldValue;
+                          }),
+                        ],
+                        textAlign: TextAlign.center,
+                        style: AppTypography.display(
+                          color: colors.text,
+                          fontSize: 22,
+                        ),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                        onChanged: (value) {
+                          final parsed = num.tryParse(
+                            value.replaceAll(',', '.'),
+                          );
+                          setState(() => _currentValue = parsed);
+                        },
+                      ),
+                    ),
+                    _IconButton(
+                      icon: Icons.add,
+                      onPressed: () => _updateValue((_currentValue ?? 0) + 1),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 12,
+              overflowSpacing: 8,
               children: [
                 TextButton(
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => Navigator.pop(context),
+                  onPressed: _isSubmitting ? null : requestEditorDismissal,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
@@ -215,7 +252,6 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
                 FilledButton(
                   onPressed: _isSubmitting || _currentValue == null
                       ? null
@@ -260,6 +296,21 @@ class _ProgressUpdateDialogState extends State<ProgressUpdateDialog> {
           ],
         ),
       ),
+    );
+    return guardEditorDismissal(
+      widget.mobileSheet
+          ? GuardedDraggableSheet.compact(
+              canDrag: () => !exitLocked,
+              onDismiss: requestEditorDismissal,
+              builder: (_, scroll, handle) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ?handle,
+                  Flexible(child: content(scroll)),
+                ],
+              ),
+            )
+          : content(),
     );
   }
 }

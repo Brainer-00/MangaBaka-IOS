@@ -1,7 +1,8 @@
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/profile/widgets/snapshot/snapshot_list_item.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/profile/widgets/snapshot/snapshot_list_item.dart';
 import 'package:flutter/material.dart';
 
 class SnapshotList extends StatefulWidget {
@@ -9,6 +10,7 @@ class SnapshotList extends StatefulWidget {
   final List<LibraryEntry> entries;
   final VoidCallback onFetchMore;
   final bool hasMore;
+  final VoidCallback? onRetry;
 
   const SnapshotList({
     super.key,
@@ -16,6 +18,7 @@ class SnapshotList extends StatefulWidget {
     required this.entries,
     required this.onFetchMore,
     required this.hasMore,
+    this.onRetry,
   });
 
   @override
@@ -39,8 +42,10 @@ class _SnapshotListState extends State<SnapshotList> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 200) {
+    if (widget.hasMore &&
+        widget.onRetry == null &&
+        _scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 200) {
       widget.onFetchMore();
     }
   }
@@ -58,31 +63,25 @@ class _SnapshotListState extends State<SnapshotList> {
           ),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 180,
-          child: ListView.separated(
-            controller: _scrollController,
-            scrollDirection: Axis.horizontal,
-            itemCount: widget.hasMore
-                ? widget.entries.length + 1
-                : widget.entries.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              if (index >= widget.entries.length) {
-                return Center(
-                  child: CircularProgressIndicator(
-                    color: context.colors.accentOn(
-                      context.colors.background,
-                      minimum: 3,
-                    ),
-                  ),
-                );
-              }
-              final entry = widget.entries[index];
-              return SnapshotListItem(series: entry.series);
-            },
+        if (widget.entries.isEmpty && !widget.hasMore)
+          Text(LocalizationService().translate('profile_rail_empty')),
+        if (widget.entries.isNotEmpty)
+          SizedBox(
+            height: 180,
+            child: ListView.separated(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.entries.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) =>
+                  SnapshotListItem(series: widget.entries[index].series),
+            ),
           ),
-        ),
+        if (widget.onRetry case final retry?)
+          TextButton(
+            onPressed: retry,
+            child: Text(LocalizationService().translate('retry')),
+          ),
       ],
     );
   }

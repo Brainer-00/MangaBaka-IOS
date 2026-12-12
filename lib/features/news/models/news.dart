@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 class News {
   final String id;
@@ -6,6 +6,7 @@ class News {
   final String url;
   final String author;
   final String source;
+  final String type;
   final String publishedAt;
   final List<Series> series;
 
@@ -15,6 +16,7 @@ class News {
     required this.url,
     required this.author,
     required this.source,
+    this.type = 'default',
     required this.publishedAt,
     required this.series,
   });
@@ -42,6 +44,7 @@ class News {
       url: json['url']?.toString() ?? '',
       author: json['author']?.toString() ?? '',
       source: sourceName,
+      type: json['type']?.toString() ?? 'default',
       publishedAt: json['published_at']?.toString() ?? '',
       series: seriesList,
     );

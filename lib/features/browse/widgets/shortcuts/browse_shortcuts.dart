@@ -1,6 +1,7 @@
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/browse/widgets/shortcuts/shortcut_section.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/widgets/shortcuts/shortcut_section.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 class BrowseShortcuts extends StatelessWidget {
   final Function(String, String, {String? type}) onNavigate;
@@ -34,11 +35,8 @@ class BrowseShortcuts extends StatelessWidget {
         'score_desc',
         type: typeValue,
       ),
-      onRandom: () => onNavigate(
-        l10n.translate('random'),
-        'random',
-        type: typeValue,
-      ),
+      onRandom: () =>
+          onNavigate(l10n.translate('random'), 'random', type: typeValue),
     );
   }
 
@@ -48,35 +46,61 @@ class BrowseShortcuts extends StatelessWidget {
     return ListenableBuilder(
       listenable: l10n,
       builder: (context, _) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
-          child: Column(
-            children: [
-              // ── General ──────────────────────────────────────────────
-              ShortcutSection(
-                header: l10n.translate('general'),
-                customButtons: [
-                  ShortcutButtonEntry(
-                    label: l10n.translate('mix'),
-                    onPressed: onMix,
-                  ),
-                  ShortcutButtonEntry(
-                    label: l10n.translate('discovery_queue'),
-                    onPressed: onDiscoveryQueue,
-                  ),
-                ],
-              ),
-              // ── Content types ────────────────────────────────────────
-              _buildTypeSection(l10n, headerKey: 'type_manga', typeValue: 'manga'),
-              _buildTypeSection(l10n, headerKey: 'type_manhwa', typeValue: 'manhwa'),
-              _buildTypeSection(l10n, headerKey: 'type_manhua', typeValue: 'manhua'),
-              _buildTypeSection(l10n, headerKey: 'novels', typeValue: 'novel'),
-              _buildTypeSection(l10n, headerKey: 'oel_other', typeValue: 'oel'),
-            ],
+        return ScrollToTopViewport(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              4,
+              4,
+              4,
+              ScrollToTopViewport.clearance,
+            ),
+            child: Column(
+              children: [
+                // ── General ──────────────────────────────────────────────
+                ShortcutSection(
+                  header: l10n.translate('general'),
+                  customButtons: [
+                    ShortcutButtonEntry(
+                      label: l10n.translate('mix'),
+                      onPressed: onMix,
+                    ),
+                    ShortcutButtonEntry(
+                      label: l10n.translate('discovery_queue'),
+                      onPressed: onDiscoveryQueue,
+                    ),
+                  ],
+                ),
+                // ── Content types ────────────────────────────────────────
+                _buildTypeSection(
+                  l10n,
+                  headerKey: 'type_manga',
+                  typeValue: 'manga',
+                ),
+                _buildTypeSection(
+                  l10n,
+                  headerKey: 'type_manhwa',
+                  typeValue: 'manhwa',
+                ),
+                _buildTypeSection(
+                  l10n,
+                  headerKey: 'type_manhua',
+                  typeValue: 'manhua',
+                ),
+                _buildTypeSection(
+                  l10n,
+                  headerKey: 'novels',
+                  typeValue: 'novel',
+                ),
+                _buildTypeSection(
+                  l10n,
+                  headerKey: 'oel_other',
+                  typeValue: 'oel',
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
 }
-

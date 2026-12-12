@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/services/autocomplete_cache.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/services/autocomplete_cache.dart';
 
 AutocompleteSeriesResult _result(String title) => AutocompleteSeriesResult(
-      id: title.hashCode,
-      title: title,
-      thumbnailUrl: '',
-      allTitles: [title],
-    );
+  id: title.hashCode,
+  title: title,
+  thumbnailUrl: '',
+  allTitles: [title],
+);
 
 List<AutocompleteSeriesResult> _results(List<String> titles) =>
     titles.map(_result).toList();

@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Select Xcode 26.6
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
@@ -43,67 +45,11 @@ jobs:
           flutter --version
           xcodebuild -version
 
-      - name: Validate OAuth configuration
+      - name: Validate and write OAuth configuration
         env:
-          MANGABAKA_CLIENT_ID: ${{ secrets.MANGABAKA_APP_CLIENT_ID }}
-          MANGABAKA_REDIRECT_URI: ${{ secrets.MANGABAKA_APP_REDIRECT_URI }}
-        run: |
-          set -euo pipefail
-          python3 <<'PY'
-          import os
-          import plistlib
-          import re
-          import unicodedata
-          from pathlib import Path
-
-          expected_redirect = 'io.github.brainer00.mangabaka-ios://oauthredirect'
-          expected_scheme = 'io.github.brainer00.mangabaka-ios'
-          client_id = os.environ.get('MANGABAKA_CLIENT_ID')
-          redirect_uri = os.environ.get('MANGABAKA_REDIRECT_URI')
-
-          if client_id is None or not client_id.strip():
-              raise SystemExit('MANGABAKA_APP_CLIENT_ID is missing or empty.')
-          if any(unicodedata.category(char).startswith('C') for char in client_id):
-              raise SystemExit('MANGABAKA_APP_CLIENT_ID contains control characters.')
-          if redirect_uri is None:
-              raise SystemExit('MANGABAKA_APP_REDIRECT_URI is missing.')
-          if redirect_uri != expected_redirect:
-              raise SystemExit('MANGABAKA_APP_REDIRECT_URI is invalid.')
-
-          with Path('ios/Runner/Info.plist').open('rb') as plist_file:
-              plist = plistlib.load(plist_file)
-          schemes = {
-              scheme
-              for url_type in plist.get('CFBundleURLTypes', [])
-              for scheme in url_type.get('CFBundleURLSchemes', [])
-          }
-          if expected_scheme not in schemes:
-              raise SystemExit('Info.plist does not register the OAuth URL scheme.')
-
-          constants = Path('lib/core/constants/app_constants.dart').read_text(
-              encoding='utf-8'
-          )
-          redirect_declarations = re.findall(
-              r'''static\s+const\s+String\s+oauthRedirectUri\s*=\s*
-                  (["'])([^"'\r\n]*)\1\s*;''',
-              constants,
-              re.VERBOSE,
-          )
-          if (
-              len(redirect_declarations) != 1
-              or redirect_declarations[0][1] != expected_redirect
-          ):
-              raise SystemExit('AppConstants oauthRedirectUri declaration is invalid.')
-          PY
-
-      - name: Create environment file
-        env:
-          MANGABAKA_CLIENT_ID: ${{ secrets.MANGABAKA_APP_CLIENT_ID }}
-          MANGABAKA_REDIRECT_URI: ${{ secrets.MANGABAKA_APP_REDIRECT_URI }}
-        run: |
-          set -euo pipefail
-          printf 'MANGABAKA_APP_CLIENT_ID=%s\n' "$MANGABAKA_CLIENT_ID" > .env
-          printf 'MANGABAKA_APP_REDIRECT_URI=%s\n' "$MANGABAKA_REDIRECT_URI" >> .env
+          EIRENYU_APP_CLIENT_ID: ${{ secrets.EIRENYU_APP_CLIENT_ID }}
+          EIRENYU_APP_REDIRECT_URI: ${{ secrets.EIRENYU_APP_REDIRECT_URI }}
+        run: python3 tool/write_ios_oauth_env.py
 
       - name: Parse application version
         id: version
@@ -143,13 +89,20 @@ jobs:
         run: dart run build_runner build --delete-conflicting-outputs
 
       - name: Generate app icons
-        run: dart run flutter_launcher_icons
+        run: |
+          dart run flutter_launcher_icons
+          dart run tool/restore_alternate_icon_build_settings.dart
+
+      - name: Verify alternate app icons
+        run: dart run tool/generate_alternate_icons.dart --verify
 
       - name: Generate padded splash source
         run: dart run tool/generate_splash_asset.dart
 
       - name: Generate native splash assets
-        run: dart run flutter_native_splash:create
+        run: |
+          dart run flutter_native_splash:create
+          dart run tool/generate_splash_asset.dart --style-storyboard
 
       - name: Verify generated outputs are current
         run: |
@@ -164,6 +117,9 @@ jobs:
 
       - name: Build unsigned iOS application
         run: flutter build ios --release --no-codesign
+
+      - name: Verify compiled alternate icon registrations
+        run: python3 tool/verify_compiled_ios_icons.py build/ios/iphoneos/Runner.app/Info.plist
 
       - name: Verify build left tracked sources clean
         run: |
@@ -193,7 +149,7 @@ jobs:
           package_root="$(mktemp -d "$RUNNER_TEMP/mangabaka-package.XXXXXX")"
           extract_root="$(mktemp -d "$RUNNER_TEMP/mangabaka-extract.XXXXXX")"
           entries_file="$RUNNER_TEMP/mangabaka-ipa-entries.txt"
-          ipa_name="MangaBaka-iOS-v${VERSION}-unsigned.ipa"
+          ipa_name="EirenYu-v${VERSION}-unsigned.ipa"
           ipa_path="$RUNNER_TEMP/$ipa_name"
 
           mkdir "$package_root/Payload"
@@ -239,7 +195,7 @@ jobs:
           build_version="$(plutil -extract CFBundleVersion raw -o - "$info_plist")"
           executable="$(plutil -extract CFBundleExecutable raw -o - "$info_plist")"
 
-          test "$bundle_id" = 'io.github.brainer00.mangabaka-ios'
+          test "$bundle_id" = 'io.github.brainer00.eirenyu'
           test "$short_version" = "$VERSION"
           test "$build_version" = "$BUILD_NUMBER"
           test -n "$executable"
@@ -253,7 +209,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: MangaBaka-iOS-v${{ steps.version.outputs.version }}-unsigned
+          name: EirenYu-v${{ steps.version.outputs.version }}-unsigned
           path: ${{ steps.package.outputs.ipa_path }}
           if-no-files-found: error
           retention-days: 30

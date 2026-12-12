@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Material themes built from the resolved semantic palette.
 class AppTheme {
@@ -144,6 +144,11 @@ class AppTheme {
   static BottomSheetThemeData _bottomSheet(MbPalette palette) =>
       BottomSheetThemeData(
         backgroundColor: palette.surface,
+        dragHandleColor: MbPalette.ensureContrast(
+          palette.textMuted,
+          palette.surface,
+          minimum: 3,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppConstants.largeRadius),
@@ -180,6 +185,8 @@ class AppTheme {
   static ChipThemeData _chip(MbPalette palette) => ChipThemeData(
     backgroundColor: palette.surfaceRaised,
     selectedColor: palette.accent,
+    secondarySelectedColor: palette.usesCanonicalYellow ? palette.accent : null,
+    checkmarkColor: palette.usesCanonicalYellow ? palette.onAccent : null,
     side: BorderSide.none,
     labelStyle: AppTypography.display(color: palette.text, fontSize: 12),
     secondaryLabelStyle: AppTypography.display(

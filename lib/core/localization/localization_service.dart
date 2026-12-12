@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 
 class LocalizationService extends ChangeNotifier {
   static final LocalizationService _instance = LocalizationService._internal();
   factory LocalizationService() => _instance;
   LocalizationService._internal();
-  
+
   @visibleForTesting
   static void resetForTesting() {
     _instance._manifest = {};
@@ -17,7 +17,8 @@ class LocalizationService extends ChangeNotifier {
     _instance._currentLanguage = 'en';
   }
 
-  static const String _languageKey = '${AppConstants.prefixStorageKey}language_pref';
+  static const String _languageKey =
+      '${AppConstants.prefixStorageKey}language_pref';
 
   Map<String, dynamic> _manifest = {};
   Map<String, dynamic> _currentStrings = {};
@@ -27,7 +28,9 @@ class LocalizationService extends ChangeNotifier {
   Future<void> init() async {
     try {
       // Load manifest
-      final manifestString = await rootBundle.loadString('assets/lang/languages.json');
+      final manifestString = await rootBundle.loadString(
+        'assets/lang/languages.json',
+      );
       _manifest = json.decode(manifestString);
 
       // Load English fallback strings
@@ -38,19 +41,21 @@ class LocalizationService extends ChangeNotifier {
       } catch (e) {
         debugPrint('Error loading English fallback strings: $e');
       }
-      
+
       final prefs = await SharedPreferences.getInstance();
       final savedLang = prefs.getString(_languageKey);
-      
+
       if (savedLang != null && _manifest.containsKey(savedLang)) {
         _currentLanguage = savedLang;
       } else {
         // Set to English by default if not set
-        _currentLanguage = _manifest.containsKey('en') ? 'en' : _manifest.keys.first;
+        _currentLanguage = _manifest.containsKey('en')
+            ? 'en'
+            : _manifest.keys.first;
       }
 
       await _loadLanguageStrings(_currentLanguage);
-      
+
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading localization data: $e');
@@ -59,7 +64,9 @@ class LocalizationService extends ChangeNotifier {
 
   Future<void> _loadLanguageStrings(String langCode) async {
     try {
-      final langString = await rootBundle.loadString('assets/lang/$langCode.json');
+      final langString = await rootBundle.loadString(
+        'assets/lang/$langCode.json',
+      );
       final langData = json.decode(langString);
       _currentStrings = langData['strings'] ?? {};
     } catch (e) {
@@ -73,7 +80,7 @@ class LocalizationService extends ChangeNotifier {
       _currentLanguage = langCode;
       await _loadLanguageStrings(langCode);
       notifyListeners();
-      
+
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_languageKey, langCode);
     }
@@ -81,7 +88,8 @@ class LocalizationService extends ChangeNotifier {
 
   String get currentLanguage => _currentLanguage;
 
-  Map<String, dynamic> get currentLanguageData => _manifest[_currentLanguage] ?? {};
+  Map<String, dynamic> get currentLanguageData =>
+      _manifest[_currentLanguage] ?? {};
 
   List<Map<String, dynamic>> getLanguages() {
     return _manifest.entries.map((e) {
@@ -100,12 +108,12 @@ class LocalizationService extends ChangeNotifier {
 
   String formatPossessive(String name) {
     if (name.isEmpty) return name;
-    
+
     // In Spanish and French, we use "de [name]" which is handled in the translation string
     if (_currentLanguage == 'es' || _currentLanguage == 'fr') {
       return name;
     }
-    
+
     // English/German/Japanese/etc. rules
     if (_currentLanguage == 'ja') {
       return name; // Japanese uses "の" which is handled in the translation string
@@ -113,7 +121,6 @@ class LocalizationService extends ChangeNotifier {
 
     // Default English-style possessive
     // Rule: if ends in 's', add only '. Otherwise add 's.
-    // NOTE: The user requested "Oazzies's" specifically, but usually names ending in 's' can take either.
     // We will use the 's only if it doesn't end in s.
     if (name.toLowerCase().endsWith('s')) {
       return "$name'";

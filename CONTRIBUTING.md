@@ -1,12 +1,12 @@
-# Contributing to MangaBaka iOS
+# Contributing to EirenYu
 
-Thanks for your interest in contributing to **MangaBaka iOS**!
+Thanks for your interest in contributing to **EirenYu**!
 
-MangaBaka iOS is an independently maintained open-source iOS client for the MangaBaka tracking platform. It was developed from the open-source [MangaBaka App](https://github.com/Oazzies/MangaBaka-App) and continues to credit upstream work.
+EirenYu is an independent open-source manga tracking app for iPhone and iPad built for the MangaBaka database and tracking platform. [Upstream and third-party credits](ATTRIBUTION.md)
 
-This repository is maintained by [Brainer-00](https://github.com/Brainer-00) and contributors. It focuses on a native-feeling iPhone/iPad experience, iOS compatibility, sideloading, release tooling, privacy-conscious account integration, documentation, and compatibility with upstream where practical.
+This repository is maintained by [Brainer-00](https://github.com/Brainer-00) and contributors. It focuses on a native-feeling iPhone/iPad experience, iOS compatibility, sideloading, release tooling, privacy-conscious account integration, documentation.
 
-MangaBaka iOS is not an official MangaBaka release and is not affiliated with or endorsed by MangaBaka or the original maintainers.
+EirenYu is not an official MangaBaka release and has no official affiliation or endorsement.
 
 ## Project documents
 
@@ -21,7 +21,7 @@ Contributors should review the policies relevant to their change:
 
 If you find a bug or have an idea for the iOS project, please open an issue at:
 
-https://github.com/Brainer-00/MangaBaka-IOS/issues
+https://github.com/Brainer-00/EirenYu/issues
 
 Before opening a new issue, please check whether a similar issue already exists.
 
@@ -29,12 +29,18 @@ When reporting a bug, include as much useful information as possible, such as:
 
 - iOS version
 - iPhone/iPad model
-- MangaBaka iOS version
+- EirenYu version
 - installation method
 - steps to reproduce the problem
 - screenshots or logs when relevant
 
 ## Code contributions
+
+### Mobile editors and keyboard focus
+
+Use `GuardedDraggableSheet` for editable mobile bottom sheets. Connect its scroll controller to the primary scroll view and route the handle, downward drag, Back, and Cancel through the editor's dismissal policy. Disable native route dragging on guarded sheets. Keep compact forms at a suitable height, account for keyboard insets, and confirm discard for pending edits. Successful writes close through the editor's own completion path, with its account and in-flight checks.
+
+Immediate-choice sheets can use Material's native drag handle. Keep date pickers, confirmation dialogs, and full-screen routes on their existing presentation paths. For Stacks and future collection editors, reuse the guarded sheet and contextual header search. Keep input accessories inside a `TextFieldTapRegion` so tapping them preserves editing behavior.
 
 Pull requests are welcome.
 
@@ -44,7 +50,7 @@ Please keep pull requests focused on one change or closely related group of chan
 
 ## Project scope
 
-The primary focus of this repository is the independently maintained MangaBaka iOS client.
+The public app targets iPhone and iPad.
 
 Useful contributions include:
 
@@ -56,9 +62,9 @@ Useful contributions include:
 - iOS UI or platform compatibility fixes
 - documentation
 - testing
-- keeping the project compatible with upstream MangaBaka changes
+- maintaining compatibility with the MangaBaka API
 
-Changes to shared Flutter code are also welcome when they are required for the iOS application or improve compatibility without unnecessarily diverging from upstream.
+Changes to shared Flutter code are also welcome when they are required for the iOS application or preserve compatibility with the services it uses.
 
 ## Prerequisites
 
@@ -76,8 +82,8 @@ You can use any editor that supports Flutter development.
 Clone the repository:
 
 ```sh
-git clone https://github.com/Brainer-00/MangaBaka-IOS.git
-cd MangaBaka-IOS
+git clone https://github.com/Brainer-00/EirenYu.git
+cd EirenYu
 ```
 
 Install Flutter dependencies:
@@ -104,7 +110,7 @@ Copy-Item .env.example .env
 
 An empty client ID is sufficient for builds that do not require MangaBaka account login.
 
-OAuth login requires a valid MangaBaka OAuth client configuration. MangaBaka iOS uses a native/public OAuth client model, and a client secret must not be embedded in the app, repository, IPA, or environment file. Client IDs are configuration values and are not passwords.
+OAuth login requires a valid MangaBaka OAuth client configuration. EirenYu uses a native/public OAuth client model, and a client secret must not be embedded in the app, repository, IPA, or environment file. Client IDs are configuration values and are not passwords.
 
 Never commit:
 
@@ -143,6 +149,26 @@ flutter test
 
 when your change affects code covered by the Flutter test suite.
 
+### Detailed editor layout
+
+Use Edit Library Entry as the layout reference for Library, My Lists, Stacks,
+bulk forms, and future Browse and Profile editors. Give the body one 20-point
+horizontal inset. Use `DetailedEditorField` for labels above controls, with a
+6-point label gap. Leave 12 points between fields and use the shared
+`detailedEditorDecoration` for text insets, field corners, and focus and error
+states. Align labels, entered and placeholder text, helpers, and counters to the
+same text inset.
+
+Use `LibraryNotesEditor` for Markdown and pass the field's actual label for
+descriptions and entry notes. Align its Write and Preview controls, toolbar,
+text, and counter. Keep visibility and rating labels explicit, and let paired
+fields and actions wrap or stack when space or large text requires it.
+
+Keep short forms content-sized and long forms bounded and scrollable. Center the
+handle, account for the safe area and keyboard, and use the shared guarded sheet
+for dismissal. Check a compact phone, a tablet, and large text with the keyboard
+visible before accepting layout changes.
+
 ## Pull requests
 
 When opening a pull request:
@@ -154,25 +180,9 @@ When opening a pull request:
 - mention how you tested the change
 - avoid including unrelated formatting or generated-file changes
 
-Pull requests may be adjusted before merging to keep the iOS project maintainable and compatible with upstream MangaBaka development.
-
-## Upstream MangaBaka
-
-This project is based on the original:
-
-[Oazzies/MangaBaka-App](https://github.com/Oazzies/MangaBaka-App)
-
-Where practical, changes from upstream MangaBaka will continue to be incorporated into MangaBaka iOS.
-
-If an issue originates in the original MangaBaka application rather than this iOS distribution, it may be more appropriate to report it upstream.
-
 ## Translations
 
-MangaBaka translations are stored in:
-
-```text
-assets/lang/languages.json
-```
+EirenYu’s localized app strings live in `assets/lang/`.
 
 Translation changes should preserve the existing structure and keys.
 
@@ -183,14 +193,6 @@ keys and file structure and avoid unrelated machine-generated rewrites.
 
 ## License
 
-MangaBaka iOS is distributed under the Apache License 2.0 in accordance with the license of the upstream MangaBaka App.
+EirenYu is distributed under the Apache License 2.0 in accordance with the license of the upstream MangaBaka App.
 
 By contributing code to this repository, you agree that your contribution may be distributed under the repository's license.
-
-## Attribution
-
-MangaBaka iOS is an independently maintained open-source project.
-
-The original MangaBaka application and its upstream source code are maintained by Oazzies and the MangaBaka contributors.
-
-This project is not an official MangaBaka release and is not affiliated with or endorsed by MangaBaka or the original project maintainers.

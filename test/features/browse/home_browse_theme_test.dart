@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/widgets/browse_type_tabs.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_content.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_bar_shell.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/search_suggestions_panel.dart';
-import 'package:mangabaka_app/features/browse/widgets/shortcuts/shortcut_button.dart';
-import 'package:mangabaka_app/features/home/widgets/home_rail.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/widgets/design/mb_rating_stars.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/widgets/browse_type_tabs.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_content.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_bar_shell.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_suggestions_panel.dart';
+import 'package:eirenyu/features/browse/widgets/shortcuts/shortcut_button.dart';
+import 'package:eirenyu/features/home/widgets/home_rail.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 void main() {
   testWidgets(
@@ -116,7 +117,7 @@ void main() {
         );
         expect(
           tester.widget<Icon>(find.byIcon(Icons.star_rounded)).color,
-          colors.star,
+          AppConstants.starColor,
         );
         expect(
           tester.widget<Text>(find.text('DISCOVER')).style!.color,

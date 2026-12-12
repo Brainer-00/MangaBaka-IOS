@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
 
 class BrowseResultsList extends StatelessWidget {
   final List<Series> results;
@@ -15,6 +13,8 @@ class BrowseResultsList extends StatelessWidget {
   final bool shouldShowRanking;
   final Function(Series) onSeriesTap;
   final String? heroTagPrefix;
+  final double extraBottomPadding;
+  final bool forceGrid;
 
   const BrowseResultsList({
     required this.results,
@@ -23,6 +23,8 @@ class BrowseResultsList extends StatelessWidget {
     required this.shouldShowRanking,
     required this.onSeriesTap,
     this.heroTagPrefix,
+    this.extraBottomPadding = 0,
+    this.forceGrid = false,
     super.key,
   });
 
@@ -32,7 +34,10 @@ class BrowseResultsList extends StatelessWidget {
       listenable: SettingsManager(),
       builder: (context, _) {
         final settings = SettingsManager();
-        final activeStyle = settings.resolvedBrowseListStyle;
+        final preferredStyle = settings.resolvedBrowseListStyle;
+        final activeStyle = forceGrid && !preferredStyle.isGrid
+            ? AppListStyle.compactGrid
+            : preferredStyle;
         final isGrid = activeStyle.isGrid;
 
         if (isGrid) {
@@ -41,12 +46,16 @@ class BrowseResultsList extends StatelessWidget {
           final isCompactGrid = activeStyle == AppListStyle.compactGrid;
 
           Widget buildGridContent(BuildContext context, int calculatedColumns) {
-            final itemCount = results.length + (isLoading && results.isNotEmpty ? 1 : 0);
+            final itemCount =
+                results.length + (isLoading && results.isNotEmpty ? 1 : 0);
 
             if (isCompactGrid) {
               return DynamicRowHeightGrid(
                 controller: scrollController,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: EdgeInsets.only(
+                  top: 12,
+                  bottom: 12 + extraBottomPadding,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -69,12 +78,14 @@ class BrowseResultsList extends StatelessWidget {
                               ranking: index + 1,
                               heroTagPrefix: heroTagPrefix,
                               listStyle: activeStyle,
+                              onCoverDetails: () => onSeriesTap(series),
                             )
                           : EntryListItem(
                               key: ValueKey('${activeStyle.name}_${series.id}'),
                               series: series,
                               heroTagPrefix: heroTagPrefix,
                               listStyle: activeStyle,
+                              onCoverDetails: () => onSeriesTap(series),
                             ),
                     ),
                   );
@@ -84,7 +95,10 @@ class BrowseResultsList extends StatelessWidget {
 
             return GridView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: EdgeInsets.only(
+                top: 12,
+                bottom: 12 + extraBottomPadding,
+              ),
               gridDelegate: columns > 0
                   ? SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
@@ -117,12 +131,14 @@ class BrowseResultsList extends StatelessWidget {
                             ranking: index + 1,
                             heroTagPrefix: heroTagPrefix,
                             listStyle: activeStyle,
+                            onCoverDetails: () => onSeriesTap(series),
                           )
                         : EntryListItem(
                             key: ValueKey('${activeStyle.name}_${series.id}'),
                             series: series,
                             heroTagPrefix: heroTagPrefix,
                             listStyle: activeStyle,
+                            onCoverDetails: () => onSeriesTap(series),
                           ),
                   ),
                 );
@@ -134,7 +150,10 @@ class BrowseResultsList extends StatelessWidget {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final calculatedColumns = ((width + 10) / 170).ceil().clamp(1, 12);
+                final calculatedColumns = ((width + 10) / 170).ceil().clamp(
+                  1,
+                  12,
+                );
                 return buildGridContent(context, calculatedColumns);
               },
             );
@@ -153,6 +172,9 @@ class BrowseResultsList extends StatelessWidget {
 
         final list = ListView.builder(
           controller: scrollController,
+          padding: extraBottomPadding == 0
+              ? null
+              : EdgeInsets.only(bottom: extraBottomPadding),
           itemCount: results.length + (isLoading && results.isNotEmpty ? 1 : 0),
           itemBuilder: (context, index) {
             if (index >= results.length) {
@@ -172,25 +194,21 @@ class BrowseResultsList extends StatelessWidget {
                       ranking: index + 1,
                       heroTagPrefix: heroTagPrefix,
                       listStyle: activeStyle,
+                      onCoverDetails: () => onSeriesTap(series),
                     )
                   : EntryListItem(
                       key: ValueKey('${activeStyle.name}_${series.id}'),
                       series: series,
                       heroTagPrefix: heroTagPrefix,
                       listStyle: activeStyle,
+                      onCoverDetails: () => onSeriesTap(series),
                     ),
             );
           },
         );
 
         // On desktop the list styles are tables, so they get column labels.
-        if (!DesktopLayout.isActive(context)) return list;
-        return Column(
-          children: [
-            DesktopSeriesListHeader(style: activeStyle),
-            Expanded(child: list),
-          ],
-        );
+        return list;
       },
     );
   }

@@ -1,7 +1,8 @@
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_list.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_results_status_widgets.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_list.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_status_widgets.dart';
 
 class BrowseResultsBody extends StatelessWidget {
   final String? error;
@@ -48,13 +49,17 @@ class BrowseResultsBody extends StatelessWidget {
           ? const BrowseResultsLoading()
           : results.isEmpty
           ? const BrowseResultsEmpty()
-          : BrowseResultsList(
-              results: results,
-              scrollController: scrollController,
-              isLoading: isLoading,
-              shouldShowRanking: sortBy == 'popularity_asc',
-              onSeriesTap: onSeriesTap,
-              heroTagPrefix: heroTagPrefix,
+          : ScrollToTopViewport(
+              controller: scrollController,
+              child: BrowseResultsList(
+                results: results,
+                scrollController: scrollController,
+                isLoading: isLoading,
+                shouldShowRanking: sortBy == 'popularity_asc',
+                onSeriesTap: onSeriesTap,
+                heroTagPrefix: heroTagPrefix,
+                extraBottomPadding: ScrollToTopViewport.clearance,
+              ),
             ),
     );
   }

@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_cover.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_rating_stars.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/home/controllers/discovery_queue_controller.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/mb_cover.dart';
+import 'package:eirenyu/features/series/widgets/title_card_metadata.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/home/controllers/discovery_queue_controller.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
 
 /// Interactive Discovery Queue screen.
 ///
@@ -65,9 +63,9 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   }
 
   void _openSeriesDetail(Series series) {
-    Navigator.of(
-      context,
-    ).push(AppTransitions.slideRight(SeriesDetailScreen(series: series)));
+    Navigator.of(context).push(
+      AppTransitions.hierarchy(context, SeriesDetailScreen(series: series)),
+    );
   }
 
   Future<void> _addWithState(String state) async {
@@ -90,8 +88,6 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = DesktopLayout.isActive(context);
-
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): () {
@@ -109,15 +105,13 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
         autofocus: true,
         child: Scaffold(
           backgroundColor: context.colors.background,
-          appBar: isDesktop
-              ? null
-              : mbScreenAppBar(
-                  title: LocalizationService().translate('discovery_queue'),
-                ),
+          appBar: mbScreenAppBar(
+            title: LocalizationService().translate('discovery_queue'),
+          ),
           body: SafeArea(
             child: ListenableBuilder(
               listenable: _controller,
-              builder: (context, _) => _buildBody(context, isDesktop),
+              builder: (context, _) => _buildBody(context),
             ),
           ),
         ),
@@ -125,7 +119,7 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, bool isDesktop) {
+  Widget _buildBody(BuildContext context) {
     final l10n = LocalizationService();
 
     if (_controller.isLoading) {
@@ -137,34 +131,32 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
     }
 
     if (!_controller.isReady) {
-      return _buildNotReadyState(l10n, isDesktop);
+      return _buildNotReadyState(l10n);
     }
 
     if (_controller.errorMessage != null && _controller.queue.isEmpty) {
-      return _buildErrorState(l10n, isDesktop);
+      return _buildErrorState(l10n);
     }
 
     if (_controller.queue.isEmpty) {
-      return _buildEmptyState(l10n, isDesktop);
+      return _buildEmptyState(l10n);
     }
 
     if (_controller.isCompleted) {
-      return _buildCompletedState(l10n, isDesktop);
+      return _buildCompletedState(l10n);
     }
 
     final series = _controller.currentSeries;
     if (series == null) {
-      return _buildEmptyState(l10n, isDesktop);
+      return _buildEmptyState(l10n);
     }
 
-    return isDesktop
-        ? _buildDesktopView(context, series, l10n)
-        : _buildMobileView(context, series, l10n);
+    return _buildMobileView(context, series, l10n);
   }
 
   // ─── States ───────────────────────────────────────────────────────────────
 
-  Widget _buildNotReadyState(LocalizationService l10n, bool isDesktop) {
+  Widget _buildNotReadyState(LocalizationService l10n) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -216,7 +208,7 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
     );
   }
 
-  Widget _buildEmptyState(LocalizationService l10n, bool isDesktop) {
+  Widget _buildEmptyState(LocalizationService l10n) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -261,7 +253,7 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
     );
   }
 
-  Widget _buildErrorState(LocalizationService l10n, bool isDesktop) {
+  Widget _buildErrorState(LocalizationService l10n) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -305,7 +297,7 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
     );
   }
 
-  Widget _buildCompletedState(LocalizationService l10n, bool isDesktop) {
+  Widget _buildCompletedState(LocalizationService l10n) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -386,141 +378,6 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   }
 
   // ─── Desktop View ─────────────────────────────────────────────────────────
-
-  Widget _buildDesktopView(
-    BuildContext context,
-    Series series,
-    LocalizationService l10n,
-  ) {
-    final titleLang = SettingsManager().defaultTitleLanguage;
-    final displayTitle = series.getDisplayTitle(titleLang);
-    final secondaryTitle =
-        series.romanizedTitle.isNotEmpty &&
-            series.romanizedTitle != displayTitle
-        ? series.romanizedTitle
-        : (series.nativeTitle.isNotEmpty && series.nativeTitle != displayTitle
-              ? series.nativeTitle
-              : null);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DesktopPageHeader(
-          title: l10n.translate('discovery_queue'),
-          subtitle: l10n
-              .translate('discovery_queue_progress')
-              .replaceAll('{current}', '${_controller.currentIndex + 1}')
-              .replaceAll('{total}', '${_controller.totalCount}')
-              .replaceAll('{remaining}', '${_controller.remainingCount}'),
-          leading: DesktopIconButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: l10n.translate('back'),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          actions: [
-            DesktopPillButton(
-              label: l10n.translate('discovery_queue_skip'),
-              icon: Icons.skip_next_rounded,
-              onPressed: _controller.skip,
-            ),
-          ],
-        ),
-        LinearProgressIndicator(
-          value: _controller.progress,
-          color: context.colors.progressIndicator,
-          backgroundColor: context.colors.surfaceRaised,
-          minHeight: 3,
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(DesktopTokens.pagePadding),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 860),
-                child: DesktopCard(
-                  padding: const EdgeInsets.all(28),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Cover
-                      GestureDetector(
-                        onTap: () => _openSeriesDetail(series),
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: MbCover(
-                            url: series.coverUrl,
-                            width: 200,
-                            radius: 12,
-                            contentRating: series.contentRating,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 28),
-                      // Details & Actions
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            GestureDetector(
-                              onTap: () => _openSeriesDetail(series),
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: Text(
-                                  displayTitle,
-                                  style: AppTypography.display(
-                                    color: context.colors.text,
-                                    fontSize: 24,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (secondaryTitle != null) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                secondaryTitle,
-                                style: AppTypography.sans(
-                                  color: MbPalette.ensureContrast(
-                                    context.colors.textMuted,
-                                    context.colors.surface,
-                                    minimum: 4.5,
-                                  ),
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 14),
-                            _buildMetadataChips(series),
-                            const SizedBox(height: 12),
-                            _buildGenreTags(series),
-                            const SizedBox(height: 16),
-                            if (series.description.isNotEmpty) ...[
-                              Text(
-                                series.description,
-                                maxLines: 6,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.sans(
-                                  color: context.colors.text,
-                                  fontSize: 14,
-                                  height: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                            ],
-                            _buildActionButtons(l10n),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   // ─── Mobile View ──────────────────────────────────────────────────────────
 
@@ -621,8 +478,6 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   // ─── Shared Components ────────────────────────────────────────────────────
 
   Widget _buildMetadataChips(Series series) {
-    final double? ratingScore = double.tryParse(series.rating);
-
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -632,8 +487,11 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
           _chip(series.type.toUpperCase(), context.colors.accent),
         if (series.status.isNotEmpty)
           _chip(series.status.toUpperCase(), context.colors.textMuted),
-        if (ratingScore != null && ratingScore > 0)
-          MbRatingStars(rating: ratingScore, fontSize: 13),
+        TitleCardTracking(
+          seriesId: series.id,
+          builder: (context, tracking) =>
+              TitleCardRating(series: series, tracking: tracking, fontSize: 13),
+        ),
       ],
     );
   }
@@ -737,9 +595,7 @@ class _DiscoveryQueueScreenState extends State<DiscoveryQueueScreen> {
   }
 
   Widget _chip(String label, Color color) {
-    final background = DesktopLayout.isActive(context)
-        ? context.colors.surface
-        : context.colors.background;
+    final background = context.colors.background;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(

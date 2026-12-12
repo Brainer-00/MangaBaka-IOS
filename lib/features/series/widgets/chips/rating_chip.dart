@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/widgets/design/rating_star.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/mini_badge.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class RatingChip extends StatelessWidget {
   final List<dynamic> sources;
@@ -16,21 +18,20 @@ class RatingChip extends StatelessWidget {
     final colors = context.colors;
     // Treat 0 as unrated
     final userRatingValue = entry?.rating ?? 0;
-    final int? userRating = userRatingValue > 0 ? userRatingValue : null;
+    final num? userRating = userRatingValue > 0 ? userRatingValue : null;
 
     // The badge is only present when the user has personally rated the series
     if (userRating == null) return const SizedBox.shrink();
 
+    final background = Color.alphaBlend(
+      AppConstants.starColor.withValues(alpha: 0.12),
+      colors.surfaceRaised,
+    );
     return MiniBadge(
       text: '$userRating / 100',
-      icon: Icons.star,
-      color: colors.star,
-      backgroundColor: Color.alphaBlend(
-        colors.star.withValues(alpha: 0.12),
-        colors.surfaceRaised,
-      ),
-      hoverColor: colors.star.withValues(alpha: 0.15),
-      ensureColorContrast: true,
+      iconWidget: RatingStar(icon: Icons.star),
+      backgroundColor: background,
+      hoverColor: AppConstants.starColor.withValues(alpha: 0.15),
       onTap: onTap,
       tooltip: onTap != null
           ? LocalizationService().translate('show_rating')

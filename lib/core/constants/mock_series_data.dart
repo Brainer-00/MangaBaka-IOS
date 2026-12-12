@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 
 final Series mockSeries222 = Series(
   id: '222',
@@ -24,7 +24,31 @@ final Series mockSeries222 = Series(
   totalChapters: '83',
   links: const [],
   publishers: const [],
-  genres: const ['drama', 'mystery', 'historical', 'romance', 'seinen', 'slice_of_life'],
+  genres: const [
+    'drama',
+    'mystery',
+    'historical',
+    'romance',
+    'seinen',
+    'slice_of_life',
+  ],
   tags: const [],
   lastUpdated: '',
 );
+
+/// Illustrative values used only by the local Customizations preview.
+final customizationsPreviewSeries = Series.fromJson({
+  'id': 'customizations-preview',
+  'state': 'active',
+  'title': 'Attack on Titan',
+  'type': 'manga',
+  'authors': ['Hajime Isayama'],
+  'artists': ['Hajime Isayama'],
+  'year': '2009',
+  'status': 'completed',
+  'content_rating': 'safe',
+  'rating': 86,
+  'final_volume': 34,
+  'total_chapters': 139,
+  'cover': {'raw': 'assets/attack_on_titan_volume_33_preview.webp'},
+});

@@ -1,5 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
 
 /// Route transitions for the Ink & Amber system.
 ///
@@ -7,7 +8,33 @@ import 'package:mangabaka_app/core/motion/app_motion.dart';
 /// slightly away instead of leaving it static — so a push reads as one surface
 /// replacing another rather than a new screen sliding over a frozen one.
 abstract final class AppTransitions {
-  static Widget _fadeThroughOutgoing(Animation<double> secondary, Widget child) {
+  static Route<T> hierarchy<T>(BuildContext context, Widget page) {
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return _HierarchyCupertinoRoute<T>(
+        builder: (_) => page,
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
+      );
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return PageRouteBuilder<T>(
+        pageBuilder: (_, _, _) => page,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+      );
+    }
+    return slideRight<T>(page);
+  }
+
+  static Route<T> detail<T>(BuildContext context, Widget page) =>
+      Theme.of(context).platform == TargetPlatform.iOS ||
+          MediaQuery.disableAnimationsOf(context)
+      ? hierarchy<T>(context, page)
+      : slideUp<T>(page);
+
+  static Widget _fadeThroughOutgoing(
+    Animation<double> secondary,
+    Widget child,
+  ) {
     // The outgoing page dims and recedes a touch; barely perceptible on its
     // own, but it is what stops a push from feeling flat.
     //
@@ -49,8 +76,10 @@ abstract final class AppTransitions {
     return PageRouteBuilder<T>(
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved =
-            CurvedAnimation(parent: animation, curve: AppMotion.enter);
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: AppMotion.enter,
+        );
         return FadeTransition(
           opacity: curved,
           child: ScaleTransition(
@@ -116,4 +145,24 @@ abstract final class AppTransitions {
       reverseTransitionDuration: AppMotion.base,
     );
   }
+}
+
+/// Preserve the standard leading edge recognizer when motion is reduced.
+/// UIKit-style movement still follows a direct gesture; ordinary pushes and
+/// pops complete without a timed transition.
+class _HierarchyCupertinoRoute<T> extends CupertinoPageRoute<T> {
+  _HierarchyCupertinoRoute({
+    required super.builder,
+    required this.reduceMotion,
+  });
+
+  final bool reduceMotion;
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : super.reverseTransitionDuration;
 }

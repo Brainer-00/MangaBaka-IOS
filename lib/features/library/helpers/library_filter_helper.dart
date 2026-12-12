@@ -1,9 +1,10 @@
+import 'package:eirenyu/features/series/models/series_title.dart';
 // ignore_for_file: curly_braces_in_flow_control_structures
 
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/library/constants/library_screen_constants.dart';
-import 'package:mangabaka_app/features/library/services/state_normalizer.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/library/constants/library_screen_constants.dart';
+import 'package:eirenyu/features/library/services/state_normalizer.dart';
 
 class LibraryFilterHelper {
   final List<LibraryEntry> allEntries;
@@ -34,16 +35,16 @@ class LibraryFilterHelper {
 
     // Lowercase the query and filter lists once, not per entry — this runs on
     // every keystroke against the whole library.
-    final queryLower = query.toLowerCase();
+    final queryLower = normalizeSeriesAlias(query);
     final f = filters;
     final typeLower =
         f?.type.map((t) => t.toLowerCase()).toSet() ?? const <String>{};
     final typeNotLower =
         f?.typeNot.map((t) => t.toLowerCase()).toSet() ?? const <String>{};
     final statusLower =
-        f?.status.map((s) => s.toLowerCase()).toSet() ?? const <String>{};
+        f?.status.map(_publicationStatus).toSet() ?? const <String>{};
     final statusNotLower =
-        f?.statusNot.map((s) => s.toLowerCase()).toSet() ?? const <String>{};
+        f?.statusNot.map(_publicationStatus).toSet() ?? const <String>{};
     final genreLower =
         f?.genre.map((g) => g.toLowerCase()).toList() ?? const <String>[];
     final genreNotLower =
@@ -55,11 +56,7 @@ class LibraryFilterHelper {
 
     List<LibraryEntry> filtered = allEntries.where((entry) {
       // 1. Query Search
-      final matchesQuery =
-          queryLower.isEmpty ||
-          entry.series.title.toLowerCase().contains(queryLower) ||
-          entry.series.nativeTitle.toLowerCase().contains(queryLower) ||
-          entry.series.romanizedTitle.toLowerCase().contains(queryLower);
+      final matchesQuery = entry.series.matchesAlias(queryLower);
       if (!matchesQuery) return false;
 
       // 2. Content Rating (Settings)
@@ -69,6 +66,10 @@ class LibraryFilterHelper {
       if (!matchesRating) return false;
 
       if (f != null) {
+        final rating = entry.series.contentRating.toLowerCase();
+        if ((f.contentRating.isNotEmpty && !f.contentRating.contains(rating)) ||
+            f.contentRatingNot.contains(rating))
+          return false;
         // 3. Series Type
         if (typeLower.isNotEmpty &&
             !typeLower.contains(entry.series.type.toLowerCase())) {
@@ -81,11 +82,11 @@ class LibraryFilterHelper {
 
         // 4. Series Status
         if (statusLower.isNotEmpty &&
-            !statusLower.contains(entry.series.status.toLowerCase())) {
+            !statusLower.contains(_publicationStatus(entry.series.status))) {
           return false;
         }
         if (statusNotLower.isNotEmpty &&
-            statusNotLower.contains(entry.series.status.toLowerCase())) {
+            statusNotLower.contains(_publicationStatus(entry.series.status))) {
           return false;
         }
 
@@ -161,17 +162,39 @@ class LibraryFilterHelper {
     }).toList();
 
     // 8. Sorting
-    if (filters?.sortBy != null && filters!.sortBy!.isNotEmpty) {
-      final sortBy = filters!.sortBy!;
+    {
+      final sortBy = f?.sortBy ?? '';
       if (sortBy == 'random') {
         filtered.shuffle();
+      } else if (sortBy.isEmpty ||
+          sortBy == 'updated_at' ||
+          sortBy == 'created_at') {
+        final useUpdated = sortBy != 'created_at';
+        final timestamps = {
+          for (final entry in filtered)
+            entry:
+                (useUpdated ? _entryTimestamp(entry.updatedAt) : null) ??
+                _entryTimestamp(entry.createdAt),
+        };
+        filtered.sort((a, b) {
+          final left = timestamps[a];
+          final right = timestamps[b];
+          final byRecency = left == null
+              ? (right == null ? 0 : 1)
+              : right == null
+              ? -1
+              : right.compareTo(left);
+          return byRecency == 0
+              ? a.series.id.compareTo(b.series.id)
+              : byRecency;
+        });
       } else {
         filtered.sort((a, b) {
           switch (sortBy) {
             case 'name_asc':
-              return a.series.title.compareTo(b.series.title);
+              return a.series.preferredTitle.compareTo(b.series.preferredTitle);
             case 'name_desc':
-              return b.series.title.compareTo(a.series.title);
+              return b.series.preferredTitle.compareTo(a.series.preferredTitle);
             case 'popularity_desc':
             case 'rating_desc':
             case 'score_desc':
@@ -186,10 +209,6 @@ class LibraryFilterHelper {
               return ra.compareTo(rb);
             case 'last_updated':
               return b.series.lastUpdated.compareTo(a.series.lastUpdated);
-            case 'created_at':
-              return (b.createdAt ?? '').compareTo(a.createdAt ?? '');
-            case 'updated_at':
-              return (b.updatedAt ?? '').compareTo(a.updatedAt ?? '');
             case 'chapters_desc':
               final ca = int.tryParse(a.series.totalChapters) ?? 0;
               final cb = int.tryParse(b.series.totalChapters) ?? 0;
@@ -222,30 +241,36 @@ class LibraryFilterHelper {
     }
 
     final byTab = <String, List<LibraryEntry>>{
-      for (final tab in LibraryScreenConstants.tabs) tab.key: <LibraryEntry>[],
+      for (final tab in LibraryScreenConstants.statusTabs)
+        tab.key: <LibraryEntry>[],
     };
-    final counts = <String, int>{};
     for (final entry in filtered) {
+      if (entry.state.isEmpty) continue;
       var state = StateNormalizer.normalize(entry.state);
       if (!LibraryScreenConstants.knownStates.contains(state)) {
         state = 'reading';
       }
       byTab[state]?.add(entry);
-      counts[entry.state] = (counts[entry.state] ?? 0) + 1;
     }
 
+    final all = List<LibraryEntry>.unmodifiable(filtered);
+    final tabs = Map<String, List<LibraryEntry>>.unmodifiable({
+      LibraryScreenConstants.allKey: all,
+      for (final entry in byTab.entries)
+        entry.key: List<LibraryEntry>.unmodifiable(entry.value),
+    });
+
     return _cachedResult = LibraryFilterResult(
-      filtered: List<LibraryEntry>.unmodifiable(filtered),
-      byTab: {
-        for (final entry in byTab.entries)
-          entry.key: List<LibraryEntry>.unmodifiable(entry.value),
-      },
-      counts: Map<String, int>.unmodifiable(counts),
+      filtered: all,
+      byTab: tabs,
+      counts: Map<String, int>.unmodifiable({
+        for (final entry in tabs.entries) entry.key: entry.value.length,
+      }),
     );
   }
 
   List<LibraryEntry> getByTab(String tabKey) {
-    return _result.byTab[tabKey] ?? const [];
+    return _result.getByTab(tabKey);
   }
 }
 
@@ -254,9 +279,29 @@ class LibraryFilterResult {
   final Map<String, List<LibraryEntry>> byTab;
   final Map<String, int> counts;
 
+  List<LibraryEntry> getByTab(String key) => byTab[key] ?? const [];
+
   const LibraryFilterResult({
     required this.filtered,
     required this.byTab,
     required this.counts,
   });
+}
+
+String _publicationStatus(String status) =>
+    status.toLowerCase() == 'ongoing' ? 'releasing' : status.toLowerCase();
+
+final _timestampPattern = RegExp(
+  r'^\d{4}-\d{2}-\d{2}(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d'
+  r'(?::[0-5]\d(?:[.,]\d+)?)?(?:[Zz]|[+-](?:0\d|1[0-4]):?[0-5]\d)?)?$',
+);
+
+DateTime? _entryTimestamp(String? raw) {
+  final value = raw?.trim();
+  if (value == null || !_timestampPattern.hasMatch(value)) return null;
+  final calendarDate = value.substring(0, 10);
+  final parsedDay = DateTime.tryParse('${calendarDate}T00:00:00Z');
+  if (parsedDay?.toIso8601String().substring(0, 10) != calendarDate)
+    return null;
+  return value.length == 10 ? parsedDay : DateTime.tryParse(value);
 }

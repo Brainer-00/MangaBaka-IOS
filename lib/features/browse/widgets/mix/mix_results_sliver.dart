@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
-import 'package:mangabaka_app/features/browse/controllers/mix_controller.dart';
-import 'package:mangabaka_app/features/browse/widgets/mix/mix_state_views.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/browse/controllers/mix_controller.dart';
+import 'package:eirenyu/features/browse/widgets/mix/mix_state_views.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
 
 /// The recommendations themselves, plus the four states that stand in for
 /// them: no seeds yet, generating, failed, and generated-but-empty.
@@ -34,11 +32,19 @@ class MixResultsSliver extends StatelessWidget {
     if (!controller.hasSeeds) {
       return _fill(MixEmptyState(l10n: l10n));
     }
+    if (controller.bindingUnavailable) {
+      return _fill(
+        Center(child: Text(l10n.translate('mix_library_unavailable'))),
+      );
+    }
+    if (controller.assembling && controller.error == null) {
+      return _fill(Center(child: Text(l10n.translate('mix_results_sorting'))));
+    }
     if (controller.isLoading) {
       return _fill(MixLoadingState(l10n: l10n));
     }
-    if (controller.error != null) {
-      return _fill(MixErrorState(l10n: l10n, onRetry: controller.refresh));
+    if (controller.error != null && controller.results.isEmpty) {
+      return _fill(MixErrorState(l10n: l10n, onRetry: controller.loadMore));
     }
     if (controller.results.isEmpty) {
       return _fill(MixNoResultsState(l10n: l10n));
@@ -56,33 +62,26 @@ class MixResultsSliver extends StatelessWidget {
   Widget _buildResults(BuildContext context, SettingsManager settings) {
     final style = settings.resolvedBrowseListStyle;
 
-    final delegate = SliverChildBuilderDelegate(
-      (context, index) {
-        final series = controller.results[index];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-          onTap: () => onSeriesTap(series),
-          child: EntryListItem(
-            key: ValueKey('mix_${series.id}'),
-            series: series,
-          ),
-        );
-      },
-      childCount: controller.results.length,
-    );
+    final results = controller.results;
+    final delegate = SliverChildBuilderDelegate((context, index) {
+      final series = results[index];
+      return InkWell(
+        borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+        onTap: () => onSeriesTap(series),
+        child: EntryListItem(
+          key: ValueKey('mix_${series.id}'),
+          series: series,
+          heroTagPrefix: 'mix-results',
+          onCoverDetails: () => onSeriesTap(series),
+        ),
+      );
+    }, childCount: results.length);
 
     // The list styles are row layouts, not cells — forcing them through a grid
     // delegate squeezes them into cover-shaped boxes.
     if (!style.isGrid) {
       final list = SliverList(delegate: delegate);
-      if (!DesktopLayout.isActive(context)) return list;
-      // On desktop the list styles are tables, so they get column labels.
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(child: DesktopSeriesListHeader(style: style)),
-          list,
-        ],
-      );
+      return list;
     }
 
     final columns = settings.resolvedBrowseGridColumnCount;

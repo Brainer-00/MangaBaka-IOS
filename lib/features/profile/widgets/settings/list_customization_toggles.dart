@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/general_settings_dialogs.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_scope.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_divider.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_group.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_item.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_switch_item.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/general_settings_dialogs.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_scope.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_divider.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_group.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_item.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_switch_item.dart';
 
 /// The two switches that decide whether Library and Browse are configured
 /// together or apart.

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 /// Add-to-library for the wide (desktop) layout: a full-width button that sits
 /// in the sidebar under the information card, instead of floating over the
@@ -15,12 +15,12 @@ import 'package:mangabaka_app/core/theme/theme_context.dart';
 /// Shows only for a signed-in user whose series is not yet in the library,
 /// like the FAB; the caller decides where it goes.
 class SeriesAddToLibraryButton extends StatelessWidget {
-  final bool isAdding;
+  final bool editorOpen;
   final VoidCallback onAdd;
 
   const SeriesAddToLibraryButton({
     super.key,
-    required this.isAdding,
+    required this.editorOpen,
     required this.onAdd,
   });
 
@@ -31,21 +31,12 @@ class SeriesAddToLibraryButton extends StatelessWidget {
       width: double.infinity,
       child: ElevatedButton.icon(
         key: const Key('add_to_library_button'),
-        onPressed: isAdding ? null : onAdd,
+        onPressed: editorOpen ? null : onAdd,
         style: ElevatedButton.styleFrom(
           disabledBackgroundColor: colors.surfaceRaised,
           disabledForegroundColor: colors.text,
         ),
-        icon: isAdding
-            ? SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colors.text,
-                ),
-              )
-            : const Icon(Icons.add_rounded, size: 18),
+        icon: const Icon(Icons.add_rounded, size: 18),
         label: Text(
           LocalizationService().translate('add_to_library').toUpperCase(),
         ),
@@ -56,53 +47,48 @@ class SeriesAddToLibraryButton extends StatelessWidget {
 
 class SeriesDetailFAB extends StatelessWidget {
   final Stream<LibraryEntry?>? entryStream;
-  final bool isAdding;
+  final bool editorOpen;
   final VoidCallback onAdd;
 
   const SeriesDetailFAB({
     super.key,
     required this.entryStream,
-    required this.isAdding,
+    required this.editorOpen,
     required this.onAdd,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isLoggedIn = getIt<ProfileAuthService>().isLoggedIn;
+    final isLoggedIn = getIt<ProfileAuthService>().libraryLease != null;
     if (!isLoggedIn) return const SizedBox.shrink();
     final colors = context.colors;
 
     return StreamBuilder<LibraryEntry?>(
       stream: entryStream,
       builder: (context, snapshot) {
-        if (snapshot.data == null) {
+        if (snapshot.data == null &&
+            !snapshot.hasError &&
+            snapshot.connectionState != ConnectionState.waiting) {
           return WidgetUtils.tooltip(
             message: LocalizationService().translate('add_to_library'),
             child: FloatingActionButton.extended(
               key: const Key('add_to_library_fab'),
-              onPressed: isAdding ? null : onAdd,
-              backgroundColor: isAdding ? colors.surfaceRaised : colors.accent,
-              foregroundColor: isAdding ? colors.text : colors.onAccent,
+              onPressed: editorOpen ? null : onAdd,
+              backgroundColor: editorOpen
+                  ? colors.surfaceRaised
+                  : colors.accent,
+              foregroundColor: editorOpen ? colors.text : colors.onAccent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppConstants.pillRadius),
               ),
               label: Text(
                 LocalizationService().translate('add_to_library').toUpperCase(),
                 style: AppTypography.display(
-                  color: isAdding ? colors.text : colors.onAccent,
+                  color: editorOpen ? colors.text : colors.onAccent,
                   fontSize: 15,
                 ),
               ),
-              icon: isAdding
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(colors.text),
-                      ),
-                    )
-                  : const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 18),
             ),
           );
         }

@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/content_preferences_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/list_style_dialogs.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/logout_dialog.dart';
-import 'package:mangabaka_app/features/profile/widgets/dialogs/selection_bottom_sheet.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_scope_tab_selector.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_item.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_style_preview_thumbnails.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_stepper_row.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/list_customization_scope.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/content_preferences_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/list_style_dialogs.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/logout_dialog.dart';
+import 'package:eirenyu/features/profile/widgets/dialogs/selection_bottom_sheet.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_scope_tab_selector.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_item.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_style_preview_thumbnails.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_stepper_row.dart';
+import 'package:eirenyu/features/profile/widgets/settings/list_customization_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -252,13 +252,23 @@ void main() {
         expect((sheet.decoration! as BoxDecoration).color, colors.surface);
         expect(tester.takeException(), isNull);
       }
-      await tester.ensureVisible(
-        find.text(LocalizationService().translate('suggestive')),
+      final suggestiveLabel = LocalizationService().translate(
+        'content_rating_suggestive',
       );
-      await tester.tap(
-        find.text(LocalizationService().translate('suggestive')),
-      );
+      final row = find
+          .ancestor(of: find.text(suggestiveLabel), matching: find.byType(Row))
+          .first;
+      final include = find.descendant(of: row, matching: find.byType(Checkbox));
+      final blur = find.descendant(of: row, matching: find.byType(Switch));
+      final wasBlurred = tester.widget<Switch>(blur).value;
+      await tester.ensureVisible(include);
+      await tester.tap(include);
       await tester.pump();
+      expect(settings.contentPreferences, contains('suggestive'));
+      expect(tester.widget<Switch>(blur).value, wasBlurred);
+      await tester.tap(blur);
+      await tester.pump();
+      expect(tester.widget<Switch>(blur).value, !wasBlurred);
       expect(settings.contentPreferences, contains('suggestive'));
       tester.view.physicalSize = const Size(280, 640);
       await tester.pump();
@@ -270,7 +280,7 @@ void main() {
     tester,
   ) async {
     final settings = SettingsManager();
-    await settings.setListStyle(AppListStyle.compact);
+    await settings.setListStyle(AppListStyle.minimalList);
     final palette = ValueNotifier<MbPalette>(palettes.first);
     addTearDown(palette.dispose);
     await pumpShell(
@@ -287,7 +297,7 @@ void main() {
       palette.value = colors;
       await tester.pump();
       expect(find.byType(BottomSheet), findsOneWidget);
-      expect(settings.currentListStyle, AppListStyle.compact);
+      expect(settings.currentListStyle, AppListStyle.minimalList);
       expect(find.byType(ListStylePreviewItem), findsWidgets);
       final sheet = tester.widget<Container>(
         find

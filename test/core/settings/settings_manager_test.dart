@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -29,6 +29,8 @@ void main() {
       expect(manager.darkThemeId, 'eirenyu');
       expect(manager.lightThemeId, 'eirenyu');
       expect(manager.accentOverride, isNull);
+      expect(manager.matchLogoToAccent, isTrue);
+      expect(manager.manualLogoColor, 0xFFA82F4F);
       expect(manager.currentListStyle, AppListStyle.compactGrid);
       expect(manager.hideLibrarySeriesInBrowse, false);
       expect(manager.contentPreferences, ['safe', 'suggestive']);
@@ -58,13 +60,47 @@ void main() {
       expect(manager.darkThemeId, 'nord');
       expect(manager.lightThemeId, 'catppuccin');
       expect(manager.accentOverride, 0xFF8B7CF6);
+      expect(manager.matchLogoToAccent, isTrue);
+      expect(manager.manualLogoColor, 0xFFA82F4F);
       expect(manager.currentListStyle, AppListStyle.comfortable);
       expect(manager.hideLibrarySeriesInBrowse, true);
       expect(manager.contentPreferences, contains('erotica'));
       expect(manager.showTooltips, false);
       expect(manager.compactGridTitleRows, 3);
-      expect(manager.defaultStartPage, AppStartPage.news);
+      expect(manager.defaultStartPage, AppStartPage.home);
     });
+
+    test(
+      'legacy Compact migrates without changing other style indices',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SettingsKeys.listStylePref: AppListStyle.compact.index,
+          SettingsKeys.libraryListStyle: AppListStyle.compact.index,
+          SettingsKeys.browseListStyle: AppListStyle.minimalList.index,
+          SettingsKeys.similarListStyle: AppListStyle.compactGrid.index,
+          SettingsKeys.defaultTitleLanguage: TitleLanguage.native.index,
+        });
+        await SettingsManager().init();
+        final settings = SettingsManager();
+        final prefs = await SharedPreferences.getInstance();
+        expect(settings.currentListStyle, AppListStyle.comfortable);
+        expect(settings.libraryListStyle, AppListStyle.comfortable);
+        expect(settings.browseListStyle, AppListStyle.minimalList);
+        expect(settings.similarListStyle, AppListStyle.compactGrid);
+        expect(
+          prefs.getInt(SettingsKeys.listStylePref),
+          AppListStyle.comfortable.index,
+        );
+        expect(settings.titlePriorities.first, '_native');
+        await settings.setTitlePriorities(['ko', 'en', '_romanized']);
+        expect(settings.titlePriorities, ['ko', 'en', '_romanized']);
+        expect(prefs.getStringList(SettingsKeys.titlePriorities), [
+          'ko',
+          'en',
+          '_romanized',
+        ]);
+      },
+    );
 
     test('appearance settings update and persist', () async {
       final manager = SettingsManager();
@@ -81,6 +117,57 @@ void main() {
       expect(prefs.getString(SettingsKeys.darkThemeId), 'dracula');
     });
 
+    test('logo settings reload independently of theme and accent', () async {
+      final manager = SettingsManager();
+      await manager.init();
+      await manager.setMatchLogoToAccent(false);
+      await manager.setManualLogoColor(0xFF22D3EE);
+      await manager.setThemeMode(AppThemeMode.light);
+      await manager.setAccentOverride(0xFF123456);
+      await manager.setMatchLogoToAccent(true);
+      await manager.setMatchLogoToAccent(false);
+
+      final prefs = await SharedPreferences.getInstance();
+      SettingsManager.resetForTesting();
+      expect(manager.matchLogoToAccent, isTrue);
+      expect(manager.manualLogoColor, 0xFFA82F4F);
+      await prefs.reload();
+      await manager.init();
+
+      expect(manager.matchLogoToAccent, isFalse);
+      expect(manager.manualLogoColor, 0xFF22D3EE);
+      expect(manager.accentOverride, 0xFF123456);
+      expect(manager.themeMode, AppThemeMode.light);
+    });
+
+    test('invalid stored logo choices and accents fall back safely', () async {
+      for (final invalid in ['bad', 0x80778899, 0x1FF223344, -1]) {
+        SharedPreferences.setMockInitialValues({
+          SettingsKeys.matchLogoToAccent: 'off',
+          SettingsKeys.manualLogoColor: invalid,
+          SettingsKeys.accentOverride: invalid,
+        });
+        SettingsManager.resetForTesting();
+        final manager = SettingsManager();
+        await manager.init();
+
+        expect(manager.matchLogoToAccent, isTrue);
+        expect(manager.manualLogoColor, 0xFFA82F4F);
+        expect(manager.accentOverride, isNull);
+      }
+
+      SharedPreferences.setMockInitialValues({
+        SettingsKeys.manualLogoColor: 0xFF123456,
+      });
+      SettingsManager.resetForTesting();
+      final manager = SettingsManager();
+      await manager.init();
+      expect(manager.manualLogoColor, 0xFFA82F4F);
+      await manager.setManualLogoColor(0xFF123456);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt(SettingsKeys.manualLogoColor), 0xFFA82F4F);
+    });
+
     test('updates values and notifies listeners', () async {
       final manager = SettingsManager();
       await manager.init();
@@ -90,14 +177,14 @@ void main() {
         notified = true;
       });
 
-      await manager.setListStyle(AppListStyle.compact);
-      expect(manager.currentListStyle, AppListStyle.compact);
+      await manager.setListStyle(AppListStyle.minimalList);
+      expect(manager.currentListStyle, AppListStyle.minimalList);
       expect(notified, true);
 
       final prefs = await SharedPreferences.getInstance();
       expect(
         prefs.getInt(SettingsKeys.listStylePref),
-        AppListStyle.compact.index,
+        AppListStyle.minimalList.index,
       );
     });
 

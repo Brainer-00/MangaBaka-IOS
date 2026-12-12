@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_content.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/publisher/widgets/publisher_list_item.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
-import 'package:mangabaka_app/features/staff/widgets/staff_list_item.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_content.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/widgets/publisher_list_item.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
+import 'package:eirenyu/features/staff/widgets/staff_list_item.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Publisher _publisher(int i) => Publisher(
@@ -55,8 +54,6 @@ void main() {
     await SettingsManager().init();
     await resetServiceLocator();
   });
-
-  tearDown(() => DesktopLayout.debugOverride = null);
 
   group('list items', () {
     final palettes = [
@@ -173,49 +170,7 @@ void main() {
   });
 
   group('results layout', () {
-    testWidgets('desktop shows publishers as a grid of cards', (tester) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      DesktopLayout.debugOverride = true;
-
-      await tester.pumpWidget(
-        _content(BrowseType.publishers, [
-          for (var i = 0; i < 6; i++) _publisher(i),
-        ]),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(GridView), findsOneWidget);
-      // Cards sit side by side rather than one per row, and none is stretched
-      // across the whole window.
-      final first = tester.getRect(find.byType(PublisherListItem).at(0));
-      final second = tester.getRect(find.byType(PublisherListItem).at(1));
-      expect(second.top, first.top);
-      expect(first.width, lessThanOrEqualTo(460));
-    });
-
-    testWidgets('desktop shows staff as a grid too', (tester) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      DesktopLayout.debugOverride = true;
-
-      await tester.pumpWidget(
-        _content(BrowseType.staff, [
-          for (var i = 0; i < 6; i++)
-            Staff(id: i, name: 'Person $i', seriesCount: i),
-        ]),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(GridView), findsOneWidget);
-      expect(find.byType(StaffListItem), findsWidgets);
-    });
-
     testWidgets('the phone keeps the vertical list', (tester) async {
-      DesktopLayout.debugOverride = false;
-
       await tester.pumpWidget(
         _content(BrowseType.publishers, [
           for (var i = 0; i < 3; i++) _publisher(i),

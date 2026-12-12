@@ -1,34 +1,36 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/browse/screens/mix_screen.dart';
-import 'package:mangabaka_app/features/home/screens/discovery_queue_screen.dart';
-import 'package:mangabaka_app/features/browse/services/camera_scan_launcher.dart';
-import 'package:mangabaka_app/features/browse/utils/browse_helpers.dart';
-import 'package:mangabaka_app/features/browse/widgets/browse_app_bar.dart';
-import 'package:mangabaka_app/features/browse/widgets/browse_type_tabs.dart';
-import 'package:mangabaka_app/features/browse/widgets/filters/filter_chips_row.dart';
-import 'package:mangabaka_app/features/browse/widgets/results/browse_content.dart';
-import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/screens/series_detail_screen.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
+import 'package:eirenyu/features/browse/controllers/browse_controller.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/mix_screen.dart';
+import 'package:eirenyu/features/browse/services/camera_scan_launcher.dart';
+import 'package:eirenyu/features/browse/widgets/browse_app_bar.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/features/browse/widgets/filters/restricted_content_notice.dart';
+import 'package:eirenyu/features/browse/widgets/results/browse_results_list.dart';
+import 'package:eirenyu/features/browse/widgets/search/mb_search_bar.dart';
+import 'package:eirenyu/features/browse/widgets/search/search_filter_sheet_launcher.dart';
+import 'package:eirenyu/features/library/widgets/library_collections_panel.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/screens/series_detail_screen.dart';
+import 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/shared/widgets/floating_search_action.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/seamless_pagination.dart';
 
-/// Search and discovery. Owns the [BrowseController] and the search-mode
-/// state; the results themselves live in [BrowseContent].
 class BrowseScreen extends StatefulWidget {
-  static final GlobalKey<BrowseScreenState> browseScreenKey =
-      GlobalKey<BrowseScreenState>();
+  static final browseScreenKey = GlobalKey<BrowseScreenState>();
 
   const BrowseScreen({super.key});
 
@@ -37,266 +39,431 @@ class BrowseScreen extends StatefulWidget {
 }
 
 class BrowseScreenState extends State<BrowseScreen> {
-  static final _logger = LoggingService.logger;
+  late final controller = BrowseController(catalogue: true);
+  late final _searchAction = FloatingSearchController(
+    query: controller.searchController,
+    ownsQuery: false,
+  );
+  final _settings = SettingsManager();
+  final _l10n = LocalizationService();
+  int _section = 0;
+  bool _mixOpened = false;
+  String _period = 'trending_7d';
+  bool _visible = true;
+  bool _scanning = false;
 
-  late final BrowseController _controller;
-  final FocusNode _searchFocusNode = FocusNode();
-  bool _isSearching = false;
-
-  // ─── Public surface, driven by MainScreen's shared top nav bar ───────────
-
-  FocusNode get searchFocusNode => _searchFocusNode;
-  BrowseController get controller => _controller;
-
-  void enterSearchMode() {
-    setState(() => _isSearching = true);
-    _searchFocusNode.requestFocus();
-  }
-
-  Future<void> handleBarcodeScan() async {
-    final isbn = await CameraScanLauncher.scan(context);
-    if (isbn == null || !mounted) return;
-    await _resolveScannedIsbn(isbn);
-  }
-
-  void handleResultSelected(AutocompleteSeriesResult result) {
-    _logger.info('Autocomplete result selected');
-    _navigateToDetail(BrowseHelpers.convertAutocompleteToSeries(result));
-  }
-
-  // ─── Lifecycle ───────────────────────────────────────────────────────────
+  String _text(String key) => _l10n.translate(key);
+  FocusNode get searchFocusNode => _searchAction.focus;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = BrowseController();
-    // The shared top nav bar hosts this screen's search field on wide
-    // layouts, and can only pick it up once this screen is mounted.
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = MbRefreshVisibility.isVisible(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.findAncestorStateOfType<MainScreenState>()?.updateTopNavBar();
+      if (mounted) _syncVisibility();
     });
   }
 
+  void _syncVisibility() =>
+      controller.setCatalogueActive(_visible && _section == 0);
+
   @override
   void dispose() {
-    _controller.dispose();
-    _searchFocusNode.dispose();
+    _searchAction.dispose();
+    controller.dispose();
     super.dispose();
   }
 
-  // ─── Search ──────────────────────────────────────────────────────────────
-
-  /// Leaves search mode and clears everything it set. Reached from the search
-  /// bar's back button and from a system back gesture, which must agree.
-  void _exitSearch() {
-    setState(() => _isSearching = false);
-    _controller.searchController.clear();
-    _controller.updateSearchQuery('');
-    _controller.updateFilters(SearchFilters());
-    _controller.resetSearchState();
+  void _selectSection(int index) {
+    if (index == _section) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _section = index;
+      if (index == 1) _mixOpened = true;
+    });
+    _syncVisibility();
   }
 
-  /// Runs a scanned ISBN through the controller and acts on the outcome:
-  /// straight to the series when one was found, a snack bar when not.
-  Future<void> _resolveScannedIsbn(String isbn) async {
-    final errorKey = await _controller.handleBarcodeScan(isbn);
-    if (!mounted) return;
-
-    if (errorKey == null) {
-      if (_controller.searchResults.isEmpty) return;
-      _logger.info(
-        'Successfully handled barcode scan, navigating to first result',
-      );
-      _navigateToDetail(_controller.searchResults.first);
-      return;
-    }
-
-    _logger.warning('Barcode scan handling failed with error key: $errorKey');
-    var message = LocalizationService().translate(errorKey);
-    // This one message names the title that was searched for.
-    if (errorKey == 'no_series_found_for') {
-      message = message.replaceAll(
-        '{title}',
-        _controller.searchController.text,
-      );
-    }
-    AppSnackBar.show(context, message, isError: true);
+  void enterSearchMode() {
+    _selectSection(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visible && _section == 0) _searchAction.open();
+    });
   }
 
-  // ─── Navigation ──────────────────────────────────────────────────────────
+  void applyExternalFilters(SearchFilters filters) {
+    controller.startSearchWithFilters(filters);
+    _selectSection(0);
+  }
 
-  void _navigateToBrowseResults(
-    String header,
-    String sortBy, {
-    String? type,
-    String? staff,
-    String? publisher,
-  }) {
-    _logger.info('Navigating to browse results');
-    Navigator.push(
-      context,
-      AppTransitions.slideRight(
-        BrowseResultsScreen(
-          sortType: header,
-          sortBy: sortBy,
-          type: type,
-          staff: staff,
-          publisher: publisher,
-          // A random sort needs a seed fixed up front, so paging through the
-          // results does not reshuffle them between pages.
-          randomSeed: sortBy == 'random'
-              ? BrowseController.generateRandomSeed()
-              : null,
+  Future<void> refresh() =>
+      _section == 0 ? controller.searchSeries() : Future.value();
+
+  Future<void> handleBarcodeScan() async {
+    if (_scanning) return;
+    _scanning = true;
+    final generation = controller.resultsGeneration;
+    try {
+      final isbn = await CameraScanLauncher.scan(context);
+      if (isbn == null ||
+          !mounted ||
+          generation != controller.resultsGeneration) {
+        return;
+      }
+      final result = await controller.resolveCatalogueBarcode(isbn);
+      if (!mounted || !_visible || _section != 0) return;
+      if (result.series case final series?) {
+        _openSeries(series);
+      } else if (result.error case final error?) {
+        AppSnackBar.show(
+          context,
+          _text(error).replaceAll('{title}', result.title),
+          isError: true,
+        );
+      }
+    } finally {
+      _scanning = false;
+    }
+  }
+
+  void _openSeries(Series series, {String? heroPrefix}) =>
+      Navigator.of(context).push(
+        AppTransitions.hierarchy(
+          context,
+          SeriesDetailScreen(series: series, heroTagPrefix: heroPrefix),
         ),
+      );
+
+  void _openFilters() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final binding = controller.bindingGeneration;
+    SearchFilterSheetLauncher.show(
+      context,
+      initialFilters: controller.currentFilters,
+      onApply: controller.updateFilters,
+      scope: (
+        changes: controller,
+        isCurrent: () => mounted && controller.bindingGeneration == binding,
+      ),
+      exclusion: (
+        selected: controller.excludeRequested,
+        available: controller.canExclude,
+        onApply: (value) => _settings.setHideLibrarySeriesInBrowse(value),
       ),
     );
   }
 
-  void _navigateToDetail(Series series) {
-    _logger.info('Navigating to series detail');
-    Navigator.push(
-      context,
-      AppTransitions.slideUp(SeriesDetailScreen(series: series)),
-    );
-  }
+  String? _quickValue(List<String> included, List<String> excluded) =>
+      excluded.isNotEmpty || included.length > 1
+      ? null
+      : included.firstOrNull ?? '';
 
-  void _navigateToMix() {
-    _logger.info('Navigating to MixScreen');
-    Navigator.push(context, AppTransitions.slideRight(const MixScreen()));
-  }
-
-  void _navigateToDiscoveryQueue() {
-    _logger.info('Navigating to DiscoveryQueueScreen');
-    Navigator.push(
-      context,
-      AppTransitions.slideRight(const DiscoveryQueueScreen()),
-    );
-  }
-
-  // ─── Build ───────────────────────────────────────────────────────────────
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([LocalizationService(), _controller]),
-      builder: (context, _) {
-        // On a wide layout the shared top nav bar owns the search field, so
-        // this screen neither draws its own nor treats back as "leave search".
-        final searchInNavBar = MainScreen.showSearchBarInTopNavBar(context);
-
-        return Actions(
-          actions: <Type, Action<Intent>>{
-            SearchIntent: CallbackAction<SearchIntent>(
-              onInvoke: (_) {
-                enterSearchMode();
-                return null;
-              },
-            ),
-            RefreshIntent: CallbackAction<RefreshIntent>(
-              onInvoke: (_) {
-                _controller.searchSeries();
-                return null;
-              },
-            ),
-          },
-          child: PopScope(
-            canPop: !_isSearching && !searchInNavBar,
-            onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
-              _exitSearch();
-            },
-            child: Scaffold(
-              backgroundColor: context.colors.background,
-              appBar: searchInNavBar
-                  ? null
-                  : BrowseAppBar(
-                      isSearching: _isSearching,
-                      controller: _controller,
-                      searchFocusNode: _searchFocusNode,
-                      onEnterSearch: enterSearchMode,
-                      onExitSearch: _exitSearch,
-                      onScanTap: handleBarcodeScan,
-                      onResultSelected: handleResultSelected,
+  Widget _quickFilters() {
+    final filters = controller.currentFilters;
+    final formats = {
+      '': _text('any'),
+      for (final type in ['manga', 'novel', 'manhwa', 'manhua', 'oel', 'other'])
+        type: _text('type_$type'),
+    };
+    final charts = {
+      if (controller.hasQuery) BrowseController.relevance: _text('relevance'),
+      'popularity_asc': _text('most_popular'),
+      'popularity_desc': _text('browse_least_popular'),
+      'score_desc': _text('highest_rated'),
+      'score_asc': _text('browse_lowest_rated'),
+      'trending': _text('trending'),
+      'latest': _text('recently_added'),
+    };
+    final periods = {
+      'trending_7d': _text('browse_trending_7d'),
+      'trending_30d': _text('browse_trending_30d'),
+    };
+    final format = _quickValue(filters.type, filters.typeNot);
+    final trending = periods.containsKey(controller.chart);
+    final selectedChart = trending ? 'trending' : controller.chart;
+    final custom = _text('browse_custom_filter');
+    return Row(
+      children: [
+        IconButton.filledTonal(
+          tooltip: _text('filters'),
+          onPressed: _openFilters,
+          isSelected: !filters.isEmpty,
+          style: filters.isEmpty
+              ? null
+              : IconButton.styleFrom(
+                  foregroundColor: context.colors.onAccent,
+                  backgroundColor: context.colors.accent,
+                ),
+          icon: const Icon(Icons.tune_rounded),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              spacing: 6,
+              children: [
+                QuickFilterMenu<String>(
+                  label: format == ''
+                      ? _text('browse_format')
+                      : formats[format] ?? custom,
+                  options: formats,
+                  value: format,
+                  active: format != '',
+                  onSelected: (value) => controller.updateFilters(
+                    filters.copyWith(
+                      type: [if (value.isNotEmpty) value],
+                      typeNot: [],
                     ),
-              body: NotificationListener<ScrollMetricsNotification>(
-                // A change in scroll extent — results arriving, or the window
-                // resizing — can leave the list short enough that no scroll
-                // event will ever fire to request the next page.
-                onNotification: (_) {
-                  _controller.checkScroll();
-                  return false;
-                },
-                child: WidgetUtils.responsiveConstraint(_buildBody()),
-              ),
-              floatingActionButton: _buildBackToTop(),
+                  ),
+                ),
+                QuickFilterMenu<String>(
+                  label: charts[selectedChart]!,
+                  value: selectedChart,
+                  defaultValue: controller.defaultContextChart,
+                  options: charts,
+                  icons: const {
+                    BrowseController.relevance: Icons.manage_search_rounded,
+                    'popularity_asc': Icons.trending_up_rounded,
+                    'popularity_desc': Icons.trending_down_rounded,
+                    'score_desc': Icons.star_outline_rounded,
+                    'score_asc': Icons.star_half_rounded,
+                    'trending': Icons.local_fire_department_outlined,
+                    'latest': Icons.auto_awesome_outlined,
+                  },
+                  onSelected: (value) => controller.setChart(
+                    value == 'trending' ? _period : value,
+                  ),
+                ),
+                AnimatedSize(
+                  duration: AppMotion.durationOf(context, AppMotion.fast),
+                  curve: AppMotion.emphasized,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: trending
+                      ? QuickFilterMenu<String>(
+                          label: periods[controller.chart]!,
+                          value: controller.chart,
+                          defaultValue: 'trending_7d',
+                          options: periods,
+                          onSelected: (value) {
+                            setState(() => _period = value);
+                            controller.setChart(value);
+                          },
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                ContentRatingQuickMenu(
+                  filters: filters,
+                  onSelected: controller.updateFilters,
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
-  Widget _buildBody() {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: AppConstants.horizontalPadding,
-        right: AppConstants.horizontalPadding,
-        top: 8.0,
-        bottom: 8.0,
-      ),
+  Widget _catalogueResults() {
+    final items = controller.seriesResults;
+    final filters = controller.currentFilters;
+    final blocked = blockedContentRatings(filters);
+    final empty = items.isEmpty;
+    final unavailable = controller.exclusionUnavailable;
+    final total = controller.matchingCount;
+    final scroll = controller.scrollController;
+    final retry = controller.nextPage != null
+        ? controller.loadMoreResults
+        : refresh;
+    final Widget results;
+    if (empty && controller.isLoading) {
+      results = SeriesListSkeleton(
+        isGrid: _settings.resolvedBrowseListStyle.isGrid,
+      );
+    } else if (empty) {
+      results = ListView(
+        controller: scroll,
+        children: [
+          if (controller.error == null &&
+              !unavailable &&
+              blocked.isEmpty &&
+              controller.nextPage == null)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(child: Text(_text('no_results'))),
+            ),
+        ],
+      );
+    } else {
+      results = BrowseResultsList(
+        results: items,
+        scrollController: scroll,
+        isLoading: false,
+        shouldShowRanking: false,
+        onSeriesTap: (series) =>
+            _openSeries(series, heroPrefix: 'browse_catalogue'),
+        heroTagPrefix: 'browse_catalogue',
+        extraBottomPadding: FloatingSearchAction.clearance,
+      );
+    }
+    return Expanded(
       child: Column(
         children: [
-          // The type tabs are hidden while filters are set: filters only apply
-          // to series, so the other tabs have nothing to offer.
-          if (_controller.isSearchMode && _controller.currentFilters.isEmpty)
-            BrowseTypeTabs(
-              selectedType: _controller.currentType,
-              onTypeChanged: _controller.setType,
-            ),
-          if (_controller.currentType == BrowseType.series)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4.0),
-              child: FilterChipsRow(
-                filters: _controller.currentFilters,
-                onFiltersChanged: _controller.updateFilters,
+          if (unavailable) Text(_text('browse_exclude_unavailable')),
+          if (blocked.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height / 3,
+              ),
+              child: SingleChildScrollView(
+                child: RestrictedContentNotice(filters: filters),
               ),
             ),
-          if (_controller.isSearchMode && _controller.totalResults > 0)
-            BrowseResultCount(
-              total: _controller.totalResults,
-              isCapped: _controller.isTotalCapped,
-              typeLabel: LocalizationService().translate(
-                _controller.currentType.name,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              if (total != null && total > 0)
+                BrowseResultCount(
+                  total: total,
+                  isCapped: false,
+                  typeLabel: _text('series'),
+                ),
+              ClearFiltersAction(
+                active: controller.hasResettableFilters,
+                onPressed: () {
+                  _period = 'trending_7d';
+                  controller.clearFilters();
+                },
               ),
-            ),
-          BrowseContent(
-            searchResults: _controller.searchResults,
-            browseType: _controller.currentType,
-            isLoading: _controller.isLoading,
-            isLoadingMore: _controller.isLoadingMore,
-            scrollController: _controller.scrollController,
-            error: _controller.error,
-            onRetry: _controller.searchSeries,
-            onNavigateToDetail: _navigateToDetail,
-            onNavigateToResults: _navigateToBrowseResults,
-            onNavigateToMix: _navigateToMix,
-            onNavigateToDiscoveryQueue: _navigateToDiscoveryQueue,
+            ],
           ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: MbPullToRefresh(
+              onRefresh: refresh,
+              visible: _section == 0,
+              reserveArtworkSpace: true,
+              child: SeamlessPagination(
+                key: ValueKey(controller.catalogueViewGeneration),
+                generation: controller.resultsGeneration,
+                controller: scroll,
+                ready:
+                    _visible &&
+                    _section == 0 &&
+                    !controller.isLoading &&
+                    !controller.isLoadingMore &&
+                    controller.error == null,
+                nextPage: controller.nextPage,
+                itemCount: items.length,
+                onNext: controller.loadMoreResults,
+                child: ScrollToTopViewport(controller: scroll, child: results),
+              ),
+            ),
+          ),
+          if (controller.error != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(child: Text(_text('catalogue_search_failed'))),
+                TextButton(onPressed: retry, child: Text(_text('retry'))),
+              ],
+            ),
         ],
       ),
     );
   }
 
-  Widget? _buildBackToTop() {
-    if (!_controller.showBackToTop) return null;
-    return WidgetUtils.tooltip(
-      message: LocalizationService().translate('back_to_top'),
-      child: FloatingActionButton(
-        onPressed: _controller.scrollToTop,
-        backgroundColor: context.colors.accent,
-        child: Icon(Icons.arrow_upward, color: context.colors.onAccent),
+  Widget _search() => WidgetUtils.responsiveConstraint(_searchContent());
+
+  Widget searchField() => MBSearchBar(
+    controller: controller.searchController,
+    focusNode: _searchAction.focus,
+    onChanged: controller.updateSearchQuery,
+    onSubmitted: (_) => refresh(),
+    onScanTap: handleBarcodeScan,
+    hintKey: 'browse_search_catalogue',
+    showFilterButton: false,
+    suggestionsAllowed: false,
+  );
+
+  Widget _searchContent() => FloatingSearchViewport(
+    controller: _searchAction,
+    enabled: _section == 0,
+    field: searchField(),
+    onClose: () => controller.updateSearchQuery(''),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(children: [_quickFilters(), _catalogueResults()]),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([controller, _settings, _l10n]),
+    builder: (context, _) => Actions(
+      actions: {
+        SearchIntent: CallbackAction<SearchIntent>(
+          onInvoke: (_) {
+            enterSearchMode();
+            return null;
+          },
+        ),
+        RefreshIntent: CallbackAction<RefreshIntent>(
+          onInvoke: (_) {
+            refresh();
+            return null;
+          },
+        ),
+      },
+      child: Scaffold(
+        backgroundColor: context.colors.background,
+        appBar: AppBar(
+          backgroundColor: context.colors.background,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: context.colors.text,
+          automaticallyImplyLeading: false,
+          centerTitle: true,
+          title: Text(
+            _text('browse').toUpperCase(),
+            style: AppTypography.display(
+              color: context.colors.text,
+              fontSize: 20,
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: _text('settings'),
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => SettingsScreen.show(context),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            LibrarySectionSelector(
+              labels: [_text('browse_search'), _text('mix')],
+              selected: _section,
+              onChanged: _selectSection,
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _section,
+                children: [
+                  ExcludeFocus(excluding: _section != 0, child: _search()),
+                  ExcludeFocus(
+                    excluding: _section != 1,
+                    child: _mixOpened
+                        ? const MixScreen(embedded: true)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }

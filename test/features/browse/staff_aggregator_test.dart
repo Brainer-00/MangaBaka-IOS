@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/utils/staff_aggregator.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
+import 'package:eirenyu/features/browse/utils/staff_aggregator.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
 
 Series _series({
   String id = '1',
@@ -19,44 +19,32 @@ Series _series({
 void main() {
   group('StaffAggregator.fromSeries', () {
     test('collects authors and artists', () {
-      final staff = StaffAggregator.fromSeries(
-        [
-          _series(authors: ['Kentaro Miura'], artists: ['Studio Gaga']),
-        ],
-        '',
-      );
+      final staff = StaffAggregator.fromSeries([
+        _series(authors: ['Kentaro Miura'], artists: ['Studio Gaga']),
+      ], '');
 
-      expect(staff.map((s) => s.name), containsAll(['Kentaro Miura', 'Studio Gaga']));
       expect(
-        staff.firstWhere((s) => s.name == 'Kentaro Miura').role,
-        'Author',
+        staff.map((s) => s.name),
+        containsAll(['Kentaro Miura', 'Studio Gaga']),
       );
-      expect(
-        staff.firstWhere((s) => s.name == 'Studio Gaga').role,
-        'Artist',
-      );
+      expect(staff.firstWhere((s) => s.name == 'Kentaro Miura').role, 'Author');
+      expect(staff.firstWhere((s) => s.name == 'Studio Gaga').role, 'Artist');
     });
 
     test('promotes someone credited both ways to Author / Artist', () {
-      final staff = StaffAggregator.fromSeries(
-        [
-          _series(authors: ['Naoki Urasawa'], artists: ['Naoki Urasawa']),
-        ],
-        '',
-      );
+      final staff = StaffAggregator.fromSeries([
+        _series(authors: ['Naoki Urasawa'], artists: ['Naoki Urasawa']),
+      ], '');
 
       expect(staff, hasLength(1));
       expect(staff.single.role, StaffAggregator.bothRoles);
     });
 
     test('folds one person across several series into one entry', () {
-      final staff = StaffAggregator.fromSeries(
-        [
-          _series(id: '1', authors: ['Kentaro Miura']),
-          _series(id: '2', authors: ['Kentaro Miura']),
-        ],
-        '',
-      );
+      final staff = StaffAggregator.fromSeries([
+        _series(id: '1', authors: ['Kentaro Miura']),
+        _series(id: '2', authors: ['Kentaro Miura']),
+      ], '');
 
       expect(staff, hasLength(1));
       expect(staff.single.name, 'Kentaro Miura');
@@ -65,26 +53,21 @@ void main() {
     test('filters collaborators the query did not ask for', () {
       // Searching a series by staff returns everyone credited on it, most of
       // whom the user did not search for.
-      final staff = StaffAggregator.fromSeries(
-        [
-          _series(authors: ['Kentaro Miura'], artists: ['Studio Gaga']),
-        ],
-        'miura',
-      );
+      final staff = StaffAggregator.fromSeries([
+        _series(authors: ['Kentaro Miura'], artists: ['Studio Gaga']),
+      ], 'miura');
 
       expect(staff, hasLength(1));
       expect(staff.single.name, 'Kentaro Miura');
     });
 
     test('gives the same person a stable id across pages', () {
-      final first = StaffAggregator.fromSeries(
-        [_series(authors: ['Kentaro Miura'])],
-        '',
-      );
-      final second = StaffAggregator.fromSeries(
-        [_series(id: '2', authors: ['Kentaro Miura'])],
-        '',
-      );
+      final first = StaffAggregator.fromSeries([
+        _series(authors: ['Kentaro Miura']),
+      ], '');
+      final second = StaffAggregator.fromSeries([
+        _series(id: '2', authors: ['Kentaro Miura']),
+      ], '');
 
       expect(first.single.id, second.single.id);
     });

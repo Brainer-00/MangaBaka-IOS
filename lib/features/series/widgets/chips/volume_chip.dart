@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
+import 'package:eirenyu/features/series/widgets/mini_badge.dart';
 
 class VolumeChip extends StatelessWidget {
   final String volume;
-  final int? progress;
+  final num? progress;
   final bool inLibrary;
   final VoidCallback? onTap;
 
@@ -21,9 +21,6 @@ class VolumeChip extends StatelessWidget {
 
     if (inLibrary) return const SizedBox.shrink();
 
-    return MiniBadge(
-      text: '$volume Vol.',
-      icon: Icons.shelves,
-    );
+    return MiniBadge(text: '$volume Vol.', icon: Icons.shelves);
   }
 }

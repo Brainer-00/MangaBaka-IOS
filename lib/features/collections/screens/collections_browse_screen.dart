@@ -1,27 +1,26 @@
 import 'dart:async';
 
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_pill.dart';
-import 'package:mangabaka_app/core/widgets/design/mb_screen_header.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_results_screen.dart';
-import 'package:mangabaka_app/features/collections/models/edition.dart';
-import 'package:mangabaka_app/features/collections/screens/collection_detail_screen.dart';
-import 'package:mangabaka_app/features/collections/services/collection_service.dart';
-import 'package:mangabaka_app/features/collections/widgets/collection_card.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/publisher/services/publisher_search_service.dart';
-import 'package:mangabaka_app/features/series/models/series_collection.dart';
-import 'package:mangabaka_app/shared/transitions/app_transitions.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/design/mb_pill.dart';
+import 'package:eirenyu/core/widgets/design/mb_screen_header.dart';
+import 'package:eirenyu/features/browse/screens/browse_results_screen.dart';
+import 'package:eirenyu/features/collections/models/edition.dart';
+import 'package:eirenyu/features/collections/screens/collection_detail_screen.dart';
+import 'package:eirenyu/features/collections/services/collection_service.dart';
+import 'package:eirenyu/features/collections/widgets/collection_card.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/services/publisher_search_service.dart';
+import 'package:eirenyu/features/series/models/series_collection.dart';
+import 'package:eirenyu/shared/transitions/app_transitions.dart';
 
 /// Browse collections and editions.
 ///
@@ -37,7 +36,8 @@ class CollectionsBrowseScreen extends StatefulWidget {
   /// Opens the browser over the current screen.
   static void open(BuildContext context, {Publisher? publisher}) =>
       Navigator.of(context).push(
-        AppTransitions.slideRight(
+        AppTransitions.hierarchy(
+          context,
           CollectionsBrowseScreen(initialPublisher: publisher),
         ),
       );
@@ -231,7 +231,10 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
 
   void _openCollection(SeriesCollection collection) {
     Navigator.of(context).push(
-      AppTransitions.slideRight(CollectionDetailScreen(collection: collection)),
+      AppTransitions.hierarchy(
+        context,
+        CollectionDetailScreen(collection: collection),
+      ),
     );
   }
 
@@ -240,69 +243,8 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = LocalizationService();
-    if (DesktopLayout.isActive(context)) {
-      return _buildDesktop(l10n);
-    }
-    return _buildMobile(l10n);
-  }
 
-  Widget _buildDesktop(LocalizationService l10n) {
-    final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DesktopPageHeader(
-            leading: DesktopIconButton(
-              icon: Icons.arrow_back_rounded,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            title: l10n.translate('collections_and_editions'),
-            subtitle: _publisher?.name,
-            actions: [
-              DesktopSegmented<int>(
-                value: _tabs.index,
-                segments: [
-                  (
-                    0,
-                    l10n.translate('tab_collections'),
-                    Icons.collections_bookmark_rounded,
-                  ),
-                  (1, l10n.translate('editions'), Icons.auto_stories_rounded),
-                ],
-                onChanged: (index) {
-                  _tabs.animateTo(index);
-                  setState(() {});
-                },
-              ),
-            ],
-          ),
-          Expanded(
-            child: WidgetUtils.responsiveConstraint(
-              maxWidth: 960,
-              // Not a TabBarView: its sideways page slide is a phone gesture.
-              // With a click and a wide window the tabs fade over one another
-              // instead, and each keeps its scroll position.
-              Stack(
-                children: [
-                  for (final (index, tab) in [
-                    _collectionsTab(l10n),
-                    _editionsTab(l10n),
-                  ].indexed)
-                    Positioned.fill(
-                      child: _DesktopTabLayer(
-                        active: _tabs.index == index,
-                        child: tab,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return _buildMobile(l10n);
   }
 
   Widget _buildMobile(LocalizationService l10n) {
@@ -399,43 +341,51 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
 
   Widget _publisherPicker(LocalizationService l10n) {
     final colors = context.colors;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        TextField(
-          controller: _query,
-          onChanged: _onQueryChanged,
-          textInputAction: TextInputAction.search,
-          style: AppTypography.sans(color: colors.text),
-          decoration: InputDecoration(
-            hintText: l10n.translate('search_publishers_hint'),
-            suffixIcon: _searching
-                ? Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.accentOn(
-                          colors.surfaceRaised,
-                          minimum: 3,
+    return ScrollToTopViewport(
+      child: ListView(
+        key: const PageStorageKey('collection-publishers'),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        children: [
+          TextField(
+            controller: _query,
+            onChanged: _onQueryChanged,
+            textInputAction: TextInputAction.search,
+            style: AppTypography.sans(color: colors.text),
+            decoration: InputDecoration(
+              hintText: l10n.translate('search_publishers_hint'),
+              suffixIcon: _searching
+                  ? Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colors.accentOn(
+                            colors.surfaceRaised,
+                            minimum: 3,
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : null,
+                    )
+                  : null,
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        if (_matches.isEmpty && _query.text.trim().isEmpty)
-          _hint(l10n.translate('collections_pick_publisher'))
-        else if (_matches.isEmpty && !_searching)
-          _hint(l10n.translate('no_results'))
-        else
-          for (final p in _matches)
-            _PublisherRow(publisher: p, onTap: () => _choosePublisher(p)),
-      ],
+          const SizedBox(height: 16),
+          if (_matches.isEmpty && _query.text.trim().isEmpty)
+            _hint(l10n.translate('collections_pick_publisher'))
+          else if (_matches.isEmpty && !_searching)
+            _hint(l10n.translate('no_results'))
+          else
+            for (final p in _matches)
+              _PublisherRow(publisher: p, onTap: () => _choosePublisher(p)),
+        ],
+      ),
     );
   }
 
@@ -587,7 +537,8 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
                 ),
                 onPressed: () {
                   Navigator.of(context).push(
-                    AppTransitions.slideRight(
+                    AppTransitions.hierarchy(
+                      context,
                       BrowseResultsScreen(
                         sortType: publisher.name,
                         sortBy: 'name_asc',
@@ -624,27 +575,35 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
       ],
     );
 
-    return ListView.builder(
+    return ScrollToTopViewport(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      // Header, the collections, then one footer item for the loading, retry
-      // and empty states.
-      itemCount: shown.length + 2,
-      itemBuilder: (context, index) {
-        if (index == 0) return header;
-        if (index <= shown.length) {
-          final c = shown[index - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: CollectionCard(
-              collection: c,
-              showPublisher: false,
-              onTap: () => _openCollection(c),
-            ),
-          );
-        }
-        return _listFooter(l10n, shown.isEmpty);
-      },
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        // Header, the collections, then one footer item for the loading, retry
+        // and empty states.
+        itemCount: shown.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) return header;
+          if (index <= shown.length) {
+            final c = shown[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: CollectionCard(
+                collection: c,
+                showPublisher: false,
+                onTap: () => _openCollection(c),
+              ),
+            );
+          }
+          return _listFooter(l10n, shown.isEmpty);
+        },
+      ),
     );
   }
 
@@ -686,32 +645,40 @@ class _CollectionsBrowseScreenState extends State<CollectionsBrowseScreen>
     if (editions == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        if (_publisher == null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              l10n.translate('editions_pick_publisher'),
-              style: AppTypography.sans(
-                color: MbPalette.ensureContrast(
-                  colors.textMuted,
-                  colors.background,
-                  minimum: 4.5,
+    return ScrollToTopViewport(
+      child: ListView(
+        key: const PageStorageKey('collection-editions'),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          ScrollToTopViewport.clearance,
+        ),
+        children: [
+          if (_publisher == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                l10n.translate('editions_pick_publisher'),
+                style: AppTypography.sans(
+                  color: MbPalette.ensureContrast(
+                    colors.textMuted,
+                    colors.background,
+                    minimum: 4.5,
+                  ),
+                  fontSize: 13.5,
+                  height: 1.4,
                 ),
-                fontSize: 13.5,
-                height: 1.4,
               ),
             ),
-          ),
-        for (final e in editions)
-          _EditionRow(
-            edition: e,
-            selected: _editionFilter == e.name,
-            onTap: _publisher == null ? null : () => _pickEdition(e),
-          ),
-      ],
+          for (final e in editions)
+            _EditionRow(
+              edition: e,
+              selected: _editionFilter == e.name,
+              onTap: _publisher == null ? null : () => _pickEdition(e),
+            ),
+        ],
+      ),
     );
   }
 
@@ -835,45 +802,6 @@ class _EditionRow extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One tab of the desktop Collections/Editions switcher.
-///
-/// All tabs stay laid out under one another; the active one fades in with a
-/// slight rise while the others fade out and stop taking clicks or focus. The
-/// outgoing tab clears quickly and the incoming one waits a beat, so the two
-/// are never both half-visible for long.
-class _DesktopTabLayer extends StatelessWidget {
-  final bool active;
-  final Widget child;
-
-  const _DesktopTabLayer({required this.active, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !active,
-      child: ExcludeFocus(
-        excluding: !active,
-        child: ExcludeSemantics(
-          excluding: !active,
-          child: AnimatedOpacity(
-            opacity: active ? 1 : 0,
-            duration: const Duration(milliseconds: 260),
-            curve: active
-                ? const Interval(0.3, 1, curve: Curves.easeOut)
-                : const Interval(0, 0.45, curve: Curves.easeIn),
-            child: AnimatedSlide(
-              offset: active ? Offset.zero : const Offset(0, 0.02),
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              child: child,
             ),
           ),
         ),

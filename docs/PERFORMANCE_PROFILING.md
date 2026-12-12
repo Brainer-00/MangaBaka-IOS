@@ -1,7 +1,7 @@
 # Performance Profiling Guide
 
 This guide is a measurement plan, not performance evidence. Record actual
-profile-mode results before describing MangaBaka iOS as fast, smooth, or
+profile-mode results before describing EirenYu as fast, smooth, or
 memory-stable.
 
 ## Existing Windows-side harnesses

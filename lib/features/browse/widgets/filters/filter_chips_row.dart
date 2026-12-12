@@ -1,21 +1,26 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/widgets/filters/quick_filter_pill.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
 
 class FilterChipsRow extends StatelessWidget {
   final SearchFilters filters;
   final ValueChanged<SearchFilters> onFiltersChanged;
+  final bool horizontal;
+  final bool showClear;
 
   const FilterChipsRow({
     super.key,
     required this.filters,
     required this.onFiltersChanged,
+    this.horizontal = false,
+    this.showClear = true,
   });
 
   @override
@@ -26,16 +31,6 @@ class FilterChipsRow extends StatelessWidget {
         final l10n = LocalizationService();
         final metadata = getIt<MetadataService>();
         final chips = <Widget>[];
-        final resetBackground = Color.alphaBlend(
-          context.colors.error.withValues(alpha: 0.1),
-          context.colors.background,
-        );
-        final resetForeground = MbPalette.ensureContrast(
-          context.colors.error,
-          resetBackground,
-          minimum: 4.5,
-        );
-
         // Sort By
         if (filters.sortBy != null && filters.sortBy!.isNotEmpty) {
           final label = _getSortLabel(filters.sortBy!, l10n);
@@ -162,6 +157,18 @@ class FilterChipsRow extends StatelessWidget {
           );
         }
 
+        for (final publisher in filters.publisherSelections.entries) {
+          chips.add(
+            _buildChip(context, publisher.value, () {
+              final remaining = Map<int, String>.of(filters.publisherSelections)
+                ..remove(publisher.key);
+              onFiltersChanged(
+                filters.copyWith(publisherSelections: remaining),
+              );
+            }),
+          );
+        }
+
         // Rating
         if (filters.ratingLower > 0 || filters.ratingUpper < 100) {
           chips.add(
@@ -203,77 +210,103 @@ class FilterChipsRow extends StatelessWidget {
           );
         }
 
-        // Year
-        if (filters.publishedYearLower != null ||
-            filters.publishedYearUpper != null) {
-          final yearText =
-              filters.publishedYearLower != null &&
-                  filters.publishedYearUpper != null
-              ? '${filters.publishedYearLower}-${filters.publishedYearUpper}'
-              : (filters.publishedYearLower != null
-                    ? '>= ${filters.publishedYearLower}'
-                    : '<= ${filters.publishedYearUpper}');
+        void addRange(
+          String key,
+          Object? lower,
+          Object? upper,
+          SearchFilters Function() clear,
+        ) {
+          if (lower == null && upper == null) return;
+          final any = l10n.translate('any');
           chips.add(
             _buildChip(
               context,
-              '${l10n.translate('publication_year')}: $yearText',
-              () {
-                onFiltersChanged(
-                  filters.copyWithYear(
-                    publishedYearLower: null,
-                    publishedYearUpper: null,
-                  ),
-                );
-              },
+              '${l10n.translate(key)} ${lower ?? any} – ${upper ?? any}',
+              () => onFiltersChanged(clear()),
             ),
           );
         }
 
+        void addGroup(String key, bool active, SearchFilters Function() clear) {
+          if (active) {
+            chips.add(
+              _buildChip(
+                context,
+                l10n.translate(key),
+                () => onFiltersChanged(clear()),
+              ),
+            );
+          }
+        }
+
+        addGroup(
+          'content_rating',
+          filters.contentRating.isNotEmpty ||
+              filters.contentRatingNot.isNotEmpty,
+          () => filters.copyWith(contentRating: [], contentRatingNot: []),
+        );
+        addGroup(
+          'filter_available_language',
+          filters.availableLanguage.isNotEmpty,
+          () => filters.copyWith(availableLanguage: []),
+        );
+        addGroup(
+          'filter_original_language',
+          filters.originalLanguage.isNotEmpty,
+          () => filters.copyWith(originalLanguage: []),
+        );
+        addRange(
+          'filter_started_publishing',
+          filters.publishedStartLower ?? filters.publishedYearLower,
+          filters.publishedStartUpper ?? filters.publishedYearUpper,
+          () => filters.copyWithYear(),
+        );
+        addRange(
+          'filter_finished_publishing',
+          filters.publishedEndLower,
+          filters.publishedEndUpper,
+          () => filters.copyWith(
+            publishedEndLower: null,
+            publishedEndUpper: null,
+          ),
+        );
+        addRange(
+          'filter_chapter_bounds',
+          filters.chaptersLower,
+          filters.chaptersUpper,
+          () => filters.copyWith(chaptersLower: null, chaptersUpper: null),
+        );
+        addRange(
+          'filter_volume_bounds',
+          filters.volumesLower,
+          filters.volumesUpper,
+          () => filters.copyWith(volumesLower: null, volumesUpper: null),
+        );
+
         if (chips.isEmpty) return const SizedBox.shrink();
 
+        if (showClear) {
+          chips.add(
+            ClearFiltersAction(
+              active: true,
+              onPressed: () => onFiltersChanged(SearchFilters()),
+            ),
+          );
+        }
+        final content = Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: chips,
+        );
         return Padding(
           padding: const EdgeInsets.only(left: 12, right: 12, bottom: 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ...chips,
-              GestureDetector(
-                onTap: () => onFiltersChanged(SearchFilters()),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: resetBackground,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.refresh_rounded,
-                        size: 16,
-                        color: resetForeground,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.translate('reset').toUpperCase(),
-                        style: AppTypography.sans(
-                          color: resetForeground,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: horizontal
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: content,
+                )
+              : content,
         );
       },
     );

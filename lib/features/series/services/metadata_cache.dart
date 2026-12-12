@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Disk persistence for the genre and tag vocabularies.

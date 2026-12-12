@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/browse/widgets/search/mb_search_bar.dart';
-import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/controllers/browse_controller.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/browse/widgets/search/mb_search_bar.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 /// The Browse screen's app bar, in its two states: the title with its actions,
 /// and the search field that replaces them.
@@ -119,13 +119,15 @@ class BrowseResultCount extends StatelessWidget {
             color: context.colors.textMuted,
           ),
           const SizedBox(width: 6),
-          Text(
-            '$total${isCapped ? '+' : ''} $typeLabel',
-            style: AppTypography.sans(
-              color: context.colors.textMuted,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.0,
+          Flexible(
+            child: Text(
+              '$total${isCapped ? '+' : ''} $typeLabel',
+              style: AppTypography.sans(
+                color: context.colors.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.0,
+              ),
             ),
           ),
         ],

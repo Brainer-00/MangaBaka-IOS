@@ -1,21 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/widgets/app_snack_bar.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_surfaces.dart';
-import 'package:mangabaka_app/features/profile/widgets/settings/settings_components.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/widgets/app_snack_bar.dart';
+import 'package:eirenyu/features/profile/widgets/settings/settings_components.dart';
 
-/// Privacy disclosures and legal resources for this independent client.
+/// About, privacy disclosures, and legal resources for EirenYu.
 ///
 /// The content has no authentication dependency and is shared by the phone,
-/// landscape-dialog, and desktop settings presentations.
+/// and landscape Settings presentations.
 class PrivacyLegalScreen extends StatelessWidget {
   const PrivacyLegalScreen({super.key});
 
@@ -142,10 +139,7 @@ class PrivacyLegalContent extends StatelessWidget {
       children: [
         _PrivacySummary(l10n: l10n),
         const SizedBox(height: 24),
-        if (DesktopLayout.isActive(context))
-          _DesktopLegalActions(l10n: l10n, actions: actions)
-        else
-          _MobileLegalActions(l10n: l10n, actions: actions),
+        _MobileLegalActions(l10n: l10n, actions: actions),
       ],
     );
   }
@@ -231,14 +225,6 @@ class _PrivacySummary extends StatelessWidget {
       ),
     );
 
-    if (DesktopLayout.isActive(context)) {
-      return DesktopCard(
-        color: context.colors.surface,
-        showBorder: false,
-        padding: EdgeInsets.zero,
-        child: summary,
-      );
-    }
     return SettingsGroup(children: [summary]);
   }
 }
@@ -335,149 +321,6 @@ class _MobileLegalActions extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _DesktopLegalActions extends StatelessWidget {
-  final LocalizationService l10n;
-  final List<_LegalAction> actions;
-
-  const _DesktopLegalActions({required this.l10n, required this.actions});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DesktopSectionTitle(
-          title: l10n.translate('project_documents'),
-          color: context.colors.text,
-        ),
-        _card(context, actions.take(5).toList()),
-        const SizedBox(height: 24),
-        DesktopSectionTitle(
-          title: l10n.translate('service_policies'),
-          color: context.colors.text,
-        ),
-        _card(context, actions.skip(5).toList()),
-      ],
-    );
-  }
-
-  Widget _card(BuildContext context, List<_LegalAction> items) {
-    return DesktopCard(
-      color: context.colors.surface,
-      showBorder: false,
-      child: Column(
-        children: [
-          for (var index = 0; index < items.length; index++) ...[
-            if (index > 0) const Divider(height: 24),
-            DesktopSettingRow(
-              titleColor: context.colors.text,
-              subtitleColor: MbPalette.ensureContrast(
-                context.colors.textMuted,
-                context.colors.surface,
-                minimum: 4.5,
-              ),
-              iconColor: MbPalette.ensureContrast(
-                context.colors.textMuted,
-                context.colors.surface,
-                minimum: 3,
-              ),
-              icon: items[index].icon,
-              title: l10n.translate(items[index].titleKey),
-              subtitle: l10n.translate(items[index].subtitleKey),
-              control: _KeyboardAccessibleDesktopAction(
-                label: l10n.translate(items[index].external ? 'open' : 'view'),
-                icon: items[index].external
-                    ? Icons.open_in_new_rounded
-                    : Icons.arrow_forward_rounded,
-                onPressed: items[index].onTap,
-                link: items[index].external,
-                foregroundColor: context.colors.text,
-                backgroundColor: context.colors.surfaceRaised,
-                hoverColor: context.colors.border,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _KeyboardAccessibleDesktopAction extends StatefulWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool link;
-  final Color foregroundColor;
-  final Color backgroundColor;
-  final Color hoverColor;
-
-  const _KeyboardAccessibleDesktopAction({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    required this.link,
-    required this.foregroundColor,
-    required this.backgroundColor,
-    required this.hoverColor,
-  });
-
-  @override
-  State<_KeyboardAccessibleDesktopAction> createState() =>
-      _KeyboardAccessibleDesktopActionState();
-}
-
-class _KeyboardAccessibleDesktopActionState
-    extends State<_KeyboardAccessibleDesktopAction> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-      },
-      actions: <Type, Action<Intent>>{
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            widget.onPressed();
-            return null;
-          },
-        ),
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppConstants.pillRadius),
-          border: _focused
-              ? Border.all(
-                  color: context.colors.accentOn(
-                    context.colors.surface,
-                    minimum: 3,
-                  ),
-                  width: 2,
-                )
-              : null,
-        ),
-        child: Semantics(
-          button: true,
-          link: widget.link,
-          child: DesktopPillButton(
-            label: widget.label,
-            icon: widget.icon,
-            onPressed: widget.onPressed,
-            foregroundColor: widget.foregroundColor,
-            backgroundColor: widget.backgroundColor,
-            hoverColor: widget.hoverColor,
-          ),
-        ),
-      ),
     );
   }
 }

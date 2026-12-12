@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_search_filter.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_search_filter.dart';
 
 Series _series({String rating = '0', String contentRating = 'safe'}) =>
     Series.fromJson({
@@ -70,8 +70,8 @@ void main() {
   });
 
   group('SeriesSearchFilter.normalizedRating', () {
-    test('scales the 0-10 form up to 0-100', () {
-      expect(SeriesSearchFilter.normalizedRating(_series(rating: '8.5')), 85);
+    test('keeps low catalogue ratings on the 0-100 scale', () {
+      expect(SeriesSearchFilter.normalizedRating(_series(rating: '8.5')), 8.5);
     });
 
     test('leaves a value already on the 0-100 scale alone', () {

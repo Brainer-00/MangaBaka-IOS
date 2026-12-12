@@ -4,11 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/features/series/services/series_autocomplete_service.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/features/series/services/series_autocomplete_service.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +49,50 @@ void main() {
   tearDown(() => service.dispose());
 
   group('SeriesAutocompleteService', () {
+    test(
+      'mounted and reused suggestions observe catalogue restriction',
+      () async {
+        final catalogue = SeriesService();
+        getIt.registerSingleton<SeriesService>(catalogue);
+        addTearDown(resetServiceLocator);
+        responses.add(
+          http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 23,
+                  'state': 'active',
+                  'type': 'manga',
+                  'title': 'Visible',
+                  'content_rating': 'safe',
+                  'last_updated_at': '2026-12-01T00:00:00Z',
+                },
+              ],
+            }),
+            200,
+          ),
+        );
+        var displayed = <AutocompleteSeriesResult>[];
+        service.search('visible', onResults: (results) => displayed = results);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(displayed.single.title, 'Visible');
+        catalogue.precacheSeries(
+          Series.fromJson({
+            'id': 23,
+            'state': 'active',
+            'content_rating': 'erotica',
+            'last_updated_at': '2026-12-02T00:00:00Z',
+          }),
+          lean: true,
+        );
+        expect(displayed, isEmpty);
+        service.search('visible', onResults: (results) => displayed = results);
+        expect(displayed, isEmpty);
+        expect(requests, 1);
+      },
+    );
+
     test('search returns empty for short queries', () {
       List<AutocompleteSeriesResult>? results;
       service.search('a', onResults: (res) => results = res);

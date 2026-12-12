@@ -1,1 +1,1 @@
-export 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
+export 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';

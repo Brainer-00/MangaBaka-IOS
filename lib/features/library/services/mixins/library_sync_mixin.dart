@@ -1,287 +1,397 @@
 import 'dart:async';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/features/library/constants/library_constants.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart'
-    as api;
+import 'dart:io';
 
-const String _lastSyncKey = AppConstants.lastSyncKey;
-const String _isIncompleteKey =
-    '${AppConstants.prefixStorageKey}library_is_incomplete';
+import 'package:http/http.dart' as http;
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
+import 'package:eirenyu/features/library/models/library_changes_page.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/features/library/services/mixins/library_crud_mixin.dart';
 
-mixin LibrarySyncMixin on LibraryServiceBase {
-  bool _hasPerformedInitialSync = false;
-  Future<void>? _initialSyncTask;
+mixin LibrarySyncMixin on LibraryServiceBase, LibraryCrudMixin {
+  static const _automaticCooldown = Duration(seconds: 30);
+  Object? _syncRun;
+  Completer<void>? _interruptRun;
+  Future<void>? _running;
+  int _cancelGeneration = 0;
+  LibraryCacheLease? _pauseLease;
+  int _pauseCount = 0;
+  Completer<void>? _pauseReleased;
+  DateTime? _lastAttempt;
+  Timer? _mutationCatchUp;
+
+  int get maxSyncPages => AppConstants.libraryMaxPages;
+  DateTime get syncNow => DateTime.now();
 
   Future<bool> isLibraryIncomplete() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_isIncompleteKey) ?? false;
+    final lease = currentLease;
+    if (lease == null) return false;
+    final state = await owned.readState(lease.owner);
+    return identical(lease, currentLease) &&
+        (state?.feedCursor == null ||
+            state?.feedNeedsCatchUp == true ||
+            state?.bootstrapPending == true ||
+            syncStatus.value.pageLimitReached ||
+            syncStatus.value.isServerDown ||
+            syncStatus.value.error != null);
   }
 
-  Future<void> performInitialSyncIfNeeded() async {
-    if (_hasPerformedInitialSync) return;
-    if (_initialSyncTask != null) return _initialSyncTask;
-
-    _initialSyncTask = _doInitialSync();
-    return _initialSyncTask;
-  }
-
-  Future<void> _doInitialSync() async {
+  Future<void> retryInterruptedSync() async {
+    final lease = currentLease;
+    if (lease == null || !syncStatus.value.isServerDown) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final lastSync = prefs.getString(_lastSyncKey);
+      await _running;
+    } catch (_) {
+      // The failed attempt must settle before a recovery can take its place.
+    }
+    if (!identical(currentLease, lease) || !syncStatus.value.isServerDown) {
+      return;
+    }
+    try {
+      await syncFor(lease);
+    } catch (_) {
+      // The sync status already reports the failure.
+    }
+  }
 
-      if (lastSync != null) {
-        logger.info(
-          'Library already imported. Performing incremental catch-up.',
-        );
-        _hasPerformedInitialSync = true;
-        unawaited(syncLibrary());
+  Future<void> performInitialSyncIfNeeded() {
+    final lease = currentLease;
+    return lease == null ? Future.value() : _automaticSync(lease);
+  }
+
+  Future<void> _automaticSync(LibraryCacheLease lease) {
+    final running = _running;
+    if (running != null) return running;
+    final previous = _lastAttempt;
+    if (previous != null && syncNow.difference(previous) < _automaticCooldown) {
+      return Future.value();
+    }
+    return _start(lease);
+  }
+
+  @override
+  void cancelSync() => _cancelSync(preserveImportStatus: true);
+
+  void resetSyncForAccount() => _cancelSync(preserveImportStatus: false);
+
+  void _cancelSync({required bool preserveImportStatus}) {
+    _cancelGeneration++;
+    _mutationCatchUp?.cancel();
+    _mutationCatchUp = null;
+    final interrupt = _interruptRun;
+    _interruptRun = null;
+    if (interrupt != null && !interrupt.isCompleted) interrupt.complete();
+    // A manual cancellation must leave mutation pauses in place.
+    if (!preserveImportStatus) {
+      final released = _pauseReleased;
+      _pauseReleased = null;
+      _pauseLease = null;
+      _pauseCount = 0;
+      released?.complete();
+      _lastAttempt = null;
+    }
+    _syncRun = null;
+    _running = null;
+    syncStatus.value = preserveImportStatus
+        ? syncStatus.value.copyWith(isSyncing: false, clearError: true)
+        : const LibrarySyncStatus();
+  }
+
+  @override
+  void Function() pauseSyncForReconciliation(LibraryCacheLease lease) {
+    checkLease(lease);
+    if (_pauseCount++ == 0) {
+      _pauseLease = lease;
+      _pauseReleased = Completer<void>();
+      if (_syncRun != null) {
+        _syncRun = null;
+        _interruptRun?.complete();
+        syncStatus.value = syncStatus.value.copyWith(isSyncing: false);
+      }
+    }
+    final reservation = _pauseReleased;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      if (!identical(_pauseLease, lease) ||
+          !identical(_pauseReleased, reservation)) {
         return;
       }
+      if (--_pauseCount != 0) return;
+      _pauseReleased = null;
+      _pauseLease = null;
+      reservation!.complete();
+    };
+  }
 
-      logger.info('No previous sync found. Performing full initial import...');
-      await importFullLibrary();
-      if (!isSyncCancelled) {
-        _hasPerformedInitialSync = true;
+  bool get hasPendingLibraryWrites => _pauseCount > 0;
+
+  Future<void> syncLibrary() async {
+    final lease = currentLease;
+    if (lease == null) return;
+    await syncFor(lease);
+  }
+
+  Future<void> reconcileLibrary(LibraryCacheLease lease) => syncFor(lease);
+
+  @override
+  void scheduleMutationCatchUp(LibraryCacheLease lease) {
+    if (_running != null || _mutationCatchUp != null) return;
+    final authorization = auth.libraryAuthorizationGeneration;
+    _mutationCatchUp = Timer(const Duration(seconds: 1), () {
+      _mutationCatchUp = null;
+      if (!identical(currentLease, lease) ||
+          authorization != auth.libraryAuthorizationGeneration) {
+        return;
       }
-    } on NetworkException catch (e) {
-      logger.warning('Initial import failed (${e.runtimeType})');
-      _initialSyncTask = null;
-      rethrow;
-    } catch (e) {
-      logger.severe('Failed to perform initial import (${e.runtimeType})');
-      _initialSyncTask = null;
-      rethrow;
-    }
+      unawaited(
+        syncFor(lease).catchError((Object error) {
+          logger.warning(
+            'Library mutation catch-up failed (${error.runtimeType})',
+          );
+        }),
+      );
+    });
   }
 
   Future<void> importFullLibrary() async {
-    if (syncStatus.value.isSyncing) return;
+    final lease = requireLease();
+    final generation = _cancelGeneration;
+    var running = _running;
+    while (running != null) {
+      try {
+        await running;
+      } catch (_) {
+        // An explicit repair is still available after a failed poll.
+      }
+      checkLease(lease);
+      if (generation != _cancelGeneration) return;
+      running = _running;
+    }
+    await _start(lease, rebuild: true);
+  }
 
-    setIsSyncCancelled(false);
-    syncStatus.value = LibrarySyncStatus(isSyncing: true);
+  @override
+  Future<void> syncFor(LibraryCacheLease lease) {
+    checkLease(lease);
+    final existing = _running;
+    if (existing != null) {
+      return existing;
+    }
+    return _start(lease);
+  }
 
+  Future<void> _start(LibraryCacheLease lease, {bool rebuild = false}) {
+    checkLease(lease);
+    _mutationCatchUp?.cancel();
+    _mutationCatchUp = null;
+    final generation = _cancelGeneration;
+    _lastAttempt = syncNow;
+    final future = Future<void>.microtask(
+      () => _runLogicalSync(lease, generation, rebuild),
+    );
+    return _running = future;
+  }
+
+  Future<void> _runLogicalSync(
+    LibraryCacheLease lease,
+    int generation,
+    bool rebuild,
+  ) async {
+    final authorization = auth.libraryAuthorizationGeneration;
+    bool active() =>
+        generation == _cancelGeneration &&
+        identical(currentLease, lease) &&
+        auth.libraryAuthorizationGeneration == authorization;
+    var completed = false;
     try {
-      var totalFetched = 0;
-      final fetchedIds = <String>[];
-      final result = await importSlice(
-        onProgress: (n, ids) {
-          totalFetched += n;
-          fetchedIds.addAll(ids);
-          syncStatus.value = syncStatus.value.copyWith(
-            currentEntries: totalFetched,
-            error: null,
-          );
-        },
-      );
-
-      if (!result.hitCap && !isSyncCancelled && fetchedIds.isNotEmpty) {
-        await database.libraryEntriesDao.deleteEntriesNotIn(fetchedIds);
+      while (active()) {
+        final pause = _pauseReleased;
+        if (pause != null) {
+          await pause.future;
+          continue;
+        }
+        final run = Object();
+        final interrupted = Completer<void>();
+        _syncRun = run;
+        _interruptRun = interrupted;
+        await Future.any([
+          _sync(
+            lease,
+            run,
+            rebuild: rebuild,
+            onStartedRebuild: () {
+              if (identical(_syncRun, run)) rebuild = false;
+            },
+          ),
+          interrupted.future,
+        ]);
+        if (identical(_syncRun, run)) {
+          completed = true;
+          return;
+        }
       }
-
-      if (!isSyncCancelled) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool(_isIncompleteKey, result.hitCap);
-        final watermark =
-            result.newestWatermark ?? DateTime.now().toUtc().toIso8601String();
-        await prefs.setString(_lastSyncKey, watermark);
+    } finally {
+      if (active()) {
+        _lastAttempt = syncNow;
+        _running = null;
+        _syncRun = null;
+        _interruptRun = null;
+        syncStatus.value = syncStatus.value.copyWith(
+          isSyncing: false,
+          refreshFailed: completed ? false : null,
+        );
       }
-
-      syncStatus.value = syncStatus.value.copyWith(isSyncing: false);
-    } catch (e) {
-      syncStatus.value = syncStatus.value.copyWith(
-        isSyncing: false,
-        error: e.toString(),
-      );
-      rethrow;
     }
   }
 
-  Future<({bool hitCap, List<String> fetchedIds, String? newestWatermark})>
-  importSlice({
-    required void Function(int fetched, List<String> fetchedIds) onProgress,
+  Future<void> _sync(
+    LibraryCacheLease lease,
+    Object run, {
+    required bool rebuild,
+    required void Function() onStartedRebuild,
   }) async {
-    var page = 1;
-    final int apiPageCap = AppConstants.libraryMaxPages;
-    final allFetchedIds = <String>[];
-    String? newestWatermark;
-
-    while (page <= apiPageCap) {
-      if (isSyncCancelled) {
-        return (
-          hitCap: false,
-          fetchedIds: allFetchedIds,
-          newestWatermark: newestWatermark,
-        );
-      }
-
-      final token = await auth.getValidAccessToken();
-      final result = await fetchPage(token, page, sortBy: 'updated_at_desc');
-      final entries = result.entries;
-
-      if (result.isError) {
-        return (
-          hitCap: true,
-          fetchedIds: allFetchedIds,
-          newestWatermark: newestWatermark,
-        );
-      }
-
-      if (page == 1 && entries.isNotEmpty) {
-        final e = entries.first;
-        newestWatermark =
-            e.updatedAt ??
-            e.createdAt ??
-            '${e.id}|${e.state}|${e.progressChapter ?? 0}';
-      }
-
-      await saveEntries(entries);
-      final ids = entries.map((e) => e.id).toList();
-      allFetchedIds.addAll(ids);
-      onProgress(entries.length, ids);
-
-      if (entries.isEmpty || entries.length < LibraryConstants.pageLimit) {
-        return (
-          hitCap: false,
-          fetchedIds: allFetchedIds,
-          newestWatermark: newestWatermark,
-        );
-      }
-      page++;
-    }
-    return (
-      hitCap: true,
-      fetchedIds: allFetchedIds,
-      newestWatermark: newestWatermark,
-    );
-  }
-
-  @override
-  Future<void> syncLibrary({String? state}) async {
-    if (syncStatus.value.isSyncing) {
-      logger.info(
-        'Sync already in progress, skipping incremental sync request.',
-      );
-      return;
+    final authorization = auth.libraryAuthorizationGeneration;
+    bool live() =>
+        identical(_syncRun, run) &&
+        identical(currentLease, lease) &&
+        auth.libraryAuthorizationGeneration == authorization;
+    void checkRun() {
+      if (!live()) throw StateError('Library sync no longer active');
     }
 
-    logger.info(
-      'Starting incremental library sync (state filter: ${state != null})',
+    syncStatus.value = syncStatus.value.copyWith(
+      isSyncing: true,
+      currentEntries: 0,
+      clearError: true,
+      pageLimitReached: false,
     );
-    setIsSyncCancelled(false);
-    syncStatus.value = LibrarySyncStatus(isSyncing: true);
-
+    var bootstrapPending = rebuild;
+    var count = 0;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final lastSyncStr = prefs.getString(_lastSyncKey);
-      final lastSync = lastSyncStr != null ? parseAsUtc(lastSyncStr) : null;
-
-      logger.fine('Loaded last sync watermark: ${lastSyncStr != null}');
-      String? newestEntryTimestamp;
-
-      var page = 1;
-      var totalFetched = 0;
-      const maxSyncPages = 10;
-
-      while (page <= maxSyncPages) {
-        if (isSyncCancelled) {
-          logger.info('Incremental sync cancelled at page $page');
-          break;
-        }
-
-        final token = await auth.getValidAccessToken();
-        final result = await fetchPage(
-          token,
-          page,
-          sortBy: 'updated_at_desc',
-          state: state,
+      var checkpoint = (await owned.readState(lease.owner))!;
+      checkRun();
+      if (rebuild ||
+          (checkpoint.feedCursor == null && !checkpoint.bootstrapPending)) {
+        checkpoint = await owned.beginFeedBootstrap(
+          lease,
+          beforeCommit: checkRun,
         );
-        final entries = result.entries;
-
-        if (entries.isEmpty) {
-          logger.fine('No entries returned for page $page, stopping sync');
-          break;
-        }
-
-        bool reachedKnown = false;
-        final newEntries = <api.LibraryEntry>[];
-
-        for (final e in entries) {
-          final dateStr = e.updatedAt ?? e.createdAt;
-          newestEntryTimestamp ??=
-              dateStr ?? '${e.id}|${e.state}|${e.progressChapter ?? 0}';
-
-          bool isNew = true;
-          if (dateStr != null) {
-            final entryDate = parseAsUtc(dateStr);
-            if (lastSync != null &&
-                entryDate != null &&
-                !entryDate.isAfter(lastSync)) {
-              isNew = false;
-            }
-          } else if (lastSyncStr != null) {
-            if ('${e.id}|${e.state}|${e.progressChapter ?? 0}' == lastSyncStr) {
-              isNew = false;
-            }
-          }
-
-          if (!isNew) {
-            reachedKnown = true;
-            break;
-          }
-          newEntries.add(e);
-        }
-
-        if (newEntries.isNotEmpty) {
-          logger.info(
-            'Saving ${newEntries.length} new/updated entries from page $page',
-          );
-          await saveEntries(newEntries);
-          totalFetched += newEntries.length;
-          syncStatus.value = syncStatus.value.copyWith(
-            currentEntries: totalFetched,
-            error: null,
-          );
-        }
-
-        if (reachedKnown) {
-          logger.info(
-            'Reached known entries at page $page. Sync catch-up complete.',
-          );
-          break;
-        }
-
-        if (entries.length < LibraryConstants.pageLimit) {
-          logger.fine('Page $page was the last page of results');
-          break;
-        }
-        page++;
+        checkRun();
+        onStartedRebuild();
       }
-
-      if (!isSyncCancelled) {
-        final newWatermark =
-            newestEntryTimestamp ?? DateTime.now().toUtc().toIso8601String();
-        logger.info('Incremental sync completed. Total fetched: $totalFetched');
-        await prefs.setString(_lastSyncKey, newWatermark);
-      }
-      syncStatus.value = syncStatus.value.copyWith(isSyncing: false);
-    } catch (e) {
-      logger.severe('Incremental sync failed (${e.runtimeType})');
+      bootstrapPending = checkpoint.bootstrapPending;
       syncStatus.value = syncStatus.value.copyWith(
-        isSyncing: false,
-        error: e.toString(),
+        initialImportIncomplete: bootstrapPending,
       );
+      var invalidCursorRecovery = false;
+      final visited = <String>{};
+      for (var loaded = 0; loaded < maxSyncPages; loaded++) {
+        final cursor = bootstrapPending
+            ? checkpoint.bootstrapCursor
+            : checkpoint.feedCursor;
+        if (cursor != null) visited.add(cursor);
+        final LibraryChangesPage page;
+        try {
+          page = await fetchChangesPage(lease, cursor, checkRun);
+        } on InvalidLibraryFeedCursor {
+          checkRun();
+          if (cursor == null || invalidCursorRecovery) rethrow;
+          invalidCursorRecovery = true;
+          checkpoint = await owned.beginFeedBootstrap(
+            lease,
+            beforeCommit: checkRun,
+          );
+          checkRun();
+          bootstrapPending = true;
+          visited.clear();
+          syncStatus.value = syncStatus.value.copyWith(
+            initialImportIncomplete: true,
+          );
+          continue;
+        }
+
+        checkRun();
+        final next = page.cursor.value;
+        if (visited.contains(next) &&
+            (next != cursor || page.more || page.changes.isNotEmpty)) {
+          throw const FormatException('Library feed cursor did not advance');
+        }
+        await owned.applyFeedPage(
+          lease,
+          checkpoint,
+          page,
+          beforeCommit: checkRun,
+        );
+        checkRun();
+        count += page.changes.whereType<LibraryEntryUpsert>().length;
+        final activated = bootstrapPending && !page.more;
+        if (activated ||
+            (!bootstrapPending &&
+                (checkpoint.feedNeedsCatchUp != page.more ||
+                    page.changes.any(
+                      (change) => change is! UnknownLibraryChange,
+                    )))) {
+          collectionsRevision.value++;
+        }
+        if (!page.more && !activated) {
+          syncStatus.value = syncStatus.value.copyWith(
+            currentEntries: count,
+            initialImportIncomplete: false,
+            pageLimitReached: false,
+          );
+          await hydrateLibraryCatalogue(lease, checkRun, () => syncNow);
+          return;
+        }
+        checkpoint = (await owned.readState(lease.owner))!;
+        checkRun();
+        bootstrapPending = checkpoint.bootstrapPending;
+        syncStatus.value = syncStatus.value.copyWith(
+          currentEntries: count,
+          initialImportIncomplete: bootstrapPending,
+        );
+        if (activated) {
+          // Catch-up is a distinct traversal with its own page budget.
+          loaded = -1;
+          visited.clear();
+        }
+      }
+      throw ApiException(
+        message: 'Library sync reached its page limit',
+        statusCode: 400,
+        code: 'LIBRARY_PAGE_LIMIT',
+      );
+    } catch (error) {
+      if (!live()) return;
+      final limitReached =
+          error is ApiException && error.code == 'LIBRARY_PAGE_LIMIT';
+      final serverDown =
+          error is NetworkException ||
+          error is TimeoutException ||
+          error is SocketException ||
+          error is http.ClientException ||
+          (error is AuthException && error.isNetworkFailure) ||
+          (error is ApiException && isServerErrorStatus(error.statusCode));
+      syncStatus.value = syncStatus.value.copyWith(
+        error: serverDown || limitReached ? null : 'failed_to_load',
+        isServerDown: serverDown,
+        initialImportIncomplete: bootstrapPending,
+        pageLimitReached: limitReached,
+        refreshFailed: true,
+      );
+      if (serverDown && live()) {
+        backendHealth?.reportServerFailure(
+          context: 'library-sync',
+          statusCode: error is ApiException ? error.statusCode : null,
+          error: error,
+          immediate: true,
+        );
+      }
       rethrow;
     }
-  }
-
-  @override
-  void resetInitialSyncTask() {
-    _hasPerformedInitialSync = false;
-    _initialSyncTask = null;
   }
 }

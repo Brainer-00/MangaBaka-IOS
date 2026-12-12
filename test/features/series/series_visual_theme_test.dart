@@ -2,31 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/series/controllers/series_filter_drawer_controller.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/services/series_search_service.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/date_dialog.dart';
-import 'package:mangabaka_app/features/series/widgets/description_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_error_banner.dart';
-import 'package:mangabaka_app/features/series/widgets/series_filter_drawer.dart';
-import 'package:mangabaka_app/features/series/widgets/series_information_card.dart';
-import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
-import 'package:mangabaka_app/features/series/widgets/series_detail_skeleton.dart';
-import 'package:mangabaka_app/features/series/widgets/series_details_grid.dart';
-import 'package:mangabaka_app/features/series/widgets/series_hero_cover.dart';
-import 'package:mangabaka_app/features/series/widgets/mb_card.dart';
-import 'package:mangabaka_app/features/series/widgets/tags_placeholder.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_mobile_layout.dart';
-import 'package:mangabaka_app/features/series/widgets/layouts/series_detail_wide_layout.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/series/controllers/series_filter_drawer_controller.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_search_service.dart';
+import 'package:eirenyu/features/series/widgets/chips/date_dialog.dart';
+import 'package:eirenyu/features/series/widgets/description_section.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_error_banner.dart';
+import 'package:eirenyu/features/series/widgets/series_filter_drawer.dart';
+import 'package:eirenyu/features/series/widgets/series_information_card.dart';
+import 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';
+import 'package:eirenyu/features/series/widgets/series_detail_skeleton.dart';
+import 'package:eirenyu/features/series/widgets/series_details_grid.dart';
+import 'package:eirenyu/features/series/widgets/series_hero_cover.dart';
+import 'package:eirenyu/features/series/widgets/mb_card.dart';
+import 'package:eirenyu/features/series/widgets/tags_placeholder.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_mobile_layout.dart';
+import 'package:eirenyu/features/series/widgets/layouts/series_detail_wide_layout.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
-class _SearchService implements SeriesSearchService {
+class _SearchService extends Fake implements SeriesSearchService {
   @override
   Future<List<Map<String, dynamic>>> getGenres() async => const [];
 
@@ -176,7 +176,6 @@ void main() {
                 selectedTab: 'Covers',
                 onTabChanged: (_) {},
                 onStateChanged: (_) {},
-                onRatingChanged: (_) {},
                 onUpdateChapter: () {},
                 onUpdateVolume: () {},
                 onUpdateRating: () {},
@@ -191,8 +190,7 @@ void main() {
                 selectedTab: 'Covers',
                 onTabChanged: (_) {},
                 onStateChanged: (_) {},
-                onRatingChanged: (_) {},
-                isAdding: false,
+                editorOpen: false,
                 onAdd: () {},
                 onUpdateChapter: () {},
                 onUpdateVolume: () {},
@@ -238,11 +236,15 @@ void main() {
       EirenYuPalette.dark.surface,
     );
 
-    palette.value = EirenYuPalette.light;
+    palette.value = EirenYuPalette.light.withAccent(const Color(0xFFFBD24B));
     await tester.pumpAndSettle();
     expect(
       tester.widget<AlertDialog>(find.byType(AlertDialog)).backgroundColor,
       EirenYuPalette.light.surface,
+    );
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.calendar_today_rounded)).color,
+      EirenYuPalette.light.text,
     );
     await tester.tap(find.text(LocalizationService().translate('close')));
     await tester.pumpAndSettle();

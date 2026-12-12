@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
 
 void main() {
   group('SearchFilters', () {
@@ -29,7 +29,7 @@ void main() {
       expect(updated.ratingUpper, 100); // Should remain same
     });
 
-    test('toMap generates correct query parameters', () {
+    test('toMap uses a canonical API status for a legacy filter', () {
       final filters = SearchFilters(
         type: ['manga', 'manhwa'],
         status: ['ongoing'],
@@ -44,7 +44,7 @@ void main() {
       final map = filters.toMap();
 
       expect(map['type'], ['manga', 'manhwa']);
-      expect(map['status'], ['ongoing']);
+      expect(map['status'], ['releasing']);
       expect(map['genre'], ['action']);
       expect(map['sort_by'], 'name_asc');
       expect(map['rating_lower'], 20);
@@ -52,6 +52,28 @@ void main() {
       expect(map['published_start_date_lower'], '2020');
       expect(map['is_licensed'], true);
     });
+
+    test(
+      'canonical publisher selections use repeatable IDs with the name filter',
+      () {
+        final chosen = SearchFilters(
+          publisher: ['Publisher'],
+          publisherSelections: {12: 'Imprint', 18: 'House'},
+        );
+        expect(chosen.activeFiltersCount, 3);
+        expect(chosen.toMap(), {
+          'publisher': 'Publisher',
+          'publisher_id': [12, 18],
+        });
+        expect(chosen.copyWith(publisherSelections: {}).toMap(), {
+          'publisher': 'Publisher',
+        });
+        expect(chosen.copyWithSortBy('name_asc').publisherSelections.keys, [
+          12,
+          18,
+        ]);
+      },
+    );
 
     test('toMap excludes empty or default values', () {
       final filters = SearchFilters();
@@ -62,20 +84,26 @@ void main() {
       expect(map.containsKey('rating_upper'), isFalse); // Default is 100
     });
 
-    test('toMap adds rating_lower=1 when sorting by community rating if not set', () {
-      final filters = SearchFilters(sortBy: 'score_desc');
-      final map = filters.toMap();
+    test(
+      'toMap adds rating_lower=1 when sorting by community rating if not set',
+      () {
+        final filters = SearchFilters(sortBy: 'score_desc');
+        final map = filters.toMap();
 
-      expect(map['sort_by'], 'score_desc');
-      expect(map['rating_lower'], 1);
-    });
+        expect(map['sort_by'], 'score_desc');
+        expect(map['rating_lower'], 1);
+      },
+    );
 
-    test('toMap respects explicit rating_lower when sorting by community rating', () {
-      final filters = SearchFilters(sortBy: 'score_desc', ratingLower: 50);
-      final map = filters.toMap();
+    test(
+      'toMap respects explicit rating_lower when sorting by community rating',
+      () {
+        final filters = SearchFilters(sortBy: 'score_desc', ratingLower: 50);
+        final map = filters.toMap();
 
-      expect(map['sort_by'], 'score_desc');
-      expect(map['rating_lower'], 50);
-    });
+        expect(map['sort_by'], 'score_desc');
+        expect(map['rating_lower'], 50);
+      },
+    );
   });
 }

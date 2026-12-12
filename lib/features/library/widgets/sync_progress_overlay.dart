@@ -1,15 +1,14 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_sync_status.dart';
-import 'package:mangabaka_app/features/library/services/library_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/features/library/models/library_sync_status.dart';
+import 'package:eirenyu/features/library/services/library_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
+import 'package:eirenyu/features/navigation/screens/main_screen.dart';
 
 class SyncProgressOverlay extends StatelessWidget {
   const SyncProgressOverlay({super.key});
@@ -17,29 +16,23 @@ class SyncProgressOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final libraryService = getIt<LibraryService>();
-    final isDesktop = DesktopLayout.isDesktopPlatform;
 
     return ValueListenableBuilder<LibrarySyncStatus>(
       valueListenable: libraryService.syncStatus,
       builder: (context, status, child) {
-        if (status.currentEntries == 0 && status.error == null) {
+        if (status.isServerDown ||
+            (status.pageLimitReached &&
+                !status.isSyncing &&
+                status.error == null) ||
+            (status.currentEntries == 0 && status.error == null)) {
           return const SizedBox.shrink();
         }
 
         return Padding(
-              padding: isDesktop
-                  ? const EdgeInsets.fromLTRB(0, 0, 28, 28)
-                  : const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: Align(
-                alignment: isDesktop
-                    ? Alignment.bottomRight
-                    : Alignment.bottomCenter,
-                child: _buildCard(
-                  context,
-                  libraryService,
-                  status,
-                  isDesktop: isDesktop,
-                ),
+                alignment: Alignment.bottomCenter,
+                child: _buildCard(context, libraryService, status),
               ),
             )
             .animate(target: status.isSyncing ? 1 : 0)
@@ -57,11 +50,14 @@ class SyncProgressOverlay extends StatelessWidget {
   Widget _buildCard(
     BuildContext context,
     LibraryService libraryService,
-    LibrarySyncStatus status, {
-    required bool isDesktop,
-  }) {
-    final hasError = status.error != null;
+    LibrarySyncStatus status,
+  ) {
+    final errorKey = status.error;
+    final hasError = errorKey != null;
     final l10n = LocalizationService();
+    final detail = errorKey == null
+        ? l10n.translate('keep_app_open')
+        : l10n.translate(errorKey);
     final colors = context.colors;
     final errorText = MbPalette.ensureContrast(
       colors.error,
@@ -79,24 +75,14 @@ class SyncProgressOverlay extends StatelessWidget {
     );
 
     return Container(
-      constraints: isDesktop ? const BoxConstraints(maxWidth: 380) : null,
-      width: isDesktop ? null : double.infinity,
+      constraints: null,
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(
-          isDesktop ? 10 : AppConstants.largeRadius,
-        ),
+        borderRadius: BorderRadius.circular(AppConstants.largeRadius),
         border: Border.all(color: colors.border),
-        boxShadow: isDesktop
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ]
-            : AppConstants.softShadow,
+        boxShadow: AppConstants.softShadow,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -167,10 +153,9 @@ class SyncProgressOverlay extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          hasError
-                              ? (status.error ??
-                                    l10n.translate('an_error_occurred'))
-                              : l10n.translate('keep_app_open'),
+                          detail == errorKey
+                              ? l10n.translate('an_error_occurred')
+                              : detail,
                           style: AppTypography.sans(
                             color: hasError
                                 ? errorText

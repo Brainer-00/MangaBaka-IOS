@@ -2,19 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/features/news/screens/news_screen.dart';
-import 'package:mangabaka_app/features/news/services/news_service.dart';
-import 'package:mangabaka_app/features/news/widgets/news_list_item.dart';
-import 'package:mangabaka_app/features/news/widgets/referenced_list_item.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/features/news/screens/news_screen.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
+import 'package:eirenyu/features/news/widgets/news_list_item.dart';
+import 'package:eirenyu/features/news/widgets/referenced_list_item.dart';
+import 'package:eirenyu/features/series/models/series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 News _news(int index, {String? source}) => News(
   id: '$index',
@@ -71,6 +73,31 @@ void main() {
     expect(find.textContaining('MOCK SOURCE'), findsOneWidget);
   });
 
+  testWidgets('News refresh retains cached rows and settles with the request', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: NewsScreen()));
+    await tester.pumpAndSettle();
+    final response = Completer<List<News>>();
+    service.response = () => response.future;
+    final callback = tester
+        .widget<MbPullToRefresh>(find.byType(MbPullToRefresh))
+        .onRefresh;
+    var settled = false;
+    unawaited(callback().then((_) => settled = true));
+    await tester.pump();
+    expect(settled, isFalse);
+    expect(find.text('Mock News Title 1'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    response.complete([_news(2)]);
+    await tester.pump();
+    expect(settled, isTrue);
+    await tester.pump();
+    expect(find.text('Mock News Title 1'), findsNothing);
+    expect(find.text('Mock News Title 2'), findsOneWidget);
+  });
+
   testWidgets('News cards and badge follow palettes with readable small text', (
     tester,
   ) async {
@@ -118,13 +145,7 @@ void main() {
         MbPalette.contrastRatio(icon.color!, colors.surface),
         greaterThanOrEqualTo(3),
       );
-      final refresh = tester.widget<RefreshIndicator>(
-        find.byType(RefreshIndicator),
-      );
-      expect(
-        MbPalette.contrastRatio(refresh.color!, refresh.backgroundColor!),
-        greaterThanOrEqualTo(3),
-      );
+      expect(find.byType(MbPullToRefresh), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
@@ -156,13 +177,15 @@ void main() {
       visibleIds,
     );
     expect(scroll.position.pixels, before);
-    final fab = tester.widget<FloatingActionButton>(
-      find.byType(FloatingActionButton),
+    final arrow = find.descendant(
+      of: find.byType(ScrollToTopAction),
+      matching: find.byIcon(Icons.arrow_upward_rounded),
     );
-    expect(fab.backgroundColor, palette.value.accent);
+    final icon = tester.widget<Icon>(arrow);
+    expect(icon.color, palette.value.text);
     expect(
-      MbPalette.contrastRatio(fab.foregroundColor!, fab.backgroundColor!),
-      greaterThanOrEqualTo(4.5),
+      MbPalette.contrastRatio(icon.color!, palette.value.background),
+      greaterThanOrEqualTo(3),
     );
     expect(tester.takeException(), isNull);
   });

@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_storage.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/library/import/anilist_connection.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_storage.dart';
 
 typedef PreferencesLoader = Future<SharedPreferences> Function();
 
@@ -13,21 +13,18 @@ typedef PreferencesLoader = Future<SharedPreferences> Function();
 ///
 /// iOS may retain Keychain values when an app is deleted, while the app's
 /// SharedPreferences are removed. A dedicated preference therefore marks the
-/// current installation without coupling session behavior to onboarding or
-/// any other user setting after migration.
-///
-/// Builds predating the sentinel need a one-time migration path: an exact,
-/// validated allowlist of MangaBaka-owned legacy preferences distinguishes an
-/// upgrade from a reinstall. Arbitrary preference keys and prefix matches are
-/// deliberately not accepted. Once written, the sentinel is the only signal
-/// consulted on future launches.
+/// current installation independently of onboarding and other preferences.
 class InstallationSessionGuard {
   InstallationSessionGuard({
     bool? isIOS,
     AuthStorage? authStorage,
     PreferencesLoader? loadPreferences,
+    Future<void> Function()? clearAniListCredentials,
   }) : _isIOS = isIOS ?? Platform.isIOS,
        _authStorage = authStorage ?? AuthStorage(),
+       _clearAniListCredentials =
+           clearAniListCredentials ??
+           AniListConnection.clearInstallationCredentials,
        _loadPreferences = loadPreferences ?? SharedPreferences.getInstance;
 
   static const installationSentinelKey =
@@ -35,6 +32,7 @@ class InstallationSessionGuard {
 
   final bool _isIOS;
   final AuthStorage _authStorage;
+  final Future<void> Function() _clearAniListCredentials;
   final PreferencesLoader _loadPreferences;
   final _logger = LoggingService.logger;
 
@@ -61,17 +59,11 @@ class InstallationSessionGuard {
         return true;
       }
 
-      if (_hasLegacyInstallationEvidence(preferences)) {
-        _logger.info(
-          'Pre-sentinel iOS installation detected; migrating install state',
-        );
-        return await _persistSentinel(preferences);
-      }
-
       _logger.info(
         'Fresh iOS installation detected; clearing retained auth data',
       );
       await _authStorage.clearAuthenticationData();
+      await _clearAniListCredentials();
       return await _persistSentinel(preferences);
     } catch (error) {
       _logger.severe(
@@ -80,17 +72,6 @@ class InstallationSessionGuard {
       );
       return false;
     }
-  }
-
-  bool _hasLegacyInstallationEvidence(SharedPreferences preferences) {
-    if (preferences.getBool(SettingsKeys.onboardingCompleted) == true) {
-      return true;
-    }
-
-    final lastSync = preferences.getString(AppConstants.lastSyncKey);
-    return lastSync != null &&
-        lastSync.isNotEmpty &&
-        DateTime.tryParse(lastSync) != null;
   }
 
   Future<bool> _persistSentinel(SharedPreferences preferences) async {

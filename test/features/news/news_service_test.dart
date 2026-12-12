@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/features/news/services/news_service.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
 
 void main() {
   setUp(() async {
@@ -23,12 +23,12 @@ void main() {
             'source_name': 'ann',
             'published_at': '2021-01-01',
             'series': [],
-          }
-        ]
+          },
+        ],
       };
-      
+
       SharedPreferences.setMockInitialValues({
-        'mangabaka_app_news_cache': jsonEncode(newsData),
+        'eirenyu_news_cache': jsonEncode(newsData),
       });
 
       final service = NewsService();

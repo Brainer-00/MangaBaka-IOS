@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:mangabaka_app/features/browse/controllers/browse_controller.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/features/browse/screens/browse_screen.dart';
-import 'package:mangabaka_app/desktop/screens/browse/desktop_browse_screen.dart';
-import 'package:mangabaka_app/features/navigation/screens/main_screen.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/features/browse/screens/browse_screen.dart';
+import 'package:eirenyu/features/navigation/screens/main_screen.dart';
 
 /// Hands a search to the Browse tab and takes the user there.
 ///
@@ -21,24 +19,28 @@ class BrowseNavigation {
   static const int browseTabIndex = 2;
 
   static void searchByTags(BuildContext context, List<String> tagIds) {
-    _go(context, (controller) => controller.startTagSearch(tagIds));
+    _go(context, SearchFilters(tag: tagIds));
   }
 
   static void searchByGenre(BuildContext context, String genreKey) {
-    _go(context, (controller) => controller.startGenreSearch(genreKey));
+    _go(context, SearchFilters(genre: [genreKey]));
   }
 
   static void searchWithFilters(BuildContext context, SearchFilters filters) {
-    _go(context, (controller) => controller.startSearchWithFilters(filters));
+    _go(context, filters);
   }
 
-  static void _go(BuildContext context, void Function(BrowseController controller) seed) {
-    // Whichever Browse is mounted — the phone screen or the desktop page.
-    final controller = BrowseScreen.browseScreenKey.currentState?.controller ??
-        DesktopBrowseScreen.stateKey.currentState?.controller;
-    if (controller != null) seed(controller);
-
+  static void _go(BuildContext context, SearchFilters filters) {
     MainScreen.setTabIndex(browseTabIndex);
+    BrowseScreenState? browse() => BrowseScreen.browseScreenKey.currentState;
+    final active = browse();
+    if (active != null) {
+      active.applyExternalFilters(filters);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        browse()?.applyExternalFilters(filters);
+      });
+    }
 
     // Pop back to the tab shell; the caller may be several pushes deep.
     if (context.mounted) {

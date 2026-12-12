@@ -1,10 +1,10 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/series_hero.dart';
-import 'package:mangabaka_app/features/series/widgets/series_hero_cover.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/series_hero.dart';
+import 'package:eirenyu/features/series/widgets/series_hero_cover.dart';
 
 /// The full-bleed banner behind the series title: a heavily blurred cover,
 /// a hatch texture, a gradient that dissolves into the page background, and

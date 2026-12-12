@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
 
 class AuthNetworkClient {
   final _logger = LoggingService.logger;
@@ -69,10 +69,6 @@ class AuthNetworkClient {
       }
 
       if (userInfoProfile != null && meProfile != null) {
-        final avatar =
-            (meProfile.avatarUrl != null && meProfile.avatarUrl!.isNotEmpty)
-            ? meProfile.avatarUrl
-            : userInfoProfile.avatarUrl;
         return MbProfile(
           id: meProfile.id.isNotEmpty ? meProfile.id : userInfoProfile.id,
           role: meProfile.role.isNotEmpty && meProfile.role != 'user'
@@ -81,10 +77,9 @@ class AuthNetworkClient {
           scopes: userInfoProfile.scopes.isNotEmpty
               ? userInfoProfile.scopes
               : meProfile.scopes,
-          nickname: meProfile.nickname ?? userInfoProfile.nickname,
-          preferredUsername:
-              meProfile.preferredUsername ?? userInfoProfile.preferredUsername,
-          avatarUrl: avatar,
+          nickname: meProfile.nickname,
+          preferredUsername: meProfile.preferredUsername,
+          avatarUrl: meProfile.avatarUrl,
         );
       }
 

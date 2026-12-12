@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/features/library/import/import_parser.dart';
 
 /// Something went wrong reading an import source. [key] is a localization key.
 class ImportSourceException implements Exception {
@@ -31,7 +34,7 @@ abstract final class ImportFileReader {
 
   static const int _gzipInputChunkBytes = 64 * 1024;
 
-  static String readText(Uint8List bytes) {
+  static String readText(Uint8List bytes, {bool requireMihonBackup = false}) {
     if (bytes.length > maxSourceBytes) {
       throw const ImportSourceException('import_file_failed');
     }
@@ -47,11 +50,13 @@ abstract final class ImportFileReader {
 
     // Text if it decodes strictly as UTF-8 and holds no control bytes;
     // otherwise it can only be a protobuf backup.
-    try {
-      final text = utf8.decode(data);
-      if (!text.codeUnits.any((c) => c == 0)) return text;
-    } on FormatException {
-      // Not text; fall through.
+    if (!requireMihonBackup) {
+      try {
+        final text = utf8.decode(data);
+        if (!text.codeUnits.any((c) => c == 0)) return text;
+      } on FormatException {
+        // Some general-purpose entry points also accept a Mihon backup.
+      }
     }
 
     final titles = MihonBackup.titles(data);
@@ -105,12 +110,26 @@ abstract final class ImportFileReader {
 Future<String> readBoundedImportFile({
   required int declaredSize,
   required Future<Uint8List> Function() readBytes,
+  bool requireMihonBackup = false,
 }) async {
   if (declaredSize > ImportFileReader.maxSourceBytes) {
     throw const ImportSourceException('import_file_failed');
   }
-  return ImportFileReader.readText(await readBytes());
+  final bytes = await readBytes();
+  if (bytes.length > ImportFileReader.maxSourceBytes) {
+    throw const ImportSourceException('import_file_failed');
+  }
+  final compressed = bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+  return bytes.length >= 64 * 1024 || compressed
+      ? compute(_readFile, (
+          bytes,
+          requireMihonBackup,
+        ), debugLabel: 'library-import-file')
+      : _readFile((bytes, requireMihonBackup));
 }
+
+String _readFile((Uint8List, bool) input) =>
+    ImportFileReader.readText(input.$1, requireMihonBackup: input.$2);
 
 final List<int> _gzipCrc32Table = List<int>.generate(256, (value) {
   var crc = value;
@@ -174,7 +193,9 @@ abstract final class MihonBackup {
         }
       }
     } on FormatException {
-      // Truncated or not protobuf at all: whatever was read stands.
+      // A truncated backup can look valid until its final record. Reject the
+      // whole acquisition so incomplete results aren't presented as a backup.
+      throw const ImportSourceException('import_file_failed');
     }
     return titles;
   }
@@ -238,86 +259,375 @@ class _Field {
   const _Field(this.number, this.bytes);
 }
 
-/// Fetches a public AniList manga list by username.
-///
-/// AniList's API needs no key for public lists. The result is JSON text in the
-/// shape the importer already reads (`[{"title": …, "status": …}]`), so it goes
-/// through the same review as any other source.
+typedef AniListViewer = ({int id, String name, String? avatar});
+
+/// A validated manga collection with the identity reported by AniList.
+class AniListImportSource {
+  AniListImportSource({
+    required this.userId,
+    required this.username,
+    required Iterable<ImportEntry> entries,
+  }) : entries = List.unmodifiable(entries);
+
+  final int userId;
+  final String username;
+  final List<ImportEntry> entries;
+}
+
 class AniListImporter {
   static final Uri _endpoint = Uri.parse('https://graphql.anilist.co');
+  static final _limits = RateLimitCoordinator(
+    fallbackDelay: const Duration(minutes: 1),
+  );
+  static bool _requestActive = false;
+  static const _pageSize = 100;
+  static const _maxPages = 64;
 
   static const String _query = r'''
-query ($user: String) {
-  MediaListCollection(userName: $user, type: MANGA) {
-    lists { entries { status media { title { romaji english } } } }
+query ($user: String!, $chunk: Int!, $size: Int!) {
+  MediaListCollection(userName: $user, type: MANGA, chunk: $chunk, perChunk: $size) {
+    hasNextChunk
+    user { id name }
+    lists { name isCustomList entries {
+      status score(format: POINT_100) progress progressVolumes repeat notes private
+      startedAt { year month day }
+      completedAt { year month day }
+      media { id title { romaji english } }
+    } }
   }
 }''';
 
+  static const _viewerQuery = 'query { Viewer { id name avatar { medium } } }';
   final http.Client _client;
+  final RateLimitCoordinator _rateLimits;
 
-  AniListImporter({http.Client? client}) : _client = client ?? http.Client();
+  AniListImporter({http.Client? client, RateLimitCoordinator? rateLimits})
+    : _client = client ?? http.Client(),
+      _rateLimits = rateLimits ?? _limits;
 
-  Future<String> fetch(String username) async {
+  Duration get remainingCooldown => _rateLimits.remainingCooldown;
+
+  Future<AniListImportSource> fetch(
+    String username, {
+    bool Function()? current,
+  }) async {
     final name = username.trim();
     if (name.isEmpty) throw const ImportSourceException('import_user_empty');
 
-    final http.Response response;
-    try {
-      response = await _client
-          .post(
-            _endpoint,
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'query': _query,
-              'variables': {'user': name},
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
-    } catch (_) {
-      throw const ImportSourceException('import_source_unreachable');
-    }
-
-    if (response.statusCode == 404) {
-      throw const ImportSourceException('import_user_not_found');
-    }
-    if (response.statusCode != 200) {
-      throw const ImportSourceException('import_source_unreachable');
-    }
-    return entriesJson(response.body);
+    return _fetchCollection(name, current: current);
   }
 
-  /// Converts an AniList response body into importer JSON.
-  static String entriesJson(String body) {
-    final Object? decoded;
+  Future<AniListViewer> viewer(String token) async =>
+      _viewerFrom(_decode(await _send(_viewerQuery, {}, token: token)));
+
+  Future<AniListImportSource> fetchAccount(
+    String token,
+    AniListViewer viewer, {
+    bool Function()? current,
+  }) => _fetchCollection(
+    viewer.id,
+    token: token,
+    knownName: viewer.name,
+    current: current,
+  );
+
+  Future<AniListImportSource> _fetchCollection(
+    Object user, {
+    String? token,
+    String? knownName,
+    bool Function()? current,
+  }) async {
+    // Verify the token's viewer on every private collection response.
+    final query = token == null
+        ? _query
+        : _query
+              .replaceFirst(
+                'MediaListCollection(userName:',
+                'Viewer { id name avatar { medium } }\n  MediaListCollection(userId:',
+              )
+              .replaceFirst(r'$user: String!', r'$user: Int!');
+    final rows = <int, Map<String, Object?>>{};
+    final memberships = <int, Set<String>>{};
+    int? owner = user is int ? user : null;
+    var username = knownName ?? user.toString();
+    void checkCurrent() {
+      if (current?.call() == false) {
+        throw const ImportSourceException('import_source_cancelled');
+      }
+    }
+
+    for (var chunk = 1; chunk <= _maxPages; chunk++) {
+      checkCurrent();
+      final body = await _send(query, {
+        'user': user,
+        'chunk': chunk,
+        'size': _pageSize,
+      }, token: token);
+      checkCurrent();
+      final decoded = _decode(body);
+      if (token != null && _viewerFrom(decoded).id != user) {
+        throw const ImportSourceException('anilist_reconnect_required');
+      }
+      final collection = _collection(decoded);
+      final next = collection['hasNextChunk'];
+      final profile = collection['user'];
+      final id = profile is Map ? profile['id'] : null;
+      if (next is! bool ||
+          id is! int ||
+          id <= 0 ||
+          owner != null && owner != id) {
+        throw const ImportSourceException('anilist_incomplete');
+      }
+      owner = id;
+      final name = profile is Map ? profile['name'] : null;
+      if (name is String && name.trim().isNotEmpty) {
+        username = name;
+      }
+      for (final (id, list, row) in _readRows(collection, requireId: true)) {
+        final previous = rows.putIfAbsent(id!, () => row);
+        if (previous.length != row.length ||
+            !row.entries.every((field) => previous[field.key] == field.value)) {
+          // Chunks are not a snapshot. Require a fresh user-initiated read if
+          // the same entry changed while the list was loading.
+          throw const ImportSourceException('anilist_incomplete');
+        }
+        if (rows.length > ImportParser.maxReviewTitles) {
+          throw const ImportSourceException('anilist_collection_limit');
+        }
+        if (list != null) (memberships[id] ??= {}).add(list);
+      }
+      if (!next) {
+        return AniListImportSource(
+          userId: owner,
+          username: username,
+          entries: rows.entries.map((row) {
+            final fields = row.value;
+            return ImportEntry(
+              fields['title'] as String,
+              state: ImportParser.mapStatus(fields['status'] as String),
+              tracking: ImportTracking.fromFields(fields),
+              reference: (source: 'anilist', id: row.key.toString()),
+              sourceLists: Set.unmodifiable(memberships[row.key] ?? const {}),
+            );
+          }),
+        );
+      }
+    }
+    throw const ImportSourceException('anilist_collection_limit');
+  }
+
+  static AniListViewer _viewerFrom(Object? decoded) {
+    final data = decoded is Map ? decoded['data'] : null;
+    final viewer = data is Map ? data['Viewer'] : null;
+    if (viewer is! Map ||
+        viewer['id'] is! int ||
+        viewer['name'] is! String ||
+        (viewer['name'] as String).trim().isEmpty) {
+      throw const ImportSourceException('anilist_reconnect_required');
+    }
+    final avatar = viewer['avatar'];
+    final image = avatar is Map && avatar['medium'] is String
+        ? Uri.tryParse(avatar['medium'] as String)
+        : null;
+    return (
+      id: viewer['id'] as int,
+      name: viewer['name'] as String,
+      avatar: image?.scheme == 'https' && image?.host == 's4.anilist.co'
+          ? image.toString()
+          : null,
+    );
+  }
+
+  Future<String> _send(
+    String query,
+    Map<String, Object> variables, {
+    String? token,
+  }) async {
+    if (_rateLimits.isCoolingDown || _requestActive) {
+      throw const ImportSourceException('anilist_limited');
+    }
+    _requestActive = true;
     try {
-      decoded = jsonDecode(body);
+      final request = http.Request('POST', _endpoint)
+        ..followRedirects = false
+        ..headers.addAll(const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        })
+        ..body = jsonEncode({'query': query, 'variables': variables});
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      final response = await _boundedResponse(
+        request,
+      ).timeout(const Duration(seconds: 20));
+      final headers = response.headers;
+      if (response.statusCode == 429 ||
+          headers['x-ratelimit-remaining'] == '0') {
+        final reset = int.tryParse(headers['x-ratelimit-reset'] ?? '');
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final providerWait = reset == null || reset <= now
+            ? null
+            : '${reset - now}';
+        final retryAfter = RateLimitCoordinator.retryAfterHeader(headers);
+        if (retryAfter != null) _rateLimits.updateFromRetryAfter(retryAfter);
+        _rateLimits.updateFromRetryAfter(providerWait ?? retryAfter);
+        if (response.statusCode == 429) {
+          throw const ImportSourceException('anilist_limited');
+        }
+      }
+      if (response.statusCode == 401 ||
+          token != null && response.statusCode == 403) {
+        throw const ImportSourceException('anilist_reconnect_required');
+      }
+      if (response.statusCode == 403) {
+        throw const ImportSourceException('anilist_private_library');
+      }
+      if (response.statusCode == 404) {
+        throw const ImportSourceException('import_user_not_found');
+      }
+      if (response.statusCode != 200) {
+        throw const ImportSourceException('import_source_unreachable');
+      }
+      return utf8.decode(response.bodyBytes);
+    } on ImportSourceException {
+      rethrow;
+    } catch (_) {
+      throw const ImportSourceException('import_source_unreachable');
+    } finally {
+      _requestActive = false;
+    }
+  }
+
+  Future<http.Response> _boundedResponse(http.Request request) async {
+    final response = await _client.send(request);
+    final sink = _BoundedByteSink(ImportFileReader.maxDecompressedBytes);
+    try {
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+      }
+    } on FormatException {
+      throw const ImportSourceException('transfer_limit');
+    }
+    return http.Response.bytes(
+      sink.takeBytes(),
+      response.statusCode,
+      headers: response.headers,
+    );
+  }
+
+  static Object? _decode(String body) {
+    final Object? result;
+    try {
+      result = jsonDecode(body);
     } catch (_) {
       throw const ImportSourceException('import_source_unreachable');
     }
+    final errors = result is Map ? result['errors'] : null;
+    if (errors != null && (errors is! List || errors.isNotEmpty)) {
+      if (result is Map && result['data'] == null && errors is List) {
+        final codes = errors
+            .whereType<Map>()
+            .map((error) => error['status'])
+            .toSet();
+        if (codes.length == 1) {
+          final reason = switch (codes.single) {
+            401 => 'anilist_reconnect_required',
+            403 => 'anilist_private_library',
+            404 => 'import_user_not_found',
+            _ => 'anilist_incomplete',
+          };
+          throw ImportSourceException(reason);
+        }
+      }
+      throw const ImportSourceException('anilist_incomplete');
+    }
+    return result;
+  }
+
+  static Map _collection(Object? decoded) {
     final data = decoded is Map ? decoded['data'] : null;
     final collection = data is Map ? data['MediaListCollection'] : null;
-    final lists = collection is Map ? collection['lists'] : null;
-    if (lists is! List) {
+    if (collection == null) {
       throw const ImportSourceException('import_user_not_found');
     }
+    if (collection is! Map || collection['lists'] is! List) {
+      throw const ImportSourceException('anilist_incomplete');
+    }
+    return collection;
+  }
 
-    final out = <Map<String, String>>[];
-    for (final list in lists) {
+  /// Converts an already complete AniList response body into importer JSON.
+  static String entriesJson(String body) {
+    final collection = _collection(_decode(body));
+    if (collection['hasNextChunk'] == true) {
+      throw const ImportSourceException('transfer_limit');
+    }
+    final seen = <int>{};
+    return jsonEncode([
+      for (final (id, _, row) in _readRows(collection, requireId: false))
+        if (id == null || seen.add(id)) row,
+    ]);
+  }
+
+  static Iterable<(int?, String?, Map<String, Object?>)> _readRows(
+    Map collection, {
+    required bool requireId,
+  }) sync* {
+    String? date(Object? raw) {
+      if (raw is! Map ||
+          raw['year'] is! int ||
+          raw['month'] is! int ||
+          raw['day'] is! int) {
+        return null;
+      }
+      return "${raw['year']}-${raw['month'].toString().padLeft(2, '0')}-${raw['day'].toString().padLeft(2, '0')}";
+    }
+
+    for (final list in collection['lists'] as List) {
       final entries = list is Map ? list['entries'] : null;
-      if (entries is! List) continue;
+      if (entries is! List) {
+        throw const ImportSourceException('anilist_incomplete');
+      }
+      final custom = list['isCustomList'] == true;
+      final name = list['name'];
+      if (custom && (name is! String || name.trim().isEmpty)) {
+        throw const ImportSourceException('anilist_incomplete');
+      }
       for (final entry in entries) {
-        if (entry is! Map) continue;
-        final titles = entry['media'] is Map ? entry['media']['title'] : null;
-        if (titles is! Map) continue;
-        final title = (titles['romaji'] ?? titles['english'])?.toString();
-        if (title == null || title.trim().isEmpty) continue;
-        out.add({'title': title, 'status': entry['status']?.toString() ?? ''});
+        final media = entry is Map ? entry['media'] : null;
+        final titles = media is Map ? media['title'] : null;
+        final title = titles is Map
+            ? titles['romaji'] ?? titles['english']
+            : null;
+        final rawId = media is Map ? media['id'] : null;
+        final id = rawId is int && rawId > 0 ? rawId : null;
+        if (entry is! Map ||
+            title is! String ||
+            title.trim().isEmpty ||
+            (requireId && id == null)) {
+          throw const ImportSourceException('anilist_incomplete');
+        }
+        final score = entry['score'];
+        yield (
+          id,
+          custom ? name as String : null,
+          {
+            'title': title,
+            'status': entry['status']?.toString() ?? '',
+            if (id != null) ...{'source': 'anilist', 'source_id': id},
+            if (entry['progress'] is num) 'progress_chapter': entry['progress'],
+            if (entry['progressVolumes'] is num)
+              'progress_volume': entry['progressVolumes'],
+            if (score is num && score > 0 && score <= 100)
+              'rating': score.round().clamp(1, 100),
+            if (entry['repeat'] is num) 'number_of_rereads': entry['repeat'],
+            if (entry['notes'] is String) 'note': entry['notes'],
+            if (entry['private'] is bool) 'is_private': entry['private'],
+            'start_date': ?date(entry['startedAt']),
+            'finish_date': ?date(entry['completedAt']),
+          },
+        );
       }
     }
-    return jsonEncode(out);
   }
 
   void dispose() => _client.close();

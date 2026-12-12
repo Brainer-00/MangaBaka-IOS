@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/theme/app_theme.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_presets.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/models/tag_chip_data.dart';
-import 'package:mangabaka_app/features/series/services/metadata_service.dart';
-import 'package:mangabaka_app/features/series/widgets/chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/content_rating_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/rating_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/chips/status_chip.dart';
-import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
-import 'package:mangabaka_app/features/series/widgets/series_genres_section.dart';
-import 'package:mangabaka_app/features/series/widgets/series_grouped_tags.dart';
-import 'package:mangabaka_app/features/series/widgets/series_segmented_control.dart';
-import 'package:mangabaka_app/features/series/widgets/series_tag_group.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/theme/app_theme.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_presets.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/tag_chip_data.dart';
+import 'package:eirenyu/features/series/services/metadata_service.dart';
+import 'package:eirenyu/features/series/widgets/chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/content_rating_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/rating_chip.dart';
+import 'package:eirenyu/features/series/widgets/chips/status_chip.dart';
+import 'package:eirenyu/features/series/widgets/mini_badge.dart';
+import 'package:eirenyu/features/series/widgets/series_genres_section.dart';
+import 'package:eirenyu/features/series/widgets/series_grouped_tags.dart';
+import 'package:eirenyu/features/series/widgets/series_segmented_control.dart';
+import 'package:eirenyu/features/series/widgets/series_tag_group.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 class _FixtureMetadataService extends MetadataService {
   int lookupCount = 0;
@@ -153,13 +154,21 @@ void main() {
         );
       }
 
-      final ratingBadge = tester.widget<MiniBadge>(
-        find.ancestor(
-          of: find.text('80 / 100'),
-          matching: find.byType(MiniBadge),
-        ),
+      final ratingBadge = find.ancestor(
+        of: find.text('80 / 100'),
+        matching: find.byType(MiniBadge),
       );
-      expect(ratingBadge.color, colors.star);
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: ratingBadge,
+                matching: find.byIcon(Icons.star),
+              ),
+            )
+            .color,
+        AppConstants.starColor,
+      );
     });
   }
 

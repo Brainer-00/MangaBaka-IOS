@@ -1,19 +1,21 @@
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/motion/app_motion.dart';
-import 'package:mangabaka_app/features/news/models/news.dart';
-import 'package:mangabaka_app/shared/widgets/app_shortcuts.dart';
-import 'package:mangabaka_app/features/news/services/news_service.dart';
-import 'package:mangabaka_app/features/news/widgets/news_list_item.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/core/motion/app_motion.dart';
+import 'package:eirenyu/features/news/models/news.dart';
+import 'package:eirenyu/shared/widgets/app_shortcuts.dart';
+import 'package:eirenyu/features/news/services/news_service.dart';
+import 'package:eirenyu/features/news/widgets/news_list_item.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/profile/screens/settings_screen.dart';
+import 'package:eirenyu/core/widgets/mb_pull_to_refresh.dart';
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({super.key});
@@ -32,7 +34,6 @@ class _NewsScreenState extends State<NewsScreen> {
   bool _isBackgroundRefresh = false;
   int _currentPage = 1;
   String? _error;
-  bool _showBackToTop = false;
 
   @override
   void initState() {
@@ -123,19 +124,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
   Future<void> _onRefresh() async {
     _logger.info('User triggered manual refresh for news');
-    // Do NOT set _isLoading = true here — _fetchNews guards against concurrent
-    // fetches by checking _isLoading, so pre-setting it would cause the fetch
-    // to return immediately and silently skip the refresh.
-    setState(() {
-      _currentPage = 1;
-      _hasMore = true;
-    });
-
-    // Keep the RefreshIndicator visible for at least 800 ms for visual feedback.
-    await Future.wait([
-      _fetchNews(initial: true),
-      Future.delayed(const Duration(milliseconds: 800)),
-    ]);
+    await _fetchNews(initial: true, isBackground: _newsList.isNotEmpty);
   }
 
   // -------------------------------------------------------------------------
@@ -144,7 +133,6 @@ class _NewsScreenState extends State<NewsScreen> {
 
   void _onScroll() {
     _checkPaginationTrigger();
-    _checkBackToTopVisibility();
   }
 
   void _checkPaginationTrigger() {
@@ -157,13 +145,6 @@ class _NewsScreenState extends State<NewsScreen> {
         'Scroll reached bottom, fetching more news (page $_currentPage)',
       );
       _fetchNews(initial: false);
-    }
-  }
-
-  void _checkBackToTopVisibility() {
-    final shouldShow = _scrollController.offset > 500;
-    if (shouldShow != _showBackToTop) {
-      setState(() => _showBackToTop = shouldShow);
     }
   }
 
@@ -203,7 +184,6 @@ class _NewsScreenState extends State<NewsScreen> {
               maxWidth: isGrid ? double.infinity : 800,
             ),
           ),
-          floatingActionButton: _buildBackToTopFab(l10n),
         );
       },
     );
@@ -268,11 +248,12 @@ class _NewsScreenState extends State<NewsScreen> {
       );
     }
 
-    return RefreshIndicator(
-      color: context.colors.progressIndicator,
-      backgroundColor: context.colors.surfaceRaised,
-      onRefresh: _onRefresh,
-      child: isGrid ? _buildGridView() : _buildListView(),
+    return ScrollToTopViewport(
+      controller: _scrollController,
+      child: MbPullToRefresh(
+        onRefresh: _onRefresh,
+        child: isGrid ? _buildGridView() : _buildListView(),
+      ),
     );
   }
 
@@ -281,7 +262,12 @@ class _NewsScreenState extends State<NewsScreen> {
     return SingleChildScrollView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+      padding: const EdgeInsets.fromLTRB(
+        12,
+        8,
+        12,
+        ScrollToTopViewport.clearance,
+      ),
       child: Column(
         children: [
           Row(
@@ -334,6 +320,7 @@ class _NewsScreenState extends State<NewsScreen> {
     return ListView.builder(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: ScrollToTopViewport.clearance),
       itemCount: _newsList.length + (_isLoading ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _newsList.length) {
@@ -357,25 +344,6 @@ class _NewsScreenState extends State<NewsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget? _buildBackToTopFab(LocalizationService l10n) {
-    if (!_showBackToTop) return null;
-    return WidgetUtils.tooltip(
-      message: l10n.translate('back_to_top'),
-      child: FloatingActionButton(
-        onPressed: () {
-          _scrollController.animateTo(
-            0,
-            duration: AppConstants.mediumAnimationDuration,
-            curve: Curves.easeInOut,
-          );
-        },
-        backgroundColor: context.colors.accent,
-        foregroundColor: context.colors.onAccent,
-        child: Icon(Icons.arrow_upward, color: context.colors.onAccent),
-      ),
     );
   }
 }

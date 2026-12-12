@@ -1,8 +1,8 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 class LicensedStatusDialog {
   static void show({
@@ -15,8 +15,8 @@ class LicensedStatusDialog {
   }) {
     final current = (selected ?? (f) => f.isLicensed)(currentFilters);
     showModalBottomSheet(
+      showDragHandle: true,
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (BuildContext dialogContext) {
         return Container(
@@ -33,8 +33,6 @@ class LicensedStatusDialog {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeader(dialogContext),
-                const SizedBox(height: 24),
                 Text(
                   l10n.translate(titleKey).toUpperCase(),
                   style: AppTypography.display(
@@ -73,19 +71,6 @@ class LicensedStatusDialog {
           ),
         );
       },
-    );
-  }
-
-  static Widget _buildHeader(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 32,
-        height: 4,
-        decoration: BoxDecoration(
-          color: context.colors.border,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
     );
   }
 }

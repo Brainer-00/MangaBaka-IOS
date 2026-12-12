@@ -2,259 +2,220 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/updates/models/app_release.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/features/updates/models/app_release.dart';
 
-/// Handles checking GitHub for a newer release, downloading the right asset
-/// for the current platform, and applying the update.
-///
-/// The update prompt is shown once per app launch and is *not* persisted as
-/// "dismissed": tapping "Later" simply closes it, so it reappears on the next
-/// launch as long as the installed version is still behind the latest release.
+enum UpdateStatus {
+  available,
+  upToDate,
+  offline,
+  rateLimited,
+  invalidResponse,
+  unavailable,
+}
+
+class UpdateResult {
+  const UpdateResult(this.status, {this.installedRelease}) : release = null;
+
+  UpdateResult.available(AppRelease update, {this.installedRelease})
+    : status = UpdateStatus.available,
+      release = update;
+
+  final UpdateStatus status;
+  final AppRelease? release;
+  final AppRelease? installedRelease;
+}
+
 class UpdateService {
   UpdateService({http.Client? client, String? currentVersion})
     : _client = client ?? http.Client(),
-      _currentVersion = currentVersion ?? AppConstants.appVersion;
+      _installedTag = (currentVersion ?? AppConstants.appVersion)
+          .split('+')
+          .first,
+      _installed = AppVersion.parse(currentVersion ?? AppConstants.appVersion);
 
-  static final _logger = LoggingService.logger;
+  static final Uri releaseHistory = Uri.parse(
+    '${AppConstants.githubRepoUrl}/releases',
+  );
+  static const _timeout = Duration(seconds: 12);
+  static const _maxResponseBytes = 2 * 1024 * 1024;
+  static final _tag = RegExp(
+    r'^v?\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$',
+  );
+
   final http.Client _client;
-  final String _currentVersion;
+  final String _installedTag;
+  final AppVersion _installed;
+  Future<UpdateResult>? _pending;
+  DateTime? _retryAfter;
+  bool _launchChecked = false;
 
-  bool _promptedThisLaunch = false;
+  Future<UpdateResult?> checkOnLaunch() async {
+    if (_launchChecked) return null;
+    _launchChecked = true;
+    return checkForUpdate();
+  }
 
-  /// Whether this platform can download and apply an update in-app. Other
-  /// platforms fall back to opening the release page in a browser.
-  bool get supportsInAppUpdate => Platform.isAndroid || Platform.isWindows;
+  Future<UpdateResult> checkForUpdate() =>
+      _pending ??= _check().whenComplete(() => _pending = null);
 
-  /// Returns the highest eligible non-draft release, or `null` on failure.
-  ///
-  /// Stable installations follow the stable channel. Pre-release installations
-  /// may receive either pre-release or stable updates.
-  Future<AppRelease?> fetchLatestRelease() async {
-    final url = '${AppConstants.githubReleasesApi}?per_page=20';
+  Future<UpdateResult> _check() async {
+    final now = DateTime.now();
+    if (_retryAfter?.isAfter(now) ?? false) {
+      return const UpdateResult(UpdateStatus.rateLimited);
+    }
+    final abort = Completer<void>();
+    final timeout = Timer(_timeout, abort.complete);
     try {
-      final response = await _client
-          .get(
-            Uri.parse(url),
-            headers: {
+      final request =
+          http.AbortableRequest(
+              'GET',
+              Uri.parse('${AppConstants.githubReleasesApi}?per_page=30'),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..headers.addAll({
               'User-Agent': AppConstants.userAgent,
               'Accept': 'application/vnd.github+json',
-            },
-          )
-          .timeout(Duration(seconds: AppConstants.networkTimeoutSeconds));
+            });
+      final response = await _client.send(request);
+      if (response.statusCode == 429 ||
+          (response.statusCode == 403 &&
+              (response.headers['x-ratelimit-remaining'] == '0' ||
+                  response.headers.containsKey('retry-after')))) {
+        _retryAfter = _rateLimitDeadline(response.headers, now);
+        return const UpdateResult(UpdateStatus.rateLimited);
+      }
 
       if (response.statusCode != 200) {
-        _logger.warning('Update check failed (HTTP ${response.statusCode})');
-        return null;
+        return const UpdateResult(UpdateStatus.unavailable);
+      }
+      if ((response.contentLength ?? 0) > _maxResponseBytes) {
+        return const UpdateResult(UpdateStatus.invalidResponse);
       }
 
-      final data = jsonDecode(response.body);
-      if (data is! List) return null;
-
-      final current = AppVersion.parse(_currentVersion);
-      final followsPrereleaseChannel = current.preRelease != null;
-      AppRelease? latest;
-      AppVersion? latestVersion;
-      for (final item in data) {
-        if (item is Map<String, dynamic>) {
-          try {
-            final release = AppRelease.fromJson(item);
-            if (release.draft || !_hasUsableVersion(release.tagName)) {
-              continue;
-            }
-            final releaseVersion = release.version;
-            final isPrerelease =
-                release.prerelease || releaseVersion.preRelease != null;
-            if (!followsPrereleaseChannel && isPrerelease) {
-              continue;
-            }
-            if (latestVersion == null ||
-                releaseVersion.isNewerThan(latestVersion)) {
-              latest = release;
-              latestVersion = releaseVersion;
-            }
-          } catch (_) {
-            // Ignore malformed release entries while considering the rest.
-          }
-        }
-      }
-      return latest;
-    } catch (e) {
-      _logger.warning('Update check failed (${e.runtimeType})');
-      return null;
-    }
-  }
-
-  /// Returns the latest release if it is newer than the installed version,
-  /// otherwise `null`.
-  Future<AppRelease?> checkForUpdate() async {
-    final latest = await fetchLatestRelease();
-    if (latest == null) return null;
-
-    final current = AppVersion.parse(_currentVersion);
-    if (latest.version.isNewerThan(current)) {
-      _logger.info(
-        'Update available: ${latest.tagName} (installed $_currentVersion)',
-      );
-      return latest;
-    }
-    _logger.fine('App is up to date ($_currentVersion).');
-    return null;
-  }
-
-  static bool _hasUsableVersion(String tagName) {
-    return RegExp(
-      r'^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$',
-      caseSensitive: false,
-    ).hasMatch(tagName.trim());
-  }
-
-  /// Returns `true` once per launch if an update check should be performed.
-  /// Marks the launch as prompted so callers don't re-trigger on rebuilds.
-  bool shouldPrompt() {
-    if (_promptedThisLaunch) return false;
-    _promptedThisLaunch = true;
-    return true;
-  }
-
-  /// Picks the asset matching the current platform, or `null` if none fits.
-  Future<ReleaseAsset?> selectAssetForPlatform(AppRelease release) async {
-    if (release.assets.isEmpty) return null;
-
-    if (Platform.isAndroid) {
-      final apks = release.assets
-          .where((a) => a.name.toLowerCase().endsWith('.apk'))
-          .toList();
-      if (apks.isEmpty) return null;
-      if (apks.length == 1) return apks.first;
-
-      // Match the device's preferred ABI (supportedAbis is best-first).
-      try {
-        final info = await DeviceInfoPlugin().androidInfo;
-        for (final abi in info.supportedAbis) {
-          final token = abi.toLowerCase();
-          final match = apks.where((a) => a.name.toLowerCase().contains(token));
-          if (match.isNotEmpty) return match.first;
-        }
-      } catch (e) {
-        _logger.warning('Could not resolve device ABI (${e.runtimeType})');
-      }
-      // Prefer a universal apk (no abi token) if present, else the first.
-      const abiTokens = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'];
-      final universal = apks.where(
-        (a) => !abiTokens.any((t) => a.name.toLowerCase().contains(t)),
-      );
-      return universal.isNotEmpty ? universal.first : apks.first;
-    }
-
-    if (Platform.isWindows) {
-      String lower(ReleaseAsset a) => a.name.toLowerCase();
-      // The Inno Setup installer is the preferred Windows artifact.
-      final setup = release.assets.where(
-        (a) => lower(a).contains('windows') && lower(a).endsWith('.exe'),
-      );
-      if (setup.isNotEmpty) return setup.first;
-      final win = release.assets.where((a) => lower(a).contains('windows'));
-      return win.isNotEmpty ? win.first : null;
-    }
-
-    return null;
-  }
-
-  /// Downloads [asset] to a temporary file, reporting progress in `[0, 1]`.
-  Future<File> downloadAsset(
-    ReleaseAsset asset, {
-    void Function(double progress)? onProgress,
-  }) async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}${Platform.pathSeparator}${asset.name}');
-    if (await file.exists()) {
-      await file.delete();
-    }
-
-    final request = http.Request('GET', Uri.parse(asset.downloadUrl))
-      ..headers['User-Agent'] = AppConstants.userAgent;
-
-    final response = await _client.send(request);
-    if (response.statusCode != 200) {
-      throw NetworkException(
-        message: 'Failed to download update (HTTP ${response.statusCode})',
-      );
-    }
-
-    final total = response.contentLength ?? asset.size;
-    var received = 0;
-    final sink = file.openWrite();
-    try {
+      final bytes = <int>[];
       await for (final chunk in response.stream) {
-        received += chunk.length;
-        sink.add(chunk);
-        if (onProgress != null && total > 0) {
-          onProgress((received / total).clamp(0.0, 1.0));
+        if (bytes.length + chunk.length > _maxResponseBytes) {
+          return const UpdateResult(UpdateStatus.invalidResponse);
         }
+        bytes.addAll(chunk);
       }
-      await sink.flush();
+      return _select(jsonDecode(utf8.decode(bytes)));
+    } on http.RequestAbortedException {
+      return const UpdateResult(UpdateStatus.unavailable);
+    } on SocketException {
+      return const UpdateResult(UpdateStatus.offline);
+    } on http.ClientException {
+      return const UpdateResult(UpdateStatus.offline);
+    } on FormatException {
+      return const UpdateResult(UpdateStatus.invalidResponse);
     } finally {
-      await sink.close();
+      timeout.cancel();
+      if (!abort.isCompleted) abort.complete();
     }
-
-    _logger.info('Downloaded update ($received bytes)');
-    return file;
   }
 
-  /// Applies a downloaded update file. On Android this launches the system
-  /// package installer; on Windows it runs the installer and quits the app so
-  /// it can replace the running files.
-  Future<void> installDownloaded(File file) async {
-    if (Platform.isAndroid) {
-      var status = await Permission.requestInstallPackages.status;
-      if (!status.isGranted) {
-        status = await Permission.requestInstallPackages.request();
-      }
-      if (!status.isGranted) {
-        throw InstallPermissionException();
-      }
-      final result = await OpenFilex.open(
-        file.path,
-        type: 'application/vnd.android.package-archive',
-      );
-      if (result.type != ResultType.done) {
-        throw NetworkException(
-          message: 'Could not open the installer: ${result.message}',
-        );
-      }
-      return;
+  UpdateResult _select(Object? payload) {
+    if (payload is! List) {
+      return const UpdateResult(UpdateStatus.invalidResponse);
     }
-
-    if (Platform.isWindows) {
-      await Process.start(file.path, const [], mode: ProcessStartMode.detached);
-      // Give the installer a moment to spawn, then quit so it can overwrite
-      // the running executable.
-      await Future.delayed(const Duration(milliseconds: 500));
-      exit(0);
+    AppRelease? newest;
+    AppRelease? installedRelease;
+    var validRows = 0;
+    for (final item in payload) {
+      if (item is! Map<String, dynamic>) continue;
+      if (item['tag_name'] is! String ||
+          item['html_url'] is! String ||
+          item['draft'] is! bool ||
+          item['prerelease'] is! bool ||
+          item['assets'] is! List) {
+        continue;
+      }
+      final AppRelease release;
+      try {
+        release = AppRelease.fromJson(item);
+      } on TypeError {
+        continue;
+      }
+      validRows++;
+      if (release.draft ||
+          item['published_at'] is! String ||
+          DateTime.tryParse(item['published_at'] as String) == null ||
+          (release.prerelease || release.version.preRelease != null) &&
+              _installed.preRelease == null ||
+          releasePage(release) == null) {
+        continue;
+      }
+      final comparison = release.version.compareTo(_installed);
+      if (comparison == 0 &&
+          (release.tagName == _installedTag ||
+              release.tagName == 'v$_installedTag')) {
+        installedRelease = release;
+      }
+      if (comparison <= 0 ||
+          !release.assets.any((asset) => _isUploadedIpa(release, asset))) {
+        continue;
+      }
+      if (newest == null || release.version.isNewerThan(newest.version)) {
+        newest = release;
+      }
     }
-
-    throw NetworkException(
-      message: 'In-app updates are not supported on this platform.',
+    if (newest != null) {
+      return UpdateResult.available(newest, installedRelease: installedRelease);
+    }
+    if (payload.isNotEmpty && validRows == 0) {
+      return const UpdateResult(UpdateStatus.invalidResponse);
+    }
+    final installed = installedRelease;
+    final hasPublishedIpa =
+        installed != null &&
+        installed.assets.any((asset) => _isUploadedIpa(installed, asset));
+    return UpdateResult(
+      hasPublishedIpa ? UpdateStatus.upToDate : UpdateStatus.unavailable,
+      installedRelease: installed,
     );
   }
 
-  @visibleForTesting
-  void dispose() => _client.close();
-}
+  static Uri? releasePage(AppRelease release) {
+    final tag = release.tagName;
+    if (!_tag.hasMatch(tag)) return null;
+    final expected = releaseHistory.replace(
+      pathSegments: [...releaseHistory.pathSegments, 'tag', tag],
+    );
+    return release.htmlUrl == expected.toString() ? expected : null;
+  }
 
-/// Thrown when the user denies the "install unknown apps" permission required
-/// to apply an Android update.
-class InstallPermissionException extends AppException {
-  InstallPermissionException()
-    : super(message: 'Install permission was denied.');
+  static bool _isUploadedIpa(AppRelease release, ReleaseAsset asset) {
+    final tag = release.tagName;
+    final version = tag.startsWith('v') ? tag.substring(1) : tag;
+    final name = 'EirenYu-v$version-unsigned.ipa';
+    if (asset.name != name || asset.state != 'uploaded' || asset.size <= 0) {
+      return false;
+    }
+    final expected = releaseHistory.replace(
+      pathSegments: [...releaseHistory.pathSegments, 'download', tag, name],
+    );
+    return asset.downloadUrl == expected.toString();
+  }
+
+  static DateTime _rateLimitDeadline(
+    Map<String, String> headers,
+    DateTime now,
+  ) {
+    final retrySeconds = int.tryParse(headers['retry-after'] ?? '');
+    if (retrySeconds != null && retrySeconds > 0) {
+      return now.add(Duration(seconds: retrySeconds.clamp(1, 3600)));
+    }
+    final reset = int.tryParse(headers['x-ratelimit-reset'] ?? '');
+    final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
+    if (reset != null && reset > nowSeconds) {
+      return now.add(Duration(seconds: (reset - nowSeconds).clamp(1, 3600)));
+    }
+    return now.add(const Duration(minutes: 1));
+  }
+
+  void dispose() => _client.close();
 }

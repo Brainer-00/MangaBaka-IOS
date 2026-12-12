@@ -81,11 +81,13 @@ class ReleaseAsset {
   final String name;
   final String downloadUrl;
   final int size;
+  final String state;
 
   const ReleaseAsset({
     required this.name,
     required this.downloadUrl,
     required this.size,
+    this.state = '',
   });
 
   factory ReleaseAsset.fromJson(Map<String, dynamic> json) {
@@ -93,6 +95,7 @@ class ReleaseAsset {
       name: (json['name'] ?? '') as String,
       downloadUrl: (json['browser_download_url'] ?? '') as String,
       size: (json['size'] ?? 0) as int,
+      state: (json['state'] ?? '') as String,
     );
   }
 }

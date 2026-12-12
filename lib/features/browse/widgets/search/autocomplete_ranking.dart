@@ -1,4 +1,4 @@
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
 
 /// Ordering and inline-completion rules shared by the Browse and Library
 /// search fields.

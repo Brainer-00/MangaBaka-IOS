@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -78,9 +78,7 @@ void main() {
     });
 
     test('loads saved language from SharedPreferences', () async {
-      SharedPreferences.setMockInitialValues({
-        'mangabaka_app_language_pref': 'ja',
-      });
+      SharedPreferences.setMockInitialValues({'eirenyu_language_pref': 'ja'});
 
       final service = LocalizationService();
       await service.init();
@@ -98,15 +96,13 @@ void main() {
       expect(service.translate('app_title'), 'まんがバカ');
 
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('mangabaka_app_language_pref'), 'ja');
+      expect(prefs.getString('eirenyu_language_pref'), 'ja');
     });
 
     test(
       'defaults to English when translation is missing in target language',
       () async {
-        SharedPreferences.setMockInitialValues({
-          'mangabaka_app_language_pref': 'ja',
-        });
+        SharedPreferences.setMockInitialValues({'eirenyu_language_pref': 'ja'});
 
         final service = LocalizationService();
         await service.init();

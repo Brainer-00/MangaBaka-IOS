@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/constants/mock_series_data.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/core/constants/mock_series_data.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
 
 /// A live sample of the chosen list style, built from the same
 /// [EntryListItem] the real lists use so the preview cannot drift from them.
@@ -38,26 +36,18 @@ class ListStyleLivePreview extends StatelessWidget {
   });
 
   static final LibraryEntry _mockEntry = LibraryEntry(
-    id: '222',
+    id: 'customizations-preview',
     state: 'reading',
     progressChapter: 5,
     progressVolume: 1,
-    series: mockSeries222,
+    rating: 86,
+    series: customizationsPreviewSeries,
   );
 
   @override
   Widget build(BuildContext context) {
     if (!style.isGrid) {
-      if (!DesktopLayout.isActive(context)) return _item(0);
-      // On desktop the list styles are tables: show the column labels and a
-      // few rows, so the density of the chosen style is actually visible.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DesktopSeriesListHeader(style: style),
-          for (var i = 0; i < 3; i++) _item(i),
-        ],
-      );
+      return _item(0);
     }
 
     if (gridColumnCount == 0) {
@@ -131,7 +121,7 @@ class ListStyleLivePreview extends StatelessWidget {
   }
 
   Widget _item(int index) => EntryListItem(
-    series: mockSeries222,
+    series: customizationsPreviewSeries,
     isLibrary: true,
     listStyle: style,
     // Distinct per cell so the previews never collide with each other or

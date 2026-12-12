@@ -1,18 +1,19 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'dart:async';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/state_selection_section.dart';
-import 'package:mangabaka_app/features/series/widgets/rating_icon_button.dart';
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/state_selection_section.dart';
+import 'package:eirenyu/features/series/widgets/rating_icon_button.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
 
 class SeriesActionBar extends StatelessWidget {
   final Series series;
   final LibraryEntry? entry;
   final Function(String) onStateChanged;
-  final Function(int) onRatingChanged;
+  final FutureOr<void> Function(int) onRatingChanged;
   final VoidCallback onUpdateChapter;
   final VoidCallback onUpdateVolume;
   final LocalizationService l10n;
@@ -94,7 +95,7 @@ class SeriesActionBar extends StatelessWidget {
 class _ProgressButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final int value;
+  final num value;
   final String? total;
   final VoidCallback onTap;
 

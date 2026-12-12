@@ -1,7 +1,7 @@
 ﻿import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/utils/date_utils.dart' as mb_date;
-import 'package:mangabaka_app/features/series/widgets/mini_badge.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/utils/date_utils.dart' as mb_date;
+import 'package:eirenyu/features/series/widgets/mini_badge.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 import 'date_dialog.dart';
 
 class DateRangeChip extends StatelessWidget {

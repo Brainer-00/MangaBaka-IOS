@@ -1,26 +1,26 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/shared/widgets/scroll_to_top_action.dart';
+import 'package:eirenyu/shared/widgets/seamless_pagination.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/entry_list_item.dart';
-import 'package:mangabaka_app/features/browse/widgets/shortcuts/browse_shortcuts.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/theme/eirenyu_palette.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/features/series/widgets/series_list_skeleton.dart';
-import 'package:mangabaka_app/features/series/services/series_service.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/widgets/dynamic_row_height_grid.dart';
-import 'package:mangabaka_app/desktop/desktop_layout.dart';
-import 'package:mangabaka_app/desktop/widgets/desktop_series_row.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/entry_list_item.dart';
+import 'package:eirenyu/features/browse/widgets/shortcuts/browse_shortcuts.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/features/series/widgets/series_list_skeleton.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/widgets/dynamic_row_height_grid.dart';
 
-import 'package:mangabaka_app/features/browse/models/browse_type.dart';
-import 'package:mangabaka_app/features/publisher/models/publisher.dart';
-import 'package:mangabaka_app/features/publisher/widgets/publisher_list_item.dart';
-import 'package:mangabaka_app/features/collections/screens/collections_browse_screen.dart';
-import 'package:mangabaka_app/features/staff/models/staff.dart';
-import 'package:mangabaka_app/features/staff/widgets/staff_list_item.dart';
+import 'package:eirenyu/features/browse/models/browse_type.dart';
+import 'package:eirenyu/features/publisher/models/publisher.dart';
+import 'package:eirenyu/features/publisher/widgets/publisher_list_item.dart';
+import 'package:eirenyu/features/collections/screens/collections_browse_screen.dart';
+import 'package:eirenyu/features/staff/models/staff.dart';
+import 'package:eirenyu/features/staff/widgets/staff_list_item.dart';
 
 class BrowseContent extends StatelessWidget {
   final List<dynamic> searchResults;
@@ -41,6 +41,8 @@ class BrowseContent extends StatelessWidget {
   onNavigateToResults;
   final VoidCallback onNavigateToMix;
   final VoidCallback onNavigateToDiscoveryQueue;
+  final ({int generation, int? next, bool ready, VoidCallback onNext})?
+  continuation;
 
   const BrowseContent({
     super.key,
@@ -55,6 +57,7 @@ class BrowseContent extends StatelessWidget {
     required this.onNavigateToResults,
     required this.onNavigateToMix,
     required this.onNavigateToDiscoveryQueue,
+    this.continuation,
   });
 
   Widget _buildLoadingState() {
@@ -115,6 +118,7 @@ class BrowseContent extends StatelessWidget {
         child: EntryListItem(
           key: ValueKey('${activeStyle.name}_${series.id}'),
           series: series,
+          onCoverDetails: () => onNavigateToDetail(series),
           listStyle: activeStyle,
         ),
       ),
@@ -137,7 +141,12 @@ class BrowseContent extends StatelessWidget {
             if (isCompactGrid) {
               return DynamicRowHeightGrid(
                 controller: scrollController,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  ScrollToTopViewport.clearance,
+                ),
                 crossAxisCount: calculatedColumns,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -159,7 +168,12 @@ class BrowseContent extends StatelessWidget {
 
             return GridView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                ScrollToTopViewport.clearance,
+              ),
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 160,
                 childAspectRatio: activeStyle.childAspectRatio,
@@ -196,6 +210,7 @@ class BrowseContent extends StatelessWidget {
 
         final list = ListView.builder(
           controller: scrollController,
+          padding: const EdgeInsets.only(bottom: ScrollToTopViewport.clearance),
           itemCount: itemCount,
           itemBuilder: (context, index) {
             if (index >= searchResults.length) {
@@ -215,13 +230,7 @@ class BrowseContent extends StatelessWidget {
         );
 
         // On desktop the list styles are tables, so they get column labels.
-        if (!DesktopLayout.isActive(context)) return list;
-        return Column(
-          children: [
-            DesktopSeriesListHeader(style: activeStyle),
-            Expanded(child: list),
-          ],
-        );
+        return list;
       },
     );
   }
@@ -275,26 +284,12 @@ class BrowseContent extends StatelessWidget {
           child: Center(child: CircularProgressIndicator()),
         );
 
-        if (DesktopLayout.isActive(context)) {
-          return GridView.builder(
-            controller: scrollController,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 460,
-              mainAxisExtent: cellHeight,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemCount: itemCount,
-            itemBuilder: (context, index) => index >= searchResults.length
-                ? spinner()
-                : itemBuilder(context, index, EdgeInsets.zero),
-          );
-        }
-
         return ListView.builder(
           controller: scrollController,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.only(
+            top: 12,
+            bottom: ScrollToTopViewport.clearance,
+          ),
           itemCount: itemCount,
           itemBuilder: (context, index) => index >= searchResults.length
               ? spinner()
@@ -320,7 +315,11 @@ class BrowseContent extends StatelessWidget {
         final l10n = LocalizationService();
 
         Widget content;
-        if (searchResults.isEmpty && !isLoading && error == null) {
+        if (searchResults.isEmpty &&
+            continuation?.next != null &&
+            error == null) {
+          content = ListView(controller: scrollController);
+        } else if (searchResults.isEmpty && !isLoading && error == null) {
           if (browseType == BrowseType.series) {
             content = BrowseShortcuts(
               key: const ValueKey('shortcuts'),
@@ -398,11 +397,27 @@ class BrowseContent extends StatelessWidget {
         } else if (error != null && searchResults.isEmpty) {
           content = _buildErrorState(context, l10n);
         } else if (searchResults.isNotEmpty) {
-          content = _buildResultsList(l10n);
+          content = ScrollToTopViewport(
+            controller: scrollController,
+            child: _buildResultsList(l10n),
+          );
         } else {
           content = const SizedBox.shrink(key: ValueKey('empty'));
         }
 
+        if (continuation case final page?) {
+          return Expanded(
+            child: SeamlessPagination(
+              key: ValueKey(page.generation),
+              controller: scrollController,
+              ready: page.ready,
+              nextPage: page.next,
+              itemCount: searchResults.length,
+              onNext: page.onNext,
+              child: content,
+            ),
+          );
+        }
         return Expanded(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 400),

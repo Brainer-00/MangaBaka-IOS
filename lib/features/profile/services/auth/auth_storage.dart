@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
 
 class AuthStorage {
   AuthStorage({this.allowInsecureFallbackForTesting = false});
@@ -19,6 +20,7 @@ class AuthStorage {
   static const kIdToken = 'mb_id_token';
   static const kAccessTokenExp = 'mb_access_token_exp';
   static const kProfileCache = 'mb_profile_cache';
+  static const kVerifiedAccount = 'mb_verified_account';
 
   static const authenticationKeys = [
     kAccessToken,
@@ -26,18 +28,15 @@ class AuthStorage {
     kIdToken,
     kAccessTokenExp,
     kProfileCache,
+    kVerifiedAccount,
   ];
 
   final _logger = LoggingService.logger;
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      resetOnError: true,
-      storageNamespace: 'mangabaka_app_secure_storage_v3',
-    ),
-    mOptions: MacOsOptions(
-      accessibility: KeychainAccessibility.first_unlock,
-      synchronizable: false,
+    iOptions: IOSOptions(
+      accountName: '${AppConstants.bundleIdentifier}.mangabaka',
+      accessibility: KeychainAccessibility.unlocked_this_device,
     ),
   );
 

@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/network/backend_health_banner.dart';
-import 'package:mangabaka_app/core/network/backend_health_service.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/network/backend_health_banner.dart';
+import 'package:eirenyu/core/network/backend_health_service.dart';
 
 void main() {
   BackendHealthService register({MockClient? client}) {
     final health = BackendHealthService(
-      client: client ?? MockClient((_) async => http.Response('bad gateway', 502)),
+      client:
+          client ?? MockClient((_) async => http.Response('bad gateway', 502)),
       failureThreshold: 1,
       probeInterval: const Duration(hours: 1),
     );
@@ -21,9 +22,8 @@ void main() {
     return health;
   }
 
-  Widget wrap() => const MaterialApp(
-        home: Scaffold(body: BackendHealthBanner()),
-      );
+  Widget wrap() =>
+      const MaterialApp(home: Scaffold(body: BackendHealthBanner()));
 
   testWidgets('is invisible while the backend is healthy', (tester) async {
     final health = register();

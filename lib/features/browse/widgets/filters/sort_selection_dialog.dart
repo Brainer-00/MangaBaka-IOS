@@ -1,8 +1,8 @@
-import 'package:mangabaka_app/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/features/browse/models/search_filters.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/features/browse/models/search_filters.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
 
 class SortSelectionDialog {
   static void show({
@@ -13,8 +13,8 @@ class SortSelectionDialog {
     required ValueChanged<String?> onSortSelected,
   }) {
     showModalBottomSheet(
+      showDragHandle: true,
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (BuildContext dialogContext) {
         return Container(
@@ -30,8 +30,6 @@ class SortSelectionDialog {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 12),
-              _buildHeader(dialogContext),
-              const SizedBox(height: 24),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Text(
@@ -50,7 +48,7 @@ class SortSelectionDialog {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _SelectionTile(
-                        label: l10n.translate('default'),
+                        label: sortOptions[''] ?? l10n.translate('default'),
                         isSelected: currentFilters.sortBy == null,
                         onTap: () {
                           onSortSelected(null);
@@ -58,20 +56,22 @@ class SortSelectionDialog {
                         },
                         isLast: false,
                       ),
-                      ...sortOptions.entries.map((e) {
-                        final isSelected = currentFilters.sortBy == e.key;
-                        final isEntryLast =
-                            e.key == sortOptions.entries.last.key;
-                        return _SelectionTile(
-                          label: e.value,
-                          isSelected: isSelected,
-                          onTap: () {
-                            onSortSelected(e.key);
-                            Navigator.pop(dialogContext);
-                          },
-                          isLast: isEntryLast,
-                        );
-                      }),
+                      ...sortOptions.entries.where((e) => e.key.isNotEmpty).map(
+                        (e) {
+                          final isSelected = currentFilters.sortBy == e.key;
+                          final isEntryLast =
+                              e.key == sortOptions.entries.last.key;
+                          return _SelectionTile(
+                            label: e.value,
+                            isSelected: isSelected,
+                            onTap: () {
+                              onSortSelected(e.key);
+                              Navigator.pop(dialogContext);
+                            },
+                            isLast: isEntryLast,
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -81,19 +81,6 @@ class SortSelectionDialog {
           ),
         );
       },
-    );
-  }
-
-  static Widget _buildHeader(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 32,
-        height: 4,
-        decoration: BoxDecoration(
-          color: context.colors.border,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
     );
   }
 }
@@ -127,17 +114,19 @@ class _SelectionTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Text(
-              label,
-              style: AppTypography.sans(
-                color: isSelected
-                    ? context.colors.text
-                    : context.colors.textMuted,
-                fontSize: 16,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.sans(
+                  color: isSelected
+                      ? context.colors.text
+                      : context.colors.textMuted,
+                  fontSize: 16,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Icon(
               isSelected ? Icons.check_circle : Icons.circle_outlined,
               color: isSelected

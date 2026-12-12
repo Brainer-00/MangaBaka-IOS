@@ -3,18 +3,22 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:mangabaka_app/core/constants/app_constants.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/core/network/api_client.dart';
-import 'package:mangabaka_app/core/network/api_envelope.dart';
-import 'package:mangabaka_app/core/network/rate_limit_coordinator.dart';
-import 'package:mangabaka_app/core/settings/settings_manager.dart';
-import 'package:mangabaka_app/features/series/models/autocomplete_series_result.dart';
-import 'package:mangabaka_app/features/series/services/autocomplete_cache.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/network/api_client.dart';
+import 'package:eirenyu/core/network/api_envelope.dart';
+import 'package:eirenyu/core/network/rate_limit_coordinator.dart';
+import 'package:eirenyu/core/settings/settings_manager.dart';
+import 'package:eirenyu/features/series/models/autocomplete_series_result.dart';
+import 'package:eirenyu/features/series/services/autocomplete_cache.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/utils/content_rating_filter.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/services/series_service.dart';
 
 /// Search autocomplete for the Browse and Library search fields.
 ///
-/// Rate limit context (GET /v1/series/search):
+/// Rate limit context (GET /v2/series/search):
 ///   - 30 requests per minute (leaky bucket, per IP)
 ///   - Cloudflare caches exact URLs for 2 hours — a CF cache HIT is free
 ///
@@ -65,6 +69,57 @@ class SeriesAutocompleteService {
   Timer? _debounceTimer;
   http.Client? _activeClient;
   String? _pendingQuery;
+  final _resultWatches = <void Function()>[];
+
+  SeriesService? get _catalogue =>
+      getIt.isRegistered<SeriesService>() ? getIt<SeriesService>() : null;
+
+  List<AutocompleteSeriesResult> _visible(List<AutocompleteSeriesResult> rows) {
+    final catalogue = _catalogue;
+    final allowed = ContentRatingFilter.allowed(
+      SettingsManager().contentPreferences,
+    );
+    final seen = <int>{};
+    final visible = <AutocompleteSeriesResult>[];
+    for (final row in rows) {
+      if (!seen.add(row.id)) continue;
+      final current = catalogue == null
+          ? null
+          : SeriesFetchMixin.cachedFor(catalogue, '${row.id}');
+      if (current?.isInactive == true) continue;
+      final rating = current?.contentRating ?? row.contentRating;
+      if (rating.isNotEmpty && !allowed.contains(rating)) continue;
+      visible.add(current == null ? row : row.withAuthority(current));
+    }
+    return visible;
+  }
+
+  void _stopWatchingResults() {
+    for (final unwatch in _resultWatches) {
+      unwatch();
+    }
+    _resultWatches.clear();
+  }
+
+  void _publish(
+    List<AutocompleteSeriesResult> rows,
+    void Function(List<AutocompleteSeriesResult>) onResults,
+  ) {
+    _stopWatchingResults();
+    final catalogue = _catalogue;
+    if (catalogue != null) {
+      for (final id in rows.map((row) => row.id).toSet()) {
+        _resultWatches.add(
+          SeriesFetchMixin.watch(
+            catalogue,
+            '$id',
+            (_) => onResults(_visible(rows)),
+          ),
+        );
+      }
+    }
+    onResults(_visible(rows));
+  }
 
   void search(
     String query, {
@@ -72,6 +127,7 @@ class SeriesAutocompleteService {
     void Function(String message)? onError,
   }) {
     _debounceTimer?.cancel();
+    _stopWatchingResults();
 
     final trimmed = query.trim().toLowerCase();
     if (trimmed.length < minQueryLength) {
@@ -83,7 +139,7 @@ class SeriesAutocompleteService {
     final exact = _cache.get(trimmed);
     if (exact != null) {
       _cancelActiveRequest();
-      onResults(exact);
+      _publish(exact, onResults);
       return;
     }
 
@@ -91,7 +147,7 @@ class SeriesAutocompleteService {
     if (prefixHit != null) {
       // Show what the cache knows straight away, then decide whether the
       // network could still improve on it.
-      onResults(prefixHit.results);
+      _publish(prefixHit.results, onResults);
       if (!prefixHit.couldHaveMore) {
         _logger.fine(
           'Autocomplete: skipping network because prefix cache has coverage',
@@ -108,7 +164,7 @@ class SeriesAutocompleteService {
   }
 
   Uri _buildUri(String query) =>
-      ApiClient.uri('${AppConstants.baseApiUrl}/series/search', {
+      ApiClient.uri('${AppConstants.baseApiUrlV2}/series/search', {
         'q': query,
         'limit': autocompleteLimit,
         'sort_by': 'relevance_desc',
@@ -185,10 +241,14 @@ class SeriesAutocompleteService {
 
     final List<AutocompleteSeriesResult> results;
     try {
-      results = parseDataList(
-        jsonDecode(response.body),
-        AutocompleteSeriesResult.fromJson,
-      );
+      final catalogue = _catalogue;
+      results = parseDataList(jsonDecode(response.body), (row) {
+        final result = AutocompleteSeriesResult.fromJson(row);
+        if (catalogue != null && result.id > 0) {
+          catalogue.precacheSeries(Series.fromSimilarJson(row), lean: true);
+        }
+        return result;
+      });
     } catch (e) {
       // A malformed suggestion payload is not worth an error state in a search
       // field; drop it and let the next keystroke try again.
@@ -204,7 +264,7 @@ class SeriesAutocompleteService {
       'Autocomplete: ${results.length} results '
       '(cache: ${response.headers['cf-cache-status'] ?? 'unknown'})',
     );
-    onResults(results);
+    _publish(results, onResults);
   }
 
   void _cancelActiveRequest() {
@@ -212,9 +272,13 @@ class SeriesAutocompleteService {
     _activeClient = null;
   }
 
-  void clearCache() => _cache.clear();
+  void clearCache() {
+    _stopWatchingResults();
+    _cache.clear();
+  }
 
   void dispose() {
+    _stopWatchingResults();
     _debounceTimer?.cancel();
     _pendingQuery = null;
     _cancelActiveRequest();

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/number_utils.dart';
+import 'package:eirenyu/core/utils/number_utils.dart';
 
 void main() {
   group('NumberUtils.formatCount', () {

@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:eirenyu/core/constants/app_constants.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/di/service_locator.dart';
-import 'package:mangabaka_app/core/exceptions/app_exceptions.dart';
-import 'package:mangabaka_app/core/logging/logging_service.dart';
-import 'package:mangabaka_app/features/profile/models/mb_profile.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_network_client.dart';
-import 'package:mangabaka_app/features/profile/services/auth/auth_storage.dart';
-import 'package:mangabaka_app/features/profile/services/profile_auth_service.dart';
+import 'package:drift/native.dart';
+import 'package:eirenyu/core/database/database.dart';
+import 'package:eirenyu/core/di/service_locator.dart';
+import 'package:eirenyu/core/exceptions/app_exceptions.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/features/profile/models/mb_profile.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_network_client.dart';
+import 'package:eirenyu/features/profile/services/auth/auth_storage.dart';
+import 'package:eirenyu/features/profile/services/profile_auth_service.dart';
 
 class MemoryAuthStorage extends AuthStorage {
   final values = <String, String>{};
@@ -60,11 +64,20 @@ class SequencedAuthNetworkClient extends AuthNetworkClient {
   }
 }
 
+class _ProfileNetwork extends AuthNetworkClient {
+  _ProfileNetwork(this.handler);
+  final Future<MbProfile> Function(String token) handler;
+
+  @override
+  Future<MbProfile> fetchProfile(String accessToken) => handler(accessToken);
+}
+
 TokenResponse tokenResponse({
   String? accessToken = 'access-new',
   String? refreshToken,
   String? idToken,
   DateTime? expiration,
+  List<String>? scopes = const ['openid'],
 }) {
   return TokenResponse(
     accessToken,
@@ -72,7 +85,7 @@ TokenResponse tokenResponse({
     expiration,
     idToken,
     'Bearer',
-    const ['openid'],
+    scopes,
     const {},
   );
 }
@@ -87,9 +100,9 @@ void main() {
     storage = MemoryAuthStorage();
     dotenv.loadFromString(
       envString:
-          'MANGABAKA_APP_CLIENT_ID=test-client\n'
-          'MANGABAKA_APP_REDIRECT_URI='
-          'io.github.brainer00.mangabaka-ios://oauthredirect',
+          'EIRENYU_APP_CLIENT_ID=${AppConstants.oauthClientId}\n'
+          'EIRENYU_APP_REDIRECT_URI='
+          'io.github.brainer00.eirenyu://oauthredirect',
     );
     auth = ProfileAuthService(
       storage: storage,
@@ -104,6 +117,446 @@ void main() {
       loginTokens: () async => response,
     );
   }
+
+  test(
+    'rejects a mismatched public registration before opening OAuth',
+    () async {
+      dotenv.loadFromString(
+        envString:
+            'EIRENYU_APP_CLIENT_ID=unrelated-registration\n'
+            'EIRENYU_APP_REDIRECT_URI=${AppConstants.oauthRedirectUri}',
+      );
+      final service = ProfileAuthService(
+        storage: storage,
+        network: FakeAuthNetworkClient(),
+        loginTokens: () async => fail('Browser must stay closed'),
+      );
+      addTearDown(service.dispose);
+
+      await expectLater(
+        service.login(),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.code,
+            'code',
+            'INVALID_OAUTH_CLIENT_ID',
+          ),
+        ),
+      );
+      expect(service.isLoggedIn, isFalse);
+      expect(storage.values, isEmpty);
+    },
+  );
+
+  group('Stack permission upgrade', () {
+    const original = [
+      'openid',
+      'profile',
+      'library.read',
+      'library.write',
+      'offline_access',
+    ];
+
+    late AppDatabase database;
+    late bool first;
+    late Future<TokenResponse?> Function() replacement;
+    late Future<TokenResponse?> Function(String) refresh;
+    late String replacementOwner;
+
+    setUp(() async {
+      database = AppDatabase.forTesting(NativeDatabase.memory());
+      first = true;
+      replacementOwner = 'user-1';
+      refresh = (_) async => throw StateError('Unexpected token refresh');
+      auth = ProfileAuthService(
+        storage: storage,
+        library: database.ownedLibraryDao,
+        network: _ProfileNetwork(
+          (token) async => MbProfile(
+            id: token == 'legacy' ? 'user-1' : replacementOwner,
+            role: 'user',
+            scopes: original,
+          ),
+        ),
+        loginTokens: () async {
+          if (!first) return replacement();
+          first = false;
+          return tokenResponse(
+            accessToken: 'legacy',
+            refreshToken: 'legacy-refresh',
+            scopes: original,
+          );
+        },
+        refreshTokens: (token) => refresh(token),
+      );
+      await auth.login();
+      expect(auth.canReadStacks, isFalse);
+      expect(auth.canWriteStacks, isFalse);
+    });
+
+    tearDown(() async {
+      auth.dispose();
+      await database.close();
+    });
+
+    test(
+      'same account can grant read and write without losing its lease',
+      () async {
+        final lease = auth.libraryLease;
+        replacement = () async => tokenResponse(
+          refreshToken: 'upgraded-refresh',
+          scopes: [...original, 'stack.read', 'stack.write'],
+        );
+        await auth.upgradeStackPermissions();
+        expect(auth.canReadStacks, isTrue);
+        expect(auth.canWriteStacks, isTrue);
+        expect(auth.libraryLease, same(lease));
+        expect(storage.values[AuthStorage.kRefreshToken], 'upgraded-refresh');
+
+        final restarted = ProfileAuthService(
+          storage: storage,
+          network: FakeAuthNetworkClient(),
+          library: database.ownedLibraryDao,
+        );
+        await restarted.init();
+        expect(restarted.canReadStacks, isTrue);
+        expect(restarted.canWriteStacks, isTrue);
+      },
+    );
+
+    test('read-only permission stays read-only', () async {
+      replacement = () async => tokenResponse(
+        refreshToken: 'upgraded-refresh',
+        scopes: [...original, 'stack.read'],
+      );
+      await auth.upgradeStackPermissions();
+      expect(auth.canReadStacks, isTrue);
+      expect(auth.canWriteStacks, isFalse);
+    });
+
+    test(
+      'replacement retains existing Stack and previously granted permissions',
+      () async {
+        const all = [...original, 'stack.read', 'stack.write', 'badges'];
+        replacement = () async => tokenResponse(
+          accessToken: 'full-grant',
+          refreshToken: 'full-refresh',
+          scopes: all,
+        );
+        final lease = auth.libraryLease;
+        final initial = auth.stackAuthorizationGeneration;
+        await auth.upgradeStackPermissions();
+        final full = auth.stackAuthorizationGeneration;
+        expect(full, greaterThan(initial));
+        for (final omitted in ['stack.write', 'badges', 'library.write']) {
+          replacement = () async => tokenResponse(
+            accessToken: 'partial-grant',
+            refreshToken: 'partial-refresh',
+            scopes: all.where((scope) => scope != omitted).toList(),
+          );
+          await expectLater(
+            auth.upgradeStackPermissions(),
+            throwsA(
+              isA<AuthException>().having(
+                (error) => error.code,
+                'code',
+                'SCOPE_NOT_GRANTED',
+              ),
+            ),
+          );
+          expect(auth.stackAuthorizationGeneration, full);
+          expect(auth.libraryLease, same(lease));
+          expect(await auth.getValidAccessToken(), 'full-grant');
+          expect(auth.canReadStacks && auth.canWriteStacks, isTrue);
+        }
+        replacement = () async => tokenResponse(
+          accessToken: 'new-full-grant',
+          refreshToken: 'new-full-refresh',
+          scopes: all,
+        );
+        await auth.upgradeStackPermissions();
+        expect(auth.stackAuthorizationGeneration, greaterThan(full));
+        expect(auth.libraryLease, same(lease));
+      },
+    );
+
+    test(
+      'refresh tracks Stack loss and restoration without changing the Library lease',
+      () async {
+        const stackScopes = [...original, 'stack.read', 'stack.write'];
+        replacement = () async => tokenResponse(
+          accessToken: 'with-stacks',
+          refreshToken: 'with-stacks-refresh',
+          scopes: stackScopes,
+        );
+        await auth.upgradeStackPermissions();
+        final lease = auth.libraryLease;
+        final session = auth.sessionGeneration;
+        final granted = auth.stackAuthorizationGeneration;
+        refresh = (token) async {
+          expect(token, 'with-stacks-refresh');
+          return tokenResponse(
+            accessToken: 'library-only',
+            refreshToken: 'library-only-refresh',
+            scopes: original,
+          );
+        };
+        expect(
+          await auth.recoverAfterUnauthorized('with-stacks'),
+          'library-only',
+        );
+        final loss = auth.stackAuthorizationGeneration;
+        expect(loss, greaterThan(granted));
+        expect(auth.canReadStacks || auth.canWriteStacks, isFalse);
+        expect(await auth.getValidAccessToken(), 'library-only');
+        expect(auth.libraryLease, same(lease));
+        expect(auth.sessionGeneration, session);
+        refresh = (token) async {
+          expect(token, 'library-only-refresh');
+          return tokenResponse(
+            accessToken: 'stacks-restored',
+            refreshToken: 'stacks-restored-refresh',
+            scopes: stackScopes,
+          );
+        };
+        expect(
+          await auth.recoverAfterUnauthorized('library-only'),
+          'stacks-restored',
+        );
+        expect(auth.stackAuthorizationGeneration, greaterThan(loss));
+        expect(auth.canReadStacks && auth.canWriteStacks, isTrue);
+        expect(auth.libraryLease, same(lease));
+        expect(auth.sessionGeneration, session);
+      },
+    );
+
+    for (final cancelled in [true, false]) {
+      test(
+        'cancelled or denied consent preserves Library access ($cancelled)',
+        () async {
+          final lease = auth.libraryLease;
+          replacement = () async => throw (cancelled
+              ? AuthCancelledException()
+              : AuthException(message: 'Access denied', code: 'ACCESS_DENIED'));
+          await expectLater(
+            auth.upgradeStackPermissions(),
+            throwsA(isA<AppException>()),
+          );
+          expect(auth.libraryLease, same(lease));
+          expect(auth.isLoggedIn, isTrue);
+          expect(await auth.getValidAccessToken(), 'legacy');
+          expect(auth.canReadStacks, isFalse);
+        },
+      );
+    }
+
+    test(
+      'another account and unverified scopes both retain existing credentials',
+      () async {
+        final lease = auth.libraryLease;
+        replacementOwner = 'other';
+        replacement = () async => tokenResponse(
+          refreshToken: 'not-adopted',
+          scopes: [...original, 'stack.read', 'stack.write'],
+        );
+        await expectLater(
+          auth.upgradeStackPermissions(),
+          throwsA(
+            isA<AuthException>().having(
+              (error) => error.code,
+              'code',
+              'ACCOUNT_MISMATCH',
+            ),
+          ),
+        );
+        replacementOwner = 'user-1';
+        replacement = () async =>
+            tokenResponse(refreshToken: 'not-adopted', scopes: null);
+        await expectLater(
+          auth.upgradeStackPermissions(),
+          throwsA(
+            isA<AuthException>().having(
+              (error) => error.code,
+              'code',
+              'SCOPE_NOT_GRANTED',
+            ),
+          ),
+        );
+        expect(auth.libraryLease, same(lease));
+        expect(await auth.getValidAccessToken(), 'legacy');
+        expect(auth.canReadStacks, isFalse);
+      },
+    );
+
+    test('logout invalidates a pending permission callback', () async {
+      final started = Completer<void>();
+      final callback = Completer<TokenResponse?>();
+      replacement = () {
+        started.complete();
+        return callback.future;
+      };
+      final upgrade = auth.upgradeStackPermissions();
+      final failure = expectLater(
+        upgrade,
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.code,
+            'code',
+            'SESSION_CHANGED',
+          ),
+        ),
+      );
+      await started.future;
+      await auth.logout();
+      callback.complete(
+        tokenResponse(
+          refreshToken: 'not-adopted',
+          scopes: [...original, 'stack.read', 'stack.write'],
+        ),
+      );
+      await failure;
+      expect(auth.isLoggedIn, isFalse);
+      expect(auth.libraryLease, isNull);
+      expect(storage.values, isEmpty);
+    });
+  });
+
+  group('verified Library identity', () {
+    MbProfile identity(String id) =>
+        MbProfile(id: id, role: 'user', scopes: ['openid']);
+
+    test(
+      'verified session restarts offline, while an unrelated token cannot reuse its owner',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(db.close);
+        final dao = db.ownedLibraryDao;
+        final first = ProfileAuthService(
+          storage: storage,
+          library: dao,
+          loginTokens: () async => tokenResponse(accessToken: 'A'),
+          network: _ProfileNetwork((_) async => identity('account-a')),
+        );
+        await first.login();
+        final lease = first.libraryLease!;
+        await dao.finishFullImport(
+          lease,
+          completeSeriesIds: {},
+          watermark: 'retained',
+        );
+
+        final restarted = ProfileAuthService(
+          storage: storage,
+          library: dao,
+          network: _ProfileNetwork((_) async => throw StateError('Offline')),
+        );
+        await restarted.init();
+        expect(restarted.libraryLease?.owner.id, 'account-a');
+        expect(
+          restarted.libraryLease?.generation,
+          greaterThan(lease.generation),
+        );
+        expect((await dao.readState(lease.owner))!.watermark, 'retained');
+        storage.values[AuthStorage.kAccessToken] = 'unrelated-token';
+        final unverified = ProfileAuthService(
+          storage: storage,
+          library: dao,
+          network: _ProfileNetwork((_) async => throw StateError('Offline')),
+        );
+        await unverified.init();
+        expect(unverified.libraryLease, isNull);
+        expect(unverified.cachedProfile, isNull);
+        expect((await dao.readState(lease.owner))!.watermark, 'retained');
+      },
+    );
+
+    test('late profile from signed-out A cannot replace B', () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      var next = 'A';
+      var delayA = false;
+      final started = Completer<void>();
+      final lateProfile = Completer<MbProfile>();
+      final auth = ProfileAuthService(
+        storage: storage,
+        library: db.ownedLibraryDao,
+        loginTokens: () async => tokenResponse(accessToken: next),
+        network: _ProfileNetwork((token) async {
+          if (token == 'A' && delayA) {
+            started.complete();
+            return lateProfile.future;
+          }
+          return identity(token);
+        }),
+      );
+      await auth.login();
+      final leaseA = auth.libraryLease!;
+      delayA = true;
+      final stale = expectLater(
+        auth.fetchProfile(forceRefresh: true),
+        throwsA(isA<AuthException>()),
+      );
+      await started.future;
+      final logout = auth.logout();
+      expect(auth.libraryLease, isNull);
+      await logout;
+      next = 'B';
+      await auth.login();
+      lateProfile.complete(identity('A'));
+      await stale;
+      expect(auth.libraryLease?.owner.id, 'B');
+      expect(auth.cachedProfile?.id, 'B');
+      expect(
+        (await db.ownedLibraryDao.readState(leaseA.owner))!.active,
+        isFalse,
+      );
+    });
+
+    test(
+      'same-session refresh retains binding and invalid grant revokes it',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(db.close);
+        var rejected = false;
+        var next = 'A';
+        final auth = ProfileAuthService(
+          storage: storage,
+          library: db.ownedLibraryDao,
+          loginTokens: () async =>
+              tokenResponse(accessToken: next, refreshToken: 'refresh-$next'),
+          refreshTokens: (_) async {
+            if (rejected) {
+              throw ApiException(
+                message: 'expired',
+                statusCode: 400,
+                code: 'INVALID_GRANT',
+              );
+            }
+            return tokenResponse(
+              accessToken: 'A-rotated',
+              refreshToken: 'refresh-a-rotated',
+            );
+          },
+          network: _ProfileNetwork(
+            (token) async => identity(token == 'B' ? 'B' : 'A'),
+          ),
+        );
+        await auth.login();
+        final leaseA = auth.libraryLease;
+        expect(await auth.recoverAfterUnauthorized('A'), 'A-rotated');
+        expect(auth.libraryLease, same(leaseA));
+        rejected = true;
+        await expectLater(
+          auth.recoverAfterUnauthorized('A-rotated'),
+          throwsA(isA<SessionExpiredException>()),
+        );
+        expect(auth.libraryLease, isNull);
+        next = 'B';
+        await auth.login();
+        expect(auth.libraryLease?.owner.id, 'B');
+      },
+    );
+  });
 
   group('token persistence', () {
     test('login stores a supplied refresh token', () async {
@@ -246,7 +699,10 @@ void main() {
       expect(storage.values, isEmpty);
     }
 
-    Future<void> expectRefreshFailedAndSessionPreserved(Object error) async {
+    Future<void> expectRefreshFailedAndSessionPreserved(
+      Object error, {
+      bool networkFailure = false,
+    }) async {
       await seedExpiredSession();
       auth = ProfileAuthService(
         storage: storage,
@@ -256,11 +712,17 @@ void main() {
       await expectLater(
         auth.getValidAccessToken(),
         throwsA(
-          isA<AuthException>().having(
-            (exception) => exception.code,
-            'code',
-            'TOKEN_REFRESH_FAILED',
-          ),
+          isA<AuthException>()
+              .having(
+                (exception) => exception.code,
+                'code',
+                'TOKEN_REFRESH_FAILED',
+              )
+              .having(
+                (exception) => exception.isNetworkFailure,
+                'isNetworkFailure',
+                networkFailure,
+              ),
         ),
       );
       expect(storage.values[AuthStorage.kAccessToken], 'access-old');
@@ -292,6 +754,28 @@ void main() {
     test('arbitrary generic PlatformException preserves session', () {
       return expectRefreshFailedAndSessionPreserved(
         PlatformException(code: '401', details: const {'status': 401}),
+      );
+    });
+
+    test(
+      'native offline token refresh keeps the session and network category',
+      () {
+        return expectRefreshFailedAndSessionPreserved(
+          FlutterAppAuthPlatformException(
+            code: 'token_failed',
+            platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
+              domain: 'NSURLErrorDomain',
+            ),
+          ),
+          networkFailure: true,
+        );
+      },
+    );
+
+    test('socket failure refreshing a token preserves the session', () {
+      return expectRefreshFailedAndSessionPreserved(
+        const SocketException('offline'),
+        networkFailure: true,
       );
     });
 

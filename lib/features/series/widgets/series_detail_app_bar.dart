@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:mangabaka_app/core/localization/localization_service.dart';
-import 'package:mangabaka_app/core/theme/app_typography.dart';
-import 'package:mangabaka_app/core/theme/theme_context.dart';
-import 'package:mangabaka_app/core/utils/widget_utils.dart';
-import 'package:mangabaka_app/features/library/models/library_entry.dart';
-import 'package:mangabaka_app/features/series/models/series.dart';
-import 'package:mangabaka_app/features/series/widgets/app_bar/glass_control.dart';
-import 'package:mangabaka_app/features/series/widgets/app_bar/series_app_bar_metrics.dart';
-import 'package:mangabaka_app/features/series/widgets/app_bar/series_banner_background.dart';
+import 'package:eirenyu/core/localization/localization_service.dart';
+import 'package:eirenyu/core/theme/app_typography.dart';
+import 'package:eirenyu/core/theme/theme_context.dart';
+import 'package:eirenyu/core/utils/widget_utils.dart';
+import 'package:eirenyu/features/library/models/library_entry.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+import 'package:eirenyu/features/series/widgets/app_bar/glass_control.dart';
+import 'package:eirenyu/features/series/widgets/app_bar/series_app_bar_metrics.dart';
+import 'package:eirenyu/features/series/widgets/app_bar/series_banner_background.dart';
 
 /// Banner hero for the series detail page: a full-bleed blurred cover that
 /// fades into the page background, with the cover artwork and serif title
@@ -91,6 +91,9 @@ class _SeriesDetailAppBarState extends State<SeriesDetailAppBar> {
 
     return SliverLayoutBuilder(
       builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final titleSize = widget.isWide ? 38.0 : 25.0;
+        final titleGrowth = (scaler.scale(titleSize) - titleSize) * 3.25;
         final metrics = SeriesAppBarMetrics(
           isWide: widget.isWide,
           isLandscape: isLandscape,
@@ -98,6 +101,7 @@ class _SeriesDetailAppBarState extends State<SeriesDetailAppBar> {
           scrollOffset: constraints.scrollOffset,
           horizontalPadding: widget.horizontalPadding,
           hasEntry: widget.entry != null,
+          titleGrowth: titleGrowth.clamp(0, double.infinity).toDouble(),
         );
 
         return SliverAppBar(
@@ -152,6 +156,7 @@ class _SeriesDetailAppBarState extends State<SeriesDetailAppBar> {
             icon: Icons.arrow_back,
             // Labelled in both orientations, per the design.
             label: l10n.translate('back'),
+            size: 44,
             showBg: metrics.controlsNeedBackground,
             blurEnabled: _transitionComplete,
           ).animate().fadeIn(duration: 400.ms),
@@ -216,7 +221,7 @@ class _SeriesDetailAppBarState extends State<SeriesDetailAppBar> {
       icon: icon,
       showBg: metrics.controlsNeedBackground,
       blurEnabled: _transitionComplete,
-      size: 36,
+      size: 44,
       iconSize: 20,
     ).animate().fadeIn(delay: delay, duration: 400.ms);
   }

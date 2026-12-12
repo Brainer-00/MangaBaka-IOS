@@ -1,15 +1,33 @@
-import 'package:mangabaka_app/features/series/models/series.dart';
+import 'package:eirenyu/features/series/models/series.dart';
+
+enum MixPopularity { off, light, balanced, strong }
+
+enum MixSort { bestMatch, mostPopular, leastPopular, highestRated, lowestRated }
+
+typedef MixRanking = ({
+  double? score,
+  double? cosine,
+  List<int> sharedTagIds,
+  List<int> matchedSeedIds,
+  num? popularityRank,
+});
 
 /// Result from /v1/series/mix endpoint
 class MixResult {
   final List<Series> series;
   final List<MixDnaTag> dna;
   final int seedCount;
+  final int? nextPage;
+  final int? total;
+  final Map<String, MixRanking> ranking;
 
   const MixResult({
     required this.series,
     required this.dna,
     required this.seedCount,
+    this.nextPage,
+    this.total,
+    this.ranking = const {},
   });
 }
 
@@ -26,10 +44,13 @@ class MixDnaTag {
   });
 
   factory MixDnaTag.fromJson(Map<String, dynamic> json) {
+    final id = json['tag_id'];
+    final name = json['name'];
+    final weight = json['weight'];
     return MixDnaTag(
-      tagId: (json['tag_id'] as num?)?.toInt() ?? 0,
-      name: json['name']?.toString() ?? '',
-      weight: (json['weight'] as num?)?.toDouble() ?? 0.0,
+      tagId: id is num && id.isFinite && id == id.truncate() ? id.toInt() : 0,
+      name: name is String ? name.trim() : '',
+      weight: weight is num ? weight.toDouble() : 0,
     );
   }
 }

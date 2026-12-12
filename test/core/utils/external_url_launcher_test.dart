@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangabaka_app/core/utils/external_url_launcher.dart';
+import 'package:eirenyu/core/utils/external_url_launcher.dart';
 
 void main() {
   group('ExternalUrlLauncher.parseHttpsUrl', () {

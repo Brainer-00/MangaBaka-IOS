@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mangabaka_app/core/settings/setting_value.dart';
-import 'package:mangabaka_app/core/settings/settings_enums.dart';
-import 'package:mangabaka_app/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/logging/logging_service.dart';
+import 'package:eirenyu/core/settings/setting_value.dart';
+import 'package:eirenyu/core/settings/settings_enums.dart';
+import 'package:eirenyu/core/settings/settings_keys.dart';
+import 'package:eirenyu/core/theme/eirenyu_palette.dart';
+import 'package:eirenyu/core/theme/ios_icon_variants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Every user preference, and the only place they are persisted.
@@ -19,6 +22,8 @@ class SettingsManager extends ChangeNotifier {
   SettingsManager._internal();
 
   SharedPreferences? _prefs;
+  final _pendingWrites = <String, Future<void>>{};
+
   Future<SharedPreferences> _getPrefs() async =>
       _prefs ??= await SharedPreferences.getInstance();
 
@@ -28,6 +33,16 @@ class SettingsManager extends ChangeNotifier {
   final _darkThemeId = StringSetting(SettingsKeys.darkThemeId, 'eirenyu');
   final _lightThemeId = StringSetting(SettingsKeys.lightThemeId, 'eirenyu');
   final _accentOverride = IntSetting(SettingsKeys.accentOverride, 0);
+  final _matchLogoToAccent = BoolSetting(SettingsKeys.matchLogoToAccent, true);
+  final _manualLogoColor = IntSetting(
+    SettingsKeys.manualLogoColor,
+    EirenYuPalette.crimsonMoon.toARGB32(),
+  );
+  final _discoveryStackStyle = EnumSetting(
+    SettingsKeys.discoveryStackStyle,
+    DiscoveryStackStyle.fanned,
+    DiscoveryStackStyle.values,
+  );
   final _currentListStyle = EnumSetting(
     SettingsKeys.listStylePref,
     AppListStyle.compactGrid,
@@ -63,6 +78,21 @@ class SettingsManager extends ChangeNotifier {
     RatingSliderStep.step1,
     RatingSliderStep.values,
   );
+  static const supportedTitlePriorities = [
+    'en',
+    '_romanized',
+    '_native',
+    'ja',
+    'ko',
+    'zh',
+    'ja-latn',
+    'ko-latn',
+    'zh-latn',
+  ];
+  final _titlePriorities = StringListSetting(
+    SettingsKeys.titlePriorities,
+    const [],
+  );
   final _defaultTitleLanguage = EnumSetting(
     SettingsKeys.defaultTitleLanguage,
     TitleLanguage.defaultLang,
@@ -97,11 +127,9 @@ class SettingsManager extends ChangeNotifier {
   );
   final _pushNotifications = BoolSetting(SettingsKeys.pushNotifications, false);
   final _autoSuggestBrowse = BoolSetting(SettingsKeys.autoSuggestBrowse, true);
-  final _autoSuggestLibrary = BoolSetting(
-    SettingsKeys.autoSuggestLibrary,
-    false,
-  );
   final _showTooltips = BoolSetting(SettingsKeys.showTooltips, true);
+  final _reduceMotion = BoolSetting(SettingsKeys.reduceMotion, false);
+  final _haptics = BoolSetting(SettingsKeys.haptics, true);
   final _showQuickProgress = BoolSetting(SettingsKeys.showQuickProgress, true);
   final _showLibraryProgress = BoolSetting(
     SettingsKeys.showLibraryProgress,
@@ -159,6 +187,9 @@ class SettingsManager extends ChangeNotifier {
     _darkThemeId,
     _lightThemeId,
     _accentOverride,
+    _matchLogoToAccent,
+    _manualLogoColor,
+    _discoveryStackStyle,
     _currentListStyle,
     _libraryListStyle,
     _browseListStyle,
@@ -167,6 +198,7 @@ class SettingsManager extends ChangeNotifier {
     _defaultStartPage,
     _ratingSliderStep,
     _defaultTitleLanguage,
+    _titlePriorities,
     _libraryProgressType,
     _landscapeAppBarPosition,
     _separateListStyles,
@@ -175,8 +207,9 @@ class SettingsManager extends ChangeNotifier {
     _hasCompletedOnboarding,
     _pushNotifications,
     _autoSuggestBrowse,
-    _autoSuggestLibrary,
     _showTooltips,
+    _reduceMotion,
+    _haptics,
     _showQuickProgress,
     _showLibraryProgress,
     _showRemainingProgress,
@@ -199,6 +232,22 @@ class SettingsManager extends ChangeNotifier {
     for (final setting in _all) {
       setting.load(prefs);
     }
+    for (final setting in [
+      _libraryListStyle,
+      _browseListStyle,
+      _worksListStyle,
+      _similarListStyle,
+      _currentListStyle,
+    ]) {
+      if (setting.value == AppListStyle.compact) {
+        setting.set(AppListStyle.comfortable);
+        await setting.persist(prefs, setting.value);
+      }
+    }
+    if (_defaultStartPage.value == AppStartPage.news) {
+      _defaultStartPage.set(AppStartPage.home);
+      await _defaultStartPage.persist(prefs, AppStartPage.home);
+    }
     // PR #31 stored the brand accent as an enum index. Preserve valid
     // selections only when no explicit v2 override exists.
     if (!prefs.containsKey(SettingsKeys.accentOverride)) {
@@ -212,21 +261,41 @@ class SettingsManager extends ChangeNotifier {
   @visibleForTesting
   static void resetForTesting() {
     _instance._prefs = null;
+    _instance._pendingWrites.clear();
     for (final setting in _instance._all) {
       setting.reset();
     }
   }
 
-  /// Applies [value], notifies the UI immediately, and persists in the background.
+  /// Applies [value] immediately and persists each key in selection order.
   Future<void> _apply<T>(SettingValue<T> setting, T value) async {
-    if (!setting.set(value)) return;
-    notifyListeners();
-    try {
-      final prefs = await _getPrefs();
-      await setting.persist(prefs);
-    } catch (_) {
-      // In-memory update succeeded; ignore disk persistence errors in background
+    final key = setting.key;
+    if (!setting.set(value)) {
+      await _pendingWrites[key];
+      return;
     }
+
+    // Capture the validated value and reserve its place before notifying
+    // listeners, which can synchronously make another selection.
+    final selected = setting.value;
+    final previousWrite = _pendingWrites[key] ?? Future<void>.value();
+    final write = previousWrite.then((_) async {
+      try {
+        if (!await setting.persist(await _getPrefs(), selected)) {
+          LoggingService.logger.warning('Preference write rejected for $key');
+        }
+      } catch (error, stackTrace) {
+        LoggingService.logger.warning(
+          'Could not save preference $key',
+          error,
+          stackTrace,
+        );
+      }
+    });
+    _pendingWrites[key] = write;
+    notifyListeners();
+    await write;
+    if (identical(_pendingWrites[key], write)) _pendingWrites.remove(key);
   }
 
   // ─── Appearance ──────────────────────────────────────────────────────────
@@ -242,32 +311,51 @@ class SettingsManager extends ChangeNotifier {
   String get lightThemeId => _lightThemeId.value;
   Future<void> setLightThemeId(String id) => _apply(_lightThemeId, id);
 
-  int? get accentOverride =>
-      _accentOverride.value == 0 ? null : _accentOverride.value;
+  int? get accentOverride => _opaqueAccent(_accentOverride.value);
   Future<void> setAccentOverride(int? argb) =>
-      _apply(_accentOverride, argb ?? 0);
+      _apply(_accentOverride, _opaqueAccent(argb ?? 0) ?? 0);
+
+  static int? _opaqueAccent(int argb) =>
+      argb >= 0xFF000000 && argb <= 0xFFFFFFFF ? argb : null;
+
+  bool get matchLogoToAccent => _matchLogoToAccent.value;
+  Future<void> setMatchLogoToAccent(bool match) =>
+      _apply(_matchLogoToAccent, match);
+
+  int get manualLogoColor => _validatedLogoColor(_manualLogoColor.value);
+  Future<void> setManualLogoColor(int argb) =>
+      _apply(_manualLogoColor, _validatedLogoColor(argb));
+
+  int _validatedLogoColor(int argb) =>
+      iosIconVariants.any((variant) => variant.$1 == argb)
+      ? argb
+      : _manualLogoColor.defaultValue;
 
   // ─── List styles ─────────────────────────────────────────────────────────
 
+  DiscoveryStackStyle get discoveryStackStyle => _discoveryStackStyle.value;
+  Future<void> setDiscoveryStackStyle(DiscoveryStackStyle style) =>
+      _apply(_discoveryStackStyle, style);
+
   AppListStyle get currentListStyle => _currentListStyle.value;
   Future<void> setListStyle(AppListStyle style) =>
-      _apply(_currentListStyle, style);
+      _apply(_currentListStyle, style.current);
 
   AppListStyle get libraryListStyle => _libraryListStyle.value;
   Future<void> setLibraryListStyle(AppListStyle style) =>
-      _apply(_libraryListStyle, style);
+      _apply(_libraryListStyle, style.current);
 
   AppListStyle get browseListStyle => _browseListStyle.value;
   Future<void> setBrowseListStyle(AppListStyle style) =>
-      _apply(_browseListStyle, style);
+      _apply(_browseListStyle, style.current);
 
   AppListStyle get worksListStyle => _worksListStyle.value;
   Future<void> setWorksListStyle(AppListStyle style) =>
-      _apply(_worksListStyle, style);
+      _apply(_worksListStyle, style.current);
 
   AppListStyle get similarListStyle => _similarListStyle.value;
   Future<void> setSimilarListStyle(AppListStyle style) =>
-      _apply(_similarListStyle, style);
+      _apply(_similarListStyle, style.current);
 
   bool get separateListStyles => _separateListStyles.value;
   Future<void> setSeparateListStyles(bool value) =>
@@ -335,6 +423,11 @@ class SettingsManager extends ChangeNotifier {
 
   // ─── Progress ────────────────────────────────────────────────────────────
 
+  bool get reduceMotion => _reduceMotion.value;
+  Future<void> setReduceMotion(bool value) => _apply(_reduceMotion, value);
+  bool get haptics => _haptics.value;
+  Future<void> setHaptics(bool value) => _apply(_haptics, value);
+
   bool get showQuickProgress => _showQuickProgress.value;
   Future<void> setShowQuickProgress(bool value) =>
       _apply(_showQuickProgress, value);
@@ -370,12 +463,36 @@ class SettingsManager extends ChangeNotifier {
       _apply(_hasCompletedOnboarding, value);
 
   AppStartPage get defaultStartPage => _defaultStartPage.value;
-  Future<void> setDefaultStartPage(AppStartPage page) =>
-      _apply(_defaultStartPage, page);
+  Future<void> setDefaultStartPage(AppStartPage page) => _apply(
+    _defaultStartPage,
+    page == AppStartPage.news ? AppStartPage.home : page,
+  );
 
   TitleLanguage get defaultTitleLanguage => _defaultTitleLanguage.value;
-  Future<void> setDefaultTitleLanguage(TitleLanguage lang) =>
-      _apply(_defaultTitleLanguage, lang);
+  Future<void> setDefaultTitleLanguage(TitleLanguage lang) async {
+    await _apply(_titlePriorities, const <String>[]);
+    await _apply(_defaultTitleLanguage, lang);
+  }
+
+  List<String> get titlePriorities {
+    final chosen = _titlePriorities.value
+        .where(supportedTitlePriorities.contains)
+        .toSet();
+    if (chosen.isNotEmpty) return List<String>.unmodifiable(chosen);
+    return switch (defaultTitleLanguage) {
+      TitleLanguage.defaultLang => const ['en', '_romanized', '_native'],
+      TitleLanguage.native => const ['_native', 'en', '_romanized'],
+      TitleLanguage.romanized => const ['_romanized', 'en', '_native'],
+    };
+  }
+
+  bool get hasCustomTitlePriorities => _titlePriorities.value.isNotEmpty;
+
+  Future<void> setTitlePriorities(List<String> priorities) {
+    final valid = priorities.where(supportedTitlePriorities.contains).toSet();
+    if (valid.isEmpty) return Future.value();
+    return _apply(_titlePriorities, List<String>.unmodifiable(valid));
+  }
 
   LandscapeAppBarPosition get landscapeAppBarPosition =>
       _landscapeAppBarPosition.value;
@@ -389,10 +506,6 @@ class SettingsManager extends ChangeNotifier {
   bool get autoSuggestBrowse => _autoSuggestBrowse.value;
   Future<void> setAutoSuggestBrowse(bool value) =>
       _apply(_autoSuggestBrowse, value);
-
-  bool get autoSuggestLibrary => _autoSuggestLibrary.value;
-  Future<void> setAutoSuggestLibrary(bool value) =>
-      _apply(_autoSuggestLibrary, value);
 
   bool get showTooltips => _showTooltips.value;
   Future<void> setShowTooltips(bool value) => _apply(_showTooltips, value);
